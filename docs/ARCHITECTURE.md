@@ -10,7 +10,7 @@
 | **Render Pipeline** | URP `17.6.0` | URP Lit shaders only; Global Volume (ACES Tonemapping, Bloom, Vignette) |
 | **Input** | New Input System `1.20.1` | Action-mapped inputs; no legacy `Input.GetKey` hacks in new systems |
 | **UI** | uGUI (`2.6.0`) + TextMeshPro | **Never use UI Toolkit**; `1920×1080` Reference Resolution `CanvasScaler` |
-| **Camera** | Cinemachine `6.6.0` | Third-person follow + cutscene focus virtual cameras |
+| **Camera** | Cinemachine `6.6.0` | Eye-level First-Person (`PlayerFollowCamera` tracking `PlayerCameraRoot`) + cutscene focus cameras |
 | **Navigation / AI** | `com.unity.modules.ai` + `com.unity.ai.navigation` | Add `com.unity.ai.navigation` in Sprint 1 for `NavMeshSurface` baking |
 | **Automation** | Unity CLI `1.1.0` + `com.unity.pipeline 1.0.1` | Local editor bridge on port `7800` |
 | **Hardware Target** | 16 GB RAM, NVIDIA RTX 3050 (6 GB VRAM) | Sculpted Terrain, 80–90m soft shadows, particle VFX, 1K–2K textures |
@@ -78,11 +78,11 @@ Already implemented, verified, and pushed on `main`:
 | Script | Responsibility |
 |---|---|
 | `IInteractable.cs` | Contract for world interaction prompts and `Interact()` execution |
-| `PlayerInteractor.cs` | Raycast/overlap detection for nearest `IInteractable` and `E` key trigger |
+| `PlayerInteractor.cs` | Forgiving center-screen `Physics.SphereCast` (`radius = 0.2f`, `maxDistance = 3.2f`) from `Camera.main` for `IInteractable` prompts, `E` key interact, and hiding `PromptText` + `Crosshair` on `WinPanel` |
 | `PickupItem.cs` | Collectible item wrapper with `Visual` child and `onPickup` `UnityEvent` |
 | `SimpleInventory.cs` | Item storage, quantity queries, and item consumption |
 | `ObjectiveManager.cs` | Sequential objective tracking and HUD prompt updates |
-| `PlayerInjuryStatus.cs` | Broken-arm movement/sprint penalty, Arm Splint crafting (`Stick` + `Vine`), `onSplintCrafted` |
+| `PlayerInjuryStatus.cs` | Broken-arm movement/sprint penalty on `StarterAssets.FirstPersonController`, Arm Splint crafting (`Stick` + `Vine`), `onSplintCrafted` |
 | `ObstacleBarrier.cs` | Tool-gated barrier clearance (`onBarrierCleared`) |
 | `RadioBeacon.cs` | Comms console interaction, indicator material swap, `onSignalTransmitted` |
 | `MissionFlowManager.cs` | Vertical slice progression coordinator |
@@ -103,7 +103,7 @@ Assets/_Project/
 │   ├── Audio/
 │   └── VFX/
 ├── Materials/              # Existing greybox URP Lit materials
-├── Prefabs/                # Reusable props, traps, enemies, pickups, UI panels
+├── Prefabs/                # Reusable FPP_Player.prefab, props, traps, enemies, pickups, UI panels
 ├── Scenes/                 # IslandVerticalSlice + Act1..Act4 (+ MainMenu)
 └── Scripts/
     ├── Core/               # GameStateManager, CutsceneSequenceController, SimpleSfxPlayer
@@ -113,6 +113,13 @@ Assets/_Project/
     ├── World/              # PickupItem, ObstacleBarrier, PitfallTrap, GeneratorPower, RadioBeacon
     └── UI/                 # GameUIController, MapController, CompassHUD, BossHealthBarUI
 ```
+
+### Reusable FPP Player Rig (`Assets/_Project/Prefabs/FPP_Player.prefab`)
+
+All scenes (`IslandVerticalSlice` and `Act1`–`Act4`) share the unified `FPP_Player.prefab` containing:
+- **`PlayerCapsule`:** Starter Assets `FirstPersonController`, `CharacterController`, `StarterAssetsInputs`, `PlayerInput`, `SimpleInventory`, `PlayerInteractor`, `PlayerInjuryStatus`, and eye-level `PlayerCameraRoot` (`y = 1.375`).
+- **`PlayerFollowCamera`:** Eye-level `CinemachineCamera` (`CameraDistance = 0`) tracking `PlayerCameraRoot`.
+- **`MainCamera`:** Tagged `MainCamera` with `CinemachineBrain`, `AudioListener`, and URP `UniversalAdditionalCameraData`.
 
 ### Core Gameplay Modules
 
@@ -135,7 +142,7 @@ Assets/_Project/
      - Act 3 nightfall camp & tastefully framed ambush sequence
      - Act 4 rescue signal transmission
 5. **`GameUIController`:**
-   - `1920×1080` uGUI + TextMeshPro HUD: Health/Stamina/Armor bars, active weapon & consumable slots, interactive **Map** (`M`) overlay, **Compass** bearing strip, Damage/Injury **Vignette**, **Boss HP Bar**, Start / Pause (`Esc`) / Game Over / Finale Win panels.
+   - `1920×1080` uGUI + TextMeshPro HUD: centered `6×6` white dot `Canvas/Crosshair` (hidden alongside `PromptText` when `WinPanel` is active), Health/Stamina/Armor bars, active weapon & consumable slots, interactive **Map** (`M`) overlay, **Compass** bearing strip, Damage/Injury **Vignette**, **Boss HP Bar**, Start / Pause (`Esc`) / Game Over / Finale Win panels.
 6. **`SimpleSfxPlayer`:**
    - Plays assigned `AudioClip`s when present and generates clean procedural fallback tones (`AudioClip.Create`) when clips are unassigned so gameplay audio feedback works even during greybox testing.
 

@@ -4,10 +4,14 @@ using UnityEngine.InputSystem;
 
 public class PlayerInteractor : MonoBehaviour
 {
-    [SerializeField] private float interactRange = 2.5f;
+    [SerializeField] private float interactRange = 3.2f;
+    [SerializeField] private float interactRadius = 0.2f;
     [SerializeField] private TMP_Text promptText;
+    [SerializeField] private GameObject crosshair;
     [SerializeField] private LayerMask interactableLayers = ~0;
     [SerializeField] private GameObject winPanel;
+
+    private readonly RaycastHit[] _hitBuffer = new RaycastHit[16];
 
     private void Update()
     {
@@ -18,16 +22,23 @@ public class PlayerInteractor : MonoBehaviour
                 promptText.text = string.Empty;
                 promptText.enabled = false;
             }
+
+            if (crosshair != null && crosshair.activeSelf)
+                crosshair.SetActive(false);
+
             return;
         }
 
-        IInteractable nearest = FindNearestInteractable();
+        if (crosshair != null && !crosshair.activeSelf)
+            crosshair.SetActive(true);
+
+        IInteractable target = FindLookedAtInteractable();
 
         if (promptText != null)
         {
-            if (nearest != null)
+            if (target != null)
             {
-                promptText.text = nearest.GetPromptText();
+                promptText.text = target.GetPromptText();
                 promptText.enabled = true;
             }
             else
@@ -37,21 +48,37 @@ public class PlayerInteractor : MonoBehaviour
             }
         }
 
-        if (nearest != null && Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
+        if (target != null && Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
         {
-            nearest.Interact(this);
+            target.Interact(this);
         }
     }
 
-    private IInteractable FindNearestInteractable()
+    private IInteractable FindLookedAtInteractable()
     {
-        Collider[] hits = Physics.OverlapSphere(transform.position, interactRange, interactableLayers);
-        IInteractable nearest = null;
-        float nearestSqrDist = float.MaxValue;
+        Camera cam = Camera.main;
+        if (cam == null)
+            return null;
 
-        for (int i = 0; i < hits.Length; i++)
+        Ray ray = cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+        int hitCount = Physics.SphereCastNonAlloc(
+            ray,
+            interactRadius,
+            _hitBuffer,
+            interactRange,
+            interactableLayers,
+            QueryTriggerInteraction.Collide);
+
+        IInteractable bestTarget = null;
+        float bestDistance = float.MaxValue;
+
+        for (int i = 0; i < hitCount; i++)
         {
-            var interactable = hits[i].GetComponentInParent<IInteractable>();
+            RaycastHit hit = _hitBuffer[i];
+            if (hit.collider == null || hit.collider.transform.IsChildOf(transform))
+                continue;
+
+            var interactable = hit.collider.GetComponentInParent<IInteractable>();
             if (interactable == null)
                 continue;
 
@@ -59,14 +86,31 @@ public class PlayerInteractor : MonoBehaviour
             if (behaviour == null || !behaviour.isActiveAndEnabled)
                 continue;
 
-            float sqrDist = (behaviour.transform.position - transform.position).sqrMagnitude;
-            if (sqrDist < nearestSqrDist)
+            Vector3 toCenter = hit.collider.bounds.center - ray.origin;
+            float distToCenter = toCenter.magnitude;
+            if (distToCenter > 0.01f && Physics.Raycast(
+                ray.origin,
+                toCenter / distToCenter,
+                out RaycastHit losHit,
+                distToCenter,
+                interactableLayers,
+                QueryTriggerInteraction.Ignore))
             {
-                nearestSqrDist = sqrDist;
-                nearest = interactable;
+                if (!losHit.collider.transform.IsChildOf(transform)
+                    && losHit.collider.GetComponentInParent<IInteractable>() != interactable
+                    && losHit.distance < distToCenter - 0.1f)
+                {
+                    continue;
+                }
+            }
+
+            if (hit.distance < bestDistance)
+            {
+                bestDistance = hit.distance;
+                bestTarget = interactable;
             }
         }
 
-        return nearest;
+        return bestTarget;
     }
 }

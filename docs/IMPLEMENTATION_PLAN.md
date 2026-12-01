@@ -18,7 +18,7 @@
 ### Team Split
 
 - **Gameplay Programmer:** All C# systems, AI FSMs, uGUI/TMP HUD, scene triggers, greybox playability across Acts 1–4, Windows `.exe` build, Git integration.
-- **Art & Animation Teammates:** 3D models, Humanoid/creature rigs, animations, URP materials/1K–2K textures, lighting & audio polish (swapping `Visual` children and wiring `UnityEvent` hooks).
+- **Art & Animation Teammates:** First-person hand/weapon viewmodels (no full-body player rig needed), NPC/creature models & rigs, animations, URP materials/1K–2K textures, lighting & audio polish (swapping `Visual` children and wiring `UnityEvent` hooks).
 
 ---
 
@@ -28,8 +28,8 @@
 
 - [x] Unity 6 LTS (`6000.6.11f1`) URP project initialized with New Input System, Cinemachine, uGUI/TMP, and Unity CLI `1.1.0` + `com.unity.pipeline 1.0.1` (port `7800`).
 - [x] GitHub repository (`https://github.com/batman2400/Last_signal_game`) configured with Unity `.gitignore`.
-- [x] Core prototype scripts built & pushed: `IInteractable`, `SimpleInventory`, `PickupItem`, `PlayerInteractor`, `ObjectiveManager`, `PlayerInjuryStatus`, `ObstacleBarrier`, `RadioBeacon`, `MissionFlowManager`.
-- [x] Working proof-of-concept vertical slice (`Assets/_Project/Scenes/IslandVerticalSlice.unity`) with `Visual` child pattern and initial `UnityEvent` hooks.
+- [x] Core prototype scripts built & pushed: `IInteractable`, `SimpleInventory`, `PickupItem`, `PlayerInteractor` (center-screen `Physics.SphereCast` + `Crosshair`), `ObjectiveManager`, `PlayerInjuryStatus` (`FirstPersonController`), `ObstacleBarrier`, `RadioBeacon`, `MissionFlowManager`.
+- [x] Working First-Person (FPP) vertical slice (`Assets/_Project/Scenes/IslandVerticalSlice.unity`) with reusable `Assets/_Project/Prefabs/FPP_Player.prefab`, `6×6` uGUI `Canvas/Crosshair`, `Visual` child pattern, and initial `UnityEvent` hooks.
 
 ### Sprint 1 (Dec 1 – Dec 2) — Act 1 Greybox (`Act1_Forest.unity`)
 
@@ -65,7 +65,7 @@
 
 ### Sprint 4 (Dec 7 – Dec 8) — Art, Animation, Lighting, URP & Audio Pass
 
-- [ ] Art/Animation teammates replace `Visual` child greybox meshes across Acts 1–4 with final `.fbx`/`.glb` models and Mixamo Humanoid / creature animations.
+- [ ] Art/Animation teammates replace `Visual` child greybox meshes across Acts 1–4 with final `.fbx`/`.glb` models, first-person hand/weapon viewmodels, and NPC/creature Mixamo animations.
 - [ ] Wire Animator triggers, particle VFX, and real `AudioClip`s to `UnityEvent` hooks and `SimpleSfxPlayer`.
 - [ ] Sculpted Terrain, URP Global Volume (ACES Tonemapping, Bloom, Vignette), 80–90m soft shadows, and 1K–2K texture optimization check on RTX 3050 (6 GB VRAM).
 - [ ] Audit and complete the **Third-Party Asset Credits & Licenses** table in [README.md](../README.md).

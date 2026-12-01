@@ -42,7 +42,7 @@ Assets/
 │   │   ├── Audio/
 │   │   └── VFX/
 │   ├── Materials/          # Shared greybox URP Lit materials
-│   ├── Prefabs/            # Final art-swapped prefabs
+│   ├── Prefabs/            # FPP_Player.prefab + final art-swapped prefabs
 │   ├── Scenes/             # IslandVerticalSlice + Act1..Act4
 │   └── Scripts/            # Owned by Gameplay Programmer
 └── ThirdParty/             # Large external packs (via Google Drive / Store)
@@ -82,7 +82,7 @@ No C# edits are needed to trigger animations, `AudioClip`s, or `ParticleSystem`s
 | Component | Location | Inspector Event | Fires When |
 |---|---|---|---|
 | `PickupItem` | `Stick`, `Vine`, `Machete`, `Radio Battery` | `onPickup` | Player presses `E` to pick up the item *(note: parent is destroyed immediately after)* |
-| `PlayerInjuryStatus` | `PlayerArmature` | `onSplintCrafted` | Player presses `C` with `Stick` + `Vine` to craft the Arm Splint |
+| `PlayerInjuryStatus` | `FPP_Player/PlayerCapsule` (`FPP_Player.prefab`) | `onSplintCrafted` | Player presses `C` with `Stick` + `Vine` to craft the Arm Splint |
 | `ObstacleBarrier` | `World/Zone3_JungleCamp/OvergrownVines` | `onBarrierCleared` | Player presses `E` with `Machete` to clear the vines |
 | `RadioBeacon` | `World/Zone4_UniversityComms/RadioConsole` | `onSignalTransmitted` | Player presses `E` with `Radio Battery` to send the Rescue Signal |
 
@@ -103,7 +103,8 @@ No C# edits are needed to trigger animations, `AudioClip`s, or `ParticleSystem`s
 ## 5. 3D Format, Rigging & Material Specs (RTX 3050 6 GB Target)
 
 - **Preferred Model Formats:** `.fbx` or `.glb` (scale `1.0`, `1 unit = 1 meter`, pivot at object base/feet).
-- **Character & Creature Rigs:** **Mixamo Humanoid** rigs for Player, Lady Captain NPC, and Cannibals (ensures seamless animation sharing); clean Generic/Humanoid rig for Forest Animal and **Mutilated Bear** boss.
+- **Player Viewmodels (First-Person / FPP):** Because **LAST SIGNAL** uses a **First-Person Perspective (`FirstPersonController`)**, **art/animation teammates only need first-person hand/weapon viewmodels for the player — no full-body player locomotion rig is required.**
+- **NPC & Creature Rigs:** **Mixamo Humanoid** rigs are only needed for **Lady Captain NPC** and **Cannibals**; use a clean Generic/Humanoid rig for the **Forest Animal** and **Mutilated Bear** boss.
 - **Materials & Shaders:** **URP Lit** (`Universal Render Pipeline/Lit`) only — convert any Built-in Standard materials via **Edit → Rendering → Materials → Convert Selected Built-in Materials to URP** to prevent pink shaders.
 - **Texture Budget:** **1K–2K** (`1024×1024` props/weapons, `2048×2048` characters/terrain/hero buildings) to stay smooth on 16 GB RAM / RTX 3050 (6 GB VRAM).
 
@@ -112,7 +113,7 @@ No C# edits are needed to trigger animations, `AudioClip`s, or `ParticleSystem`s
 ## 6. Exact Asset Shopping List by Act
 
 ### Core / Shared (All Acts)
-- **Player Gear & Weapons:** `Machete`, `Crossbow` (+ bolts), `Firearms` (rifle/sidearm), `Grenade`, `Tactical Suit` armor variant/overlay
+- **Player Gear & First-Person Viewmodels:** First-person hands/arms + viewmodel rigs for `Machete`, `Crossbow` (+ bolts), `Firearms` (rifle/sidearm), `Grenade`, and `Tactical Suit` sleeve/glove variant *(no full-body player locomotion rig needed)*
 - **Survival Items:** `Map`, `Compass`, `Instruction Book`, `Painkillers`, `Water Bottle`, `Chocolates`, `Canned Rations`, `Stick`, `Vine`, `Arm Splint` prop, `Meat` drop
 - **Environment Foliage:** Modular temperate/tropical forest trees, bushes, rocks, ground clutter, skybox/ambient audio
 
@@ -157,7 +158,7 @@ No C# edits are needed to trigger animations, `AudioClip`s, or `ParticleSystem`s
 
 ## 8. Current Playtest Controls (`IslandVerticalSlice.unity`)
 
-- **Move / Sprint:** `WASD` / `Shift` *(sprint disabled until Arm Splint is crafted)*
-- **Interact / Pick Up:** `E`
+- **Move / Look / Sprint:** `WASD` / `Mouse` (First-Person) / `Shift` *(sprint disabled until Arm Splint is crafted)*
+- **Interact / Pick Up:** Aim the centered `6×6` white crosshair at an object and press `E` (`Physics.SphereCast` radius `0.2m`, range `3.2m`)
 - **Craft Arm Splint:** `C` *(once `1 Stick` and `1 Vine` are collected)*
 - **Restart after Win:** `R`

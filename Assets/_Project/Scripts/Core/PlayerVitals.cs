@@ -1,0 +1,144 @@
+using StarterAssets;
+using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+
+public class PlayerVitals : MonoBehaviour
+{
+    [SerializeField] private SimpleInventory inventory;
+    [SerializeField] private FirstPersonController firstPersonController;
+    [SerializeField] private StarterAssetsInputs inputs;
+    [SerializeField] private PlayerInjuryStatus injury;
+    [SerializeField] private SimpleSfxPlayer sfx;
+    [SerializeField] private Image healthFill;
+    [SerializeField] private Image staminaFill;
+    [SerializeField] private float healthDrainPerSecond = 0.22f;
+    [SerializeField] private float staminaDrainPerSecond = 0.4f;
+    [SerializeField] private float sprintDrainPerSecond = 7f;
+
+    public UnityEvent onDied;
+
+    public float Health { get; private set; } = 100f;
+    public float Stamina { get; private set; } = 100f;
+    public bool DrainActive { get; private set; }
+
+    private float _baseSprint = 6f;
+    private bool _dead;
+
+    private void Awake()
+    {
+        if (inventory == null)
+            inventory = GetComponent<SimpleInventory>();
+        if (firstPersonController == null)
+            firstPersonController = GetComponent<FirstPersonController>();
+        if (inputs == null)
+            inputs = GetComponent<StarterAssetsInputs>();
+        if (injury == null)
+            injury = GetComponent<PlayerInjuryStatus>();
+
+        if (firstPersonController != null)
+            _baseSprint = firstPersonController.SprintSpeed;
+    }
+
+    private void Start()
+    {
+        RefreshBars();
+    }
+
+    public void BeginSurvivalDrain()
+    {
+        DrainActive = true;
+    }
+
+    public void Heal(float amount)
+    {
+        Health = Mathf.Clamp(Health + amount, 0f, 100f);
+        RefreshBars();
+    }
+
+    public void RestoreStamina(float amount)
+    {
+        Stamina = Mathf.Clamp(Stamina + amount, 0f, 100f);
+        RefreshBars();
+    }
+
+    private void Update()
+    {
+        if (_dead)
+            return;
+
+        if (DrainActive && Time.timeScale > 0f)
+        {
+            Health -= healthDrainPerSecond * Time.deltaTime;
+            Stamina -= staminaDrainPerSecond * Time.deltaTime;
+
+            bool moving = inputs != null && inputs.move.sqrMagnitude > 0.01f;
+            if (inputs != null && inputs.sprint && moving)
+                Stamina -= sprintDrainPerSecond * Time.deltaTime;
+        }
+
+        Health = Mathf.Clamp(Health, 0f, 100f);
+        Stamina = Mathf.Clamp(Stamina, 0f, 100f);
+        ApplySprintGate();
+        RefreshBars();
+
+        if (!Act1FlowManager.BlocksGameplay && Time.timeScale > 0f)
+            PollConsumables();
+
+        if (Health <= 0f)
+        {
+            _dead = true;
+            Health = 0f;
+            RefreshBars();
+            onDied?.Invoke();
+        }
+    }
+
+    private void ApplySprintGate()
+    {
+        if (firstPersonController == null)
+            return;
+        if (injury != null && injury.IsInjured)
+            return;
+
+        firstPersonController.SprintSpeed = Stamina > 1f ? _baseSprint : firstPersonController.MoveSpeed;
+    }
+
+    private void PollConsumables()
+    {
+        var keyboard = Keyboard.current;
+        if (keyboard == null || inventory == null)
+            return;
+
+        if (keyboard.digit1Key.wasPressedThisFrame)
+            TryConsume("Painkillers", 35f, 0f);
+        else if (keyboard.digit2Key.wasPressedThisFrame)
+            TryConsume("Water Bottle", 0f, 30f);
+        else if (keyboard.digit3Key.wasPressedThisFrame)
+            TryConsume("Chocolates", 15f, 25f);
+        else if (keyboard.digit4Key.wasPressedThisFrame)
+            TryConsume("Canned Rations", 30f, 45f);
+    }
+
+    private void TryConsume(string itemName, float health, float stamina)
+    {
+        if (!inventory.RemoveItem(itemName, 1))
+            return;
+
+        if (health > 0f)
+            Heal(health);
+        if (stamina > 0f)
+            RestoreStamina(stamina);
+        if (sfx != null)
+            sfx.PlayConsume();
+    }
+
+    private void RefreshBars()
+    {
+        if (healthFill != null)
+            healthFill.fillAmount = Health / 100f;
+        if (staminaFill != null)
+            staminaFill.fillAmount = Stamina / 100f;
+    }
+}

@@ -19,7 +19,17 @@ public class DamageVignette : MonoBehaviour
         if (volume == null)
             volume = FindAnyObjectByType<Volume>();
 
-        if (volume != null && volume.profile != null)
+        var shared = volume != null ? volume.sharedProfile : null;
+        if (shared == null || shared.components == null)
+            return;
+
+        for (int i = 0; i < shared.components.Count; i++)
+        {
+            if (shared.components[i] == null)
+                return;
+        }
+
+        if (volume.profile != null)
             volume.profile.TryGet(out _vignette);
     }
 

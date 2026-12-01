@@ -83,7 +83,7 @@ public class PlayerVitals : MonoBehaviour
         ApplySprintGate();
         RefreshBars();
 
-        if (!Act1FlowManager.BlocksGameplay && Time.timeScale > 0f)
+        if (Time.timeScale > 0f && !Act1FlowManager.BlocksGameplay && !Act2FlowManager.BlocksGameplay)
             PollConsumables();
 
         if (Health <= 0f)

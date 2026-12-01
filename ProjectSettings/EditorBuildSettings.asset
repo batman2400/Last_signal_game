@@ -14,5 +14,8 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_Project/Scenes/Act1_Forest.unity
     guid: 0689a14455408e04c9315c81e23f3b42
+  - enabled: 1
+    path: Assets/_Project/Scenes/Act2_University.unity
+    guid: 5cc7efbf26c68124599292d1ff7582d7
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

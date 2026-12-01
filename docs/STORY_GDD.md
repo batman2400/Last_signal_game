@@ -5,7 +5,7 @@
 ## 1. High Concept
 
 - **Title:** LAST SIGNAL
-- **Genre:** 3D Third-Person Story-Driven Survival Adventure
+- **Genre:** 3D First-Person (FPP) Story-Driven Survival Adventure
 - **Platform:** Windows 64-bit (`1920×1080`, Unity 6 URP)
 - **Hook:** After your plane crashes into a remote wilderness, you wake up injured, disoriented, and hunted. Across four escalating acts, you heal your wounds, uncover an abandoned university's dark experiments, survive a brutal cannibal ambush, defeat a mutated apex predator, and transmit a rescue signal to the Australian Government.
 
@@ -19,8 +19,8 @@
 |---|---|---|
 | `WASD` | Move | Speed reduced while injured (Act 1) |
 | `Shift` | Sprint | Locked until Arm Splint is crafted; consumes Stamina |
-| `Mouse` | Third-Person Camera | Cinemachine 3rd-person follow |
-| `E` | Interact / Pick Up / Use | Prompts driven by `PlayerInteractor` + `IInteractable` |
+| `Mouse` | First-Person Look | Eye-level `FirstPersonController` + Cinemachine view with center crosshair |
+| `E` | Interact / Pick Up / Use | Aim crosshair at target (`PlayerInteractor` center-screen `SphereCast` + `IInteractable`) |
 | `C` | Craft | Crafts Arm Splint (`Stick` + `Vine`) once unlocked |
 | `M` | Toggle Map | Reveals landmarks, ration caches, and updated coordinates |
 | `1`–`4` / Hotkeys | Consumables & Weapons | Painkillers, Water, Chocolates, Rations; Machete, Crossbow, Firearms, Grenades |

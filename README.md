@@ -1,6 +1,6 @@
 # LAST SIGNAL
 
-**3D Third-Person Story-Driven Survival Adventure** built for **GAMORA 2026** (*SESA × IEEE SB UOK — Gaming Buildathon & Interactive Expo*, University of Kelaniya, Dharmaloka Hall).
+**3D First-Person (FPP) Story-Driven Survival Adventure** built for **GAMORA 2026** (*SESA × IEEE SB UOK — Gaming Buildathon & Interactive Expo*, University of Kelaniya, Dharmaloka Hall).
 
 Stranded after a catastrophic plane crash in hostile wilderness, you must survive a broken arm and hidden traps, uncover dark secrets inside an abandoned university, endure a deadly ambush, and fight through a mutated apex predator to transmit a final rescue signal to the Australian Government.
 
@@ -43,7 +43,7 @@ Stranded after a catastrophic plane crash in hostile wilderness, you must surviv
 
 - **Engine:** Unity 6 LTS (`6000.6.11f1`) — Universal Render Pipeline (`URP 17.6.0`)
 - **Language & Input:** C#, Unity New Input System (`1.20.1`)
-- **UI & Camera:** uGUI (`2.6.0`) + TextMeshPro *(never UI Toolkit)*, Cinemachine (`6.6.0`)
+- **UI & Camera:** uGUI (`2.6.0`) + TextMeshPro *(never UI Toolkit)*, Cinemachine (`6.6.0`) eye-level First-Person camera + center-screen `Crosshair` (`6×6` uGUI dot)
 - **AI & Tooling:** Unity AI Navigation (`NavMeshAgent` + `NavMeshSurface`), Unity CLI `1.1.0` + `com.unity.pipeline 1.0.1` (port `7800`)
 - **Lead Dev Hardware Target:** 16 GB RAM, NVIDIA RTX 3050 (6 GB VRAM) — sculpted Unity Terrain, URP Global Volume (ACES Tonemapping, Bloom, Vignette), 80–90m soft shadows, particle VFX, and 1K–2K textures.
 
@@ -52,7 +52,7 @@ Stranded after a catastrophic plane crash in hostile wilderness, you must surviv
 | Role | Responsibilities |
 |---|---|
 | **Gameplay Programmer** | C# mechanics, NavMesh FSM AI, uGUI/TMP HUD, scene triggers, greybox playability, Windows build, Git integration |
-| **Art & Animation Teammates** | 3D models, Humanoid/creature rigs, animations, URP materials/1K–2K textures, lighting & audio polish via `Visual` children and `UnityEvent` hooks |
+| **Art & Animation Teammates** | First-person hand/weapon viewmodels (no full-body player rig needed), NPC/creature models & rigs, animations, URP materials/1K–2K textures, lighting & audio polish via `Visual` children and `UnityEvent` hooks |
 
 ---
 
@@ -65,9 +65,10 @@ Stranded after a catastrophic plane crash in hostile wilderness, you must surviv
 
 ### Existing Baseline on `main`
 
-- **Scripts (`Assets/_Project/Scripts/`):** `IInteractable.cs`, `SimpleInventory.cs`, `PickupItem.cs`, `PlayerInteractor.cs`, `ObjectiveManager.cs`, `PlayerInjuryStatus.cs`, `ObstacleBarrier.cs`, `RadioBeacon.cs`, `MissionFlowManager.cs`
+- **Scripts (`Assets/_Project/Scripts/`):** `IInteractable.cs`, `SimpleInventory.cs`, `PickupItem.cs`, `PlayerInteractor.cs` (center-screen `Physics.SphereCast`), `ObjectiveManager.cs`, `PlayerInjuryStatus.cs` (`FirstPersonController`), `ObstacleBarrier.cs`, `RadioBeacon.cs`, `MissionFlowManager.cs`
+- **Player Prefab:** `Assets/_Project/Prefabs/FPP_Player.prefab` (reusable Starter Assets `PlayerCapsule` + eye-level `PlayerFollowCamera` / `MainCamera` rig for Acts 1–4)
 - **Scenes:**
-  - `Assets/_Project/Scenes/IslandVerticalSlice.unity` — working playable proof-of-concept vertical slice (Build Index `0`)
+  - `Assets/_Project/Scenes/IslandVerticalSlice.unity` — working playable FPP proof-of-concept vertical slice (Build Index `0`)
   - `Assets/prototype.unity` — early backup prototype scene
 
 ---
@@ -82,7 +83,7 @@ git clone https://github.com/batman2400/Last_signal_game.git
 
 1. Open the cloned folder in **Unity Hub** using exact editor version **`6000.6.11f1`** (do not upgrade).
 2. Open `Assets/_Project/Scenes/IslandVerticalSlice.unity` (or the target Act scene) and press **Play**.
-3. **Current Vertical Slice Controls:** `WASD` Move, `Shift` Sprint (unlocked after Arm Splint), `E` Interact / Pick Up, `C` Craft Arm Splint, `R` Restart after Win.
+3. **Current Vertical Slice Controls:** `WASD` Move, `Mouse` Look (FPP), `Shift` Sprint (unlocked after Arm Splint), `E` Interact / Pick Up (aim center crosshair at target), `C` Craft Arm Splint, `R` Restart after Win.
 
 ### Windows 64-Bit Build Output
 
@@ -100,7 +101,7 @@ git clone https://github.com/batman2400/Last_signal_game.git
 
 | Asset / Package | Author / Source | License | Usage in Project |
 |---|---|---|---|
-| **Unity Starter Assets — Third Person Character Controller** | Unity Technologies | Unity Companion License | Base 3rd-person character controller & locomotion |
+| **Unity Starter Assets — First Person Character Controller** | Unity Technologies | Unity Companion License | Base 1st-person character controller (`FirstPersonController`) & locomotion |
 | **EmbersStorm — Free Piper M350 Plane** | EmbersStorm (Unity Asset Store) | Standard Unity Asset Store EULA | Crashed aircraft / wreckage prop |
 | **TextMesh Pro (Essential Resources)** | Unity Technologies | Unity Companion License | Crisp `1920×1080` uGUI HUD & menu typography |
 | *Pending — Act 1–4 Environment & Props Pack* | *TBD (Poly Haven / Kenney / Asset Store)* | *CC0 / CC-BY / Standard EULA* | *Forest terrain, Guard Post, University, Weapon Center* |

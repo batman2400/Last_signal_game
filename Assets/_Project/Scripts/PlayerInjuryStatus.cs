@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 
 public class PlayerInjuryStatus : MonoBehaviour
 {
-    [SerializeField] private ThirdPersonController thirdPersonController;
+    [SerializeField] private FirstPersonController firstPersonController;
     [SerializeField] private SimpleInventory inventory;
     [SerializeField] private ObjectiveManager objectiveManager;
     [SerializeField] private float injuredMoveSpeed = 1.6f;
@@ -24,18 +24,18 @@ public class PlayerInjuryStatus : MonoBehaviour
 
     private void Awake()
     {
-        if (thirdPersonController == null)
-            thirdPersonController = GetComponent<ThirdPersonController>();
+        if (firstPersonController == null)
+            firstPersonController = GetComponent<FirstPersonController>();
 
         if (inventory == null)
             inventory = GetComponent<SimpleInventory>();
 
-        if (thirdPersonController != null)
+        if (firstPersonController != null)
         {
-            _originalMoveSpeed = thirdPersonController.MoveSpeed;
-            _originalSprintSpeed = thirdPersonController.SprintSpeed;
-            thirdPersonController.MoveSpeed = injuredMoveSpeed;
-            thirdPersonController.SprintSpeed = injuredSprintSpeed;
+            _originalMoveSpeed = firstPersonController.MoveSpeed;
+            _originalSprintSpeed = firstPersonController.SprintSpeed;
+            firstPersonController.MoveSpeed = injuredMoveSpeed;
+            firstPersonController.SprintSpeed = injuredSprintSpeed;
         }
     }
 
@@ -106,10 +106,10 @@ public class PlayerInjuryStatus : MonoBehaviour
 
         _isInjured = false;
 
-        if (thirdPersonController != null)
+        if (firstPersonController != null)
         {
-            thirdPersonController.MoveSpeed = _originalMoveSpeed;
-            thirdPersonController.SprintSpeed = _originalSprintSpeed;
+            firstPersonController.MoveSpeed = _originalMoveSpeed;
+            firstPersonController.SprintSpeed = _originalSprintSpeed;
         }
 
         if (objectiveManager != null)

@@ -16,7 +16,7 @@ public class ObstacleBarrier : MonoBehaviour, IInteractable
     private void Awake()
     {
         if (playerInventory == null)
-            playerInventory = FindFirstObjectByType<SimpleInventory>();
+            playerInventory = FindAnyObjectByType<SimpleInventory>();
     }
 
     public string GetPromptText()

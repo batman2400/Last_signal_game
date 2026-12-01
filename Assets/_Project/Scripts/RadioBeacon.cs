@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.Events;
 
 public class RadioBeacon : MonoBehaviour, IInteractable
 {
@@ -9,6 +10,7 @@ public class RadioBeacon : MonoBehaviour, IInteractable
     [SerializeField] private Color poweredColor = new Color(0.15f, 0.95f, 0.25f, 1f);
     [SerializeField] private string unpoweredPrompt = "Radio unpowered (Need Radio Battery)";
     [SerializeField] private string readyPrompt = "Press E to insert Battery & send Rescue Signal";
+    [SerializeField] private UnityEvent onSignalTransmitted;
 
     public event Action OnSignalTransmitted;
     public bool IsActivated { get; private set; }
@@ -52,6 +54,7 @@ public class RadioBeacon : MonoBehaviour, IInteractable
             mat.SetColor("_EmissionColor", poweredColor * 1.5f);
         }
 
+        onSignalTransmitted?.Invoke();
         OnSignalTransmitted?.Invoke();
     }
 }

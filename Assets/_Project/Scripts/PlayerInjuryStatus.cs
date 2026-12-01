@@ -1,6 +1,7 @@
 using System;
 using StarterAssets;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.InputSystem;
 
 public class PlayerInjuryStatus : MonoBehaviour
@@ -12,6 +13,7 @@ public class PlayerInjuryStatus : MonoBehaviour
     [SerializeField] private float injuredSprintSpeed = 1.6f;
     [SerializeField] private string stickItemName = "Stick";
     [SerializeField] private string vineItemName = "Vine";
+    [SerializeField] private UnityEvent onSplintCrafted;
 
     private float _originalMoveSpeed;
     private float _originalSprintSpeed;
@@ -118,6 +120,7 @@ public class PlayerInjuryStatus : MonoBehaviour
                 string.Empty);
         }
 
+        onSplintCrafted?.Invoke();
         OnSplintCrafted?.Invoke();
     }
 }

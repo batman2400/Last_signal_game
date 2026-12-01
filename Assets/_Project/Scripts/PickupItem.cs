@@ -1,9 +1,11 @@
 using UnityEngine;
+using UnityEngine.Events;
 
 public class PickupItem : MonoBehaviour, IInteractable
 {
     [SerializeField] private string itemName = "Item";
     [SerializeField] private int amount = 1;
+    [SerializeField] private UnityEvent onPickup;
 
     public string GetPromptText()
     {
@@ -21,6 +23,7 @@ public class PickupItem : MonoBehaviour, IInteractable
             inventory.AddItem(itemName, amount);
         }
 
+        onPickup?.Invoke();
         Destroy(gameObject);
     }
 }

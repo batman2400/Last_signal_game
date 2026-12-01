@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.Events;
 
 public class ObstacleBarrier : MonoBehaviour, IInteractable
 {
@@ -7,6 +8,7 @@ public class ObstacleBarrier : MonoBehaviour, IInteractable
     [SerializeField] private SimpleInventory playerInventory;
     [SerializeField] private string blockedPrompt = "Blocked by thick vines (Need Machete)";
     [SerializeField] private string clearPrompt = "Press E to cut vines with Machete";
+    [SerializeField] private UnityEvent onBarrierCleared;
 
     public event Action OnBarrierCleared;
     public bool IsCleared { get; private set; }
@@ -36,6 +38,7 @@ public class ObstacleBarrier : MonoBehaviour, IInteractable
             return;
 
         IsCleared = true;
+        onBarrierCleared?.Invoke();
         OnBarrierCleared?.Invoke();
         gameObject.SetActive(false);
     }

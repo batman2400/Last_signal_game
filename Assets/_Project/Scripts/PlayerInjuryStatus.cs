@@ -13,14 +13,37 @@ public class PlayerInjuryStatus : MonoBehaviour
     [SerializeField] private float injuredSprintSpeed = 1.6f;
     [SerializeField] private string stickItemName = "Stick";
     [SerializeField] private string vineItemName = "Vine";
+    [SerializeField] private bool requireBookToCraft = false;
+    [SerializeField] private bool startInjured = true;
+    [SerializeField] private bool publishObjectives = true;
     [SerializeField] private UnityEvent onSplintCrafted;
 
     private float _originalMoveSpeed;
     private float _originalSprintSpeed;
     private bool _isInjured = true;
+    private bool _recipeUnlocked = true;
 
     public event Action OnSplintCrafted;
     public bool IsInjured => _isInjured;
+    public bool IsRecipeUnlocked => _recipeUnlocked;
+
+    public void UnlockSplintRecipe()
+    {
+        _recipeUnlocked = true;
+        UpdateCraftPrompt();
+    }
+
+    public void ApplyBrokenArm()
+    {
+        _isInjured = true;
+        if (firstPersonController != null)
+        {
+            firstPersonController.MoveSpeed = injuredMoveSpeed;
+            firstPersonController.SprintSpeed = injuredSprintSpeed;
+        }
+
+        UpdateCraftPrompt();
+    }
 
     private void Awake()
     {
@@ -30,12 +53,18 @@ public class PlayerInjuryStatus : MonoBehaviour
         if (inventory == null)
             inventory = GetComponent<SimpleInventory>();
 
+        _recipeUnlocked = !requireBookToCraft;
+        _isInjured = startInjured;
+
         if (firstPersonController != null)
         {
             _originalMoveSpeed = firstPersonController.MoveSpeed;
             _originalSprintSpeed = firstPersonController.SprintSpeed;
-            firstPersonController.MoveSpeed = injuredMoveSpeed;
-            firstPersonController.SprintSpeed = injuredSprintSpeed;
+            if (startInjured)
+            {
+                firstPersonController.MoveSpeed = injuredMoveSpeed;
+                firstPersonController.SprintSpeed = injuredSprintSpeed;
+            }
         }
     }
 
@@ -53,7 +82,7 @@ public class PlayerInjuryStatus : MonoBehaviour
 
     private void Start()
     {
-        if (objectiveManager != null)
+        if (publishObjectives && objectiveManager != null)
         {
             objectiveManager.SetAll(
                 "Objective: Collect 1 Stick and 1 Vine to craft an Arm Splint",
@@ -66,13 +95,11 @@ public class PlayerInjuryStatus : MonoBehaviour
 
     private void Update()
     {
-        if (!_isInjured)
+        if (Time.timeScale == 0f || !_isInjured || !_recipeUnlocked)
             return;
 
         if (Keyboard.current != null && Keyboard.current.cKey.wasPressedThisFrame && HasCraftingMaterials())
-        {
             CraftArmSplint();
-        }
     }
 
     private bool HasCraftingMaterials()
@@ -84,8 +111,14 @@ public class PlayerInjuryStatus : MonoBehaviour
 
     private void UpdateCraftPrompt()
     {
-        if (!_isInjured || objectiveManager == null)
+        if (!publishObjectives || !_isInjured || objectiveManager == null)
             return;
+
+        if (requireBookToCraft && !_recipeUnlocked)
+        {
+            objectiveManager.SetHint("Read the Instruction Book to learn the Arm Splint");
+            return;
+        }
 
         objectiveManager.SetHint(HasCraftingMaterials() ? "Press C to craft Arm Splint" : string.Empty);
     }
@@ -112,7 +145,7 @@ public class PlayerInjuryStatus : MonoBehaviour
             firstPersonController.SprintSpeed = _originalSprintSpeed;
         }
 
-        if (objectiveManager != null)
+        if (publishObjectives && objectiveManager != null)
         {
             objectiveManager.SetAll(
                 "Objective: Follow the trail to the Guard Post",

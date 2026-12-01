@@ -10,12 +10,30 @@ public class PlayerInteractor : MonoBehaviour
     [SerializeField] private GameObject crosshair;
     [SerializeField] private LayerMask interactableLayers = ~0;
     [SerializeField] private GameObject winPanel;
+    [SerializeField] private GameObject[] hideWhenActive;
 
     private readonly RaycastHit[] _hitBuffer = new RaycastHit[16];
 
-    private void Update()
+    private bool OverlayBlocking()
     {
         if (winPanel != null && winPanel.activeInHierarchy)
+            return true;
+
+        if (hideWhenActive == null)
+            return false;
+
+        for (int i = 0; i < hideWhenActive.Length; i++)
+        {
+            if (hideWhenActive[i] != null && hideWhenActive[i].activeInHierarchy)
+                return true;
+        }
+
+        return false;
+    }
+
+    private void Update()
+    {
+        if (OverlayBlocking())
         {
             if (promptText != null)
             {

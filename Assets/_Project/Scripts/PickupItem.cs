@@ -5,7 +5,8 @@ public class PickupItem : MonoBehaviour, IInteractable
 {
     [SerializeField] private string itemName = "Item";
     [SerializeField] private int amount = 1;
-    [SerializeField] private UnityEvent onPickup;
+    [SerializeField] private SimpleSfxPlayer pickupSfx;
+    public UnityEvent onPickup;
 
     public string GetPromptText()
     {
@@ -24,6 +25,8 @@ public class PickupItem : MonoBehaviour, IInteractable
         }
 
         onPickup?.Invoke();
+        if (pickupSfx != null)
+            pickupSfx.PlayPickup();
         Destroy(gameObject);
     }
 }

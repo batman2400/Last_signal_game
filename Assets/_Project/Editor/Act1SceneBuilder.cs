@@ -1,0 +1,1059 @@
+using System.Collections.Generic;
+using System.IO;
+using StarterAssets;
+using TMPro;
+using Unity.AI.Navigation;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.AI;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+public static class Act1SceneBuilder
+{
+    const string ScenePath = "Assets/_Project/Scenes/Act1_Forest.unity";
+    const string TerrainPath = "Assets/_Project/Scenes/Act1_ForestTerrain.asset";
+    const string LayerPath = "Assets/_Project/Scenes/Act1_ForestLayer.asset";
+    const string TintPath = "Assets/_Project/Scenes/Act1_ForestTint.asset";
+    const string TerrainMatPath = "Assets/_Project/Materials/Act1/TerrainLit.mat";
+    const string VolumePath = "Assets/_Project/Settings/Act1VolumeProfile.asset";
+    const string ParticleMatPath = "Assets/_Project/Materials/Act1/FlameParticle.mat";
+    const float WorldSize = 220f;
+
+    static readonly Vector2 Crash = new Vector2(42f, 40f);
+    static readonly Vector2 Guard = new Vector2(72f, 62f);
+    static readonly Vector2 Hunt = new Vector2(128f, 52f);
+    static readonly Vector2 Rations = new Vector2(104f, 118f);
+    static readonly Vector2 Traps = new Vector2(146f, 108f);
+    static readonly Vector2 Camp = new Vector2(176f, 168f);
+
+    sealed class Ctx
+    {
+        public Transform World;
+        public Terrain Terrain;
+        public Dictionary<string, Material> Mat;
+        public TMP_FontAsset Font;
+        public SimpleSfxPlayer Sfx;
+        public DayNightController DayNight;
+        public ObjectiveManager Objectives;
+        public Act1FlowManager Flow;
+        public DamageVignette Vignette;
+        public Volume Volume;
+        public Light Sun;
+        public TMP_Text Prompt;
+        public TMP_Text HuntPrompt;
+        public TMP_Text ObjectiveText;
+        public TMP_Text InventoryText;
+        public TMP_Text CompassText;
+        public TMP_Text DeathText;
+        public TMP_Text TrapText;
+        public TMP_Text CompleteHint;
+        public GameObject Crosshair;
+        public GameObject Pause;
+        public GameObject Death;
+        public GameObject TrapPanel;
+        public GameObject Complete;
+        public GameObject Book;
+        public GameObject Map;
+        public RectTransform MapArea;
+        public Image HealthFill;
+        public Image StaminaFill;
+        public GameObject PlayerRoot;
+        public FirstPersonController Fpc;
+        public SimpleInventory Inventory;
+        public PlayerInjuryStatus Injury;
+        public PlayerInteractor Interactor;
+        public StarterAssetsInputs Inputs;
+        public IntroTreeFall Intro;
+        public ReadableItemUI BookUi;
+        public MapUI MapUi;
+        public CompassHUD Compass;
+        public PlayerVitals Vitals;
+        public ForestAnimalAI Deer;
+        public CampfireSpot Campfire;
+        public Transform[] Waypoints;
+        public Transform CrashMark;
+        public Transform GuardMark;
+        public Transform HuntMark;
+        public Transform RationMark;
+        public Transform TrapMark;
+        public Transform CampMark;
+    }
+
+    [MenuItem("LastSignal/Build Act 1 Forest Scene")]
+    public static void Build()
+    {
+        if (EditorApplication.isPlaying)
+        {
+            Debug.LogError("Exit Play Mode before building Act 1.");
+            return;
+        }
+
+        try
+        {
+            EditorUtility.DisplayProgressBar("Last Signal", "Preparing Act 1 scene", 0.05f);
+            var ctx = new Ctx();
+            PrepareOutput();
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+            EditorSceneManager.SetActiveScene(scene);
+
+            ctx.Font = FindFont();
+            ctx.Mat = CreateMaterials();
+            SetShadowDistance();
+
+            EditorUtility.DisplayProgressBar("Last Signal", "Sculpting terrain", 0.2f);
+            ctx.World = new GameObject("World").transform;
+            ctx.Terrain = CreateTerrain(ctx);
+
+            EditorUtility.DisplayProgressBar("Last Signal", "Lighting and HUD", 0.35f);
+            CreateLighting(ctx);
+            CreateSystems(ctx);
+            CreatePlayer(ctx);
+            CreateUi(ctx);
+
+            EditorUtility.DisplayProgressBar("Last Signal", "Placing Act 1 landmarks", 0.55f);
+            CreateLandmarks(ctx);
+            CreateDressing(ctx);
+
+            EditorUtility.DisplayProgressBar("Last Signal", "Baking NavMesh", 0.75f);
+            BakeNavMesh(ctx);
+            CreateDeer(ctx);
+            Wire(ctx);
+
+            EditorUtility.DisplayProgressBar("Last Signal", "Saving scene", 0.9f);
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            AddBuildScene();
+            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            AssetDatabase.SaveAssets();
+            Debug.Log("Built Act 1 at " + ScenePath);
+        }
+        finally
+        {
+            EditorUtility.ClearProgressBar();
+        }
+    }
+
+    static void PrepareOutput()
+    {
+        var open = SceneManager.GetSceneByPath(ScenePath);
+        if (open.IsValid() && open.isLoaded)
+            EditorSceneManager.CloseScene(open, true);
+
+        EnsureFolder("Assets/_Project/Materials/Act1");
+        EnsureFolder("Assets/_Project/Settings");
+        DeleteAsset(ScenePath);
+        DeleteAsset(TerrainPath);
+        DeleteAsset(LayerPath);
+        DeleteAsset(TintPath);
+        DeleteAsset(TerrainMatPath);
+        DeleteAsset(VolumePath);
+        DeleteAsset(ParticleMatPath);
+        string[] names =
+        {
+            "Bark", "Leaf", "LeafB", "Dirt", "Wood", "Rock", "Metal", "Seat",
+            "Map", "Gold", "Paper", "White", "Water", "Chocolate", "Olive",
+            "Meat", "Deer", "Cloth", "Hazard", "Pole"
+        };
+        for (int i = 0; i < names.Length; i++)
+            DeleteAsset("Assets/_Project/Materials/Act1/" + names[i] + ".mat");
+    }
+
+    static void EnsureFolder(string path)
+    {
+        if (AssetDatabase.IsValidFolder(path))
+            return;
+
+        string parent = Path.GetDirectoryName(path)?.Replace('\\', '/');
+        string leaf = Path.GetFileName(path);
+        if (!string.IsNullOrEmpty(parent) && !AssetDatabase.IsValidFolder(parent))
+            EnsureFolder(parent);
+        AssetDatabase.CreateFolder(parent, leaf);
+    }
+
+    static void DeleteAsset(string path)
+    {
+        if (AssetDatabase.LoadAssetAtPath<Object>(path) != null)
+            AssetDatabase.DeleteAsset(path);
+    }
+
+    static TMP_FontAsset FindFont()
+    {
+        if (TMP_Settings.defaultFontAsset != null)
+            return TMP_Settings.defaultFontAsset;
+
+        string[] guids = AssetDatabase.FindAssets("t:TMP_FontAsset");
+        if (guids.Length == 0)
+            return null;
+        return AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(AssetDatabase.GUIDToAssetPath(guids[0]));
+    }
+
+    static Dictionary<string, Material> CreateMaterials()
+    {
+        var map = new Dictionary<string, Material>();
+        map["Bark"] = MakeLit("Bark", new Color(0.38f, 0.24f, 0.12f));
+        map["Leaf"] = MakeLit("Leaf", new Color(0.16f, 0.38f, 0.14f));
+        map["LeafB"] = MakeLit("LeafB", new Color(0.22f, 0.45f, 0.18f));
+        map["Dirt"] = MakeLit("Dirt", new Color(0.34f, 0.26f, 0.16f));
+        map["Wood"] = MakeLit("Wood", new Color(0.45f, 0.3f, 0.14f));
+        map["Rock"] = MakeLit("Rock", new Color(0.35f, 0.35f, 0.33f));
+        map["Metal"] = MakeLit("Metal", new Color(0.45f, 0.48f, 0.5f));
+        map["Seat"] = MakeLit("Seat", new Color(0.55f, 0.12f, 0.1f));
+        map["Map"] = MakeLit("Map", new Color(0.72f, 0.62f, 0.4f));
+        map["Gold"] = MakeLit("Gold", new Color(0.78f, 0.62f, 0.18f));
+        map["Paper"] = MakeLit("Paper", new Color(0.82f, 0.76f, 0.62f));
+        map["White"] = MakeLit("White", new Color(0.9f, 0.9f, 0.88f));
+        map["Water"] = MakeLit("Water", new Color(0.2f, 0.45f, 0.75f));
+        map["Chocolate"] = MakeLit("Chocolate", new Color(0.28f, 0.14f, 0.08f));
+        map["Olive"] = MakeLit("Olive", new Color(0.35f, 0.38f, 0.18f));
+        map["Meat"] = MakeLit("Meat", new Color(0.55f, 0.16f, 0.14f));
+        map["Deer"] = MakeLit("Deer", new Color(0.48f, 0.3f, 0.16f));
+        map["Cloth"] = MakeLit("Cloth", new Color(0.25f, 0.32f, 0.22f));
+        map["Hazard"] = MakeLit("Hazard", new Color(0.45f, 0.18f, 0.1f));
+        map["Pole"] = MakeLit("Pole", new Color(0.85f, 0.75f, 0.25f));
+        return map;
+    }
+
+    static Material MakeLit(string name, Color color)
+    {
+        var shader = Shader.Find("Universal Render Pipeline/Lit");
+        var mat = new Material(shader) { name = name };
+        mat.SetColor("_BaseColor", color);
+        mat.SetFloat("_Smoothness", 0.18f);
+        AssetDatabase.CreateAsset(mat, "Assets/_Project/Materials/Act1/" + name + ".mat");
+        return mat;
+    }
+
+    static void SetShadowDistance()
+    {
+        var pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+        if (pipeline == null)
+            return;
+
+        var so = new SerializedObject(pipeline);
+        var distance = so.FindProperty("m_ShadowDistance");
+        if (distance != null)
+        {
+            distance.floatValue = 90f;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+        EditorUtility.SetDirty(pipeline);
+    }
+
+    static Terrain CreateTerrain(Ctx ctx)
+    {
+        var data = new TerrainData();
+        data.heightmapResolution = 129;
+        data.size = new Vector3(WorldSize, 32f, WorldSize);
+        Sculpt(data);
+
+        var tint = new Texture2D(8, 8, TextureFormat.RGBA32, false);
+        var pixels = new Color[64];
+        for (int i = 0; i < pixels.Length; i++)
+            pixels[i] = Color.Lerp(new Color(0.28f, 0.36f, 0.16f), new Color(0.42f, 0.32f, 0.18f), (i % 8) / 7f);
+        tint.SetPixels(pixels);
+        tint.Apply();
+        AssetDatabase.CreateAsset(tint, TintPath);
+
+        AssetDatabase.CreateAsset(data, TerrainPath);
+        var layer = new TerrainLayer { diffuseTexture = tint, tileSize = new Vector2(16f, 16f) };
+        AssetDatabase.CreateAsset(layer, LayerPath);
+        data.terrainLayers = new[] { layer };
+        int mapW = data.alphamapWidth;
+        int mapH = data.alphamapHeight;
+        var alphamaps = new float[mapH, mapW, 1];
+        for (int y = 0; y < mapH; y++)
+        {
+            for (int x = 0; x < mapW; x++)
+                alphamaps[y, x, 0] = 1f;
+        }
+        data.SetAlphamaps(0, 0, alphamaps);
+        EditorUtility.SetDirty(data);
+
+        var terrainGo = Terrain.CreateTerrainGameObject(data);
+        terrainGo.name = "ForestTerrain";
+        terrainGo.transform.SetParent(ctx.World, true);
+        var terrain = terrainGo.GetComponent<Terrain>();
+        terrain.heightmapPixelError = 8f;
+        terrain.basemapDistance = 180f;
+        var shader = Shader.Find("Universal Render Pipeline/Terrain/Lit");
+        if (shader != null)
+        {
+            var mat = new Material(shader);
+            AssetDatabase.CreateAsset(mat, TerrainMatPath);
+            terrain.materialTemplate = mat;
+        }
+
+        return terrain;
+    }
+
+    static void Sculpt(TerrainData data)
+    {
+        int res = data.heightmapResolution;
+        var heights = new float[res, res];
+        for (int y = 0; y < res; y++)
+        {
+            for (int x = 0; x < res; x++)
+            {
+                float wx = x / (float)(res - 1) * data.size.x;
+                float wz = y / (float)(res - 1) * data.size.z;
+                float n = Mathf.PerlinNoise(wx * 0.018f, wz * 0.018f) * 0.3f;
+                n += Mathf.PerlinNoise(wx * 0.06f, wz * 0.06f) * 0.05f;
+                n = Flatten(n, wx, wz, Crash.x, Crash.y, 18f, 0.16f);
+                n = Flatten(n, wx, wz, Guard.x, Guard.y, 14f, 0.17f);
+                n = Flatten(n, wx, wz, Hunt.x, Hunt.y, 20f, 0.18f);
+                n = Flatten(n, wx, wz, Rations.x, Rations.y, 10f, 0.17f);
+                n = Flatten(n, wx, wz, Camp.x, Camp.y, 18f, 0.16f);
+                n = Flatten(n, wx, wz, Traps.x, Traps.y, 14f, 0.11f);
+                heights[y, x] = Mathf.Clamp01(n);
+            }
+        }
+
+        data.SetHeights(0, 0, heights);
+    }
+
+    static float Flatten(float height, float x, float z, float cx, float cz, float radius, float target)
+    {
+        float distance = Vector2.Distance(new Vector2(x, z), new Vector2(cx, cz));
+        if (distance >= radius)
+            return height;
+        float influence = 1f - distance / radius;
+        return Mathf.Lerp(height, target, influence * influence);
+    }
+
+    static float Ground(Ctx ctx, float x, float z)
+    {
+        return ctx.Terrain.SampleHeight(new Vector3(x, 0f, z)) + ctx.Terrain.transform.position.y;
+    }
+
+    static Vector3 At(Ctx ctx, float x, float z, float lift)
+    {
+        return new Vector3(x, Ground(ctx, x, z) + lift, z);
+    }
+
+    static void CreateLighting(Ctx ctx)
+    {
+        var sunGo = new GameObject("Sun");
+        var sun = sunGo.AddComponent<Light>();
+        sun.type = LightType.Directional;
+        sun.shadows = LightShadows.Soft;
+        sun.shadowStrength = 0.8f;
+        sun.intensity = 1.15f;
+        sun.color = new Color(1f, 0.78f, 0.52f);
+        sun.transform.rotation = Quaternion.Euler(28f, 28f, 0f);
+        sun.lightmapBakeType = LightmapBakeType.Realtime;
+        ctx.Sun = sun;
+
+        RenderSettings.ambientMode = AmbientMode.Flat;
+        RenderSettings.ambientLight = new Color(0.52f, 0.45f, 0.34f);
+        RenderSettings.fog = true;
+        RenderSettings.fogMode = FogMode.ExponentialSquared;
+        RenderSettings.fogDensity = 0.0045f;
+        RenderSettings.fogColor = new Color(0.72f, 0.58f, 0.4f);
+
+        var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+        AssetDatabase.CreateAsset(profile, VolumePath);
+        var tonemap = profile.Add<Tonemapping>(true);
+        tonemap.mode.Override(TonemappingMode.ACES);
+        var bloom = profile.Add<Bloom>(true);
+        bloom.threshold.Override(1.05f);
+        bloom.intensity.Override(0.28f);
+        bloom.scatter.Override(0.55f);
+        var vignette = profile.Add<Vignette>(true);
+        vignette.intensity.Override(0.18f);
+        vignette.smoothness.Override(0.42f);
+        vignette.color.Override(Color.black);
+        EditorUtility.SetDirty(profile);
+
+        var volumeGo = new GameObject("GlobalVolume");
+        var volume = volumeGo.AddComponent<Volume>();
+        volume.isGlobal = true;
+        volume.priority = 10f;
+        volume.sharedProfile = profile;
+        ctx.Volume = volume;
+    }
+
+    static void CreateSystems(Ctx ctx)
+    {
+        var systems = new GameObject("Act1Systems");
+        ctx.Sfx = systems.AddComponent<SimpleSfxPlayer>();
+        ctx.DayNight = systems.AddComponent<DayNightController>();
+        ctx.Objectives = systems.AddComponent<ObjectiveManager>();
+        ctx.Flow = systems.AddComponent<Act1FlowManager>();
+        ctx.Vignette = systems.AddComponent<DamageVignette>();
+        SetObject(ctx.DayNight, "sun", ctx.Sun);
+    }
+
+    static void CreatePlayer(Ctx ctx)
+    {
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/FPP_Player.prefab");
+        ctx.PlayerRoot = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+        ctx.PlayerRoot.transform.position = At(ctx, Crash.x + 1.6f, Crash.y + 0.2f, 6f);
+        ctx.PlayerRoot.transform.rotation = Quaternion.Euler(0f, 50f, 0f);
+        ctx.Fpc = ctx.PlayerRoot.GetComponentInChildren<FirstPersonController>(true);
+        ctx.Inventory = ctx.PlayerRoot.GetComponentInChildren<SimpleInventory>(true);
+        ctx.Injury = ctx.PlayerRoot.GetComponentInChildren<PlayerInjuryStatus>(true);
+        ctx.Interactor = ctx.PlayerRoot.GetComponentInChildren<PlayerInteractor>(true);
+        ctx.Inputs = ctx.PlayerRoot.GetComponentInChildren<StarterAssetsInputs>(true);
+        ctx.Vitals = ctx.Fpc.gameObject.AddComponent<PlayerVitals>();
+
+        var injury = new SerializedObject(ctx.Injury);
+        injury.FindProperty("requireBookToCraft").boolValue = true;
+        injury.FindProperty("startInjured").boolValue = false;
+        injury.FindProperty("publishObjectives").boolValue = false;
+        injury.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    static void CreateUi(Ctx ctx)
+    {
+        var canvasGo = new GameObject("Canvas");
+        var canvas = canvasGo.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        var scaler = canvasGo.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
+        canvasGo.AddComponent<GraphicRaycaster>();
+
+        ctx.Crosshair = ImageGo("Crosshair", canvasGo.transform, new Color(1f, 1f, 1f, 0.9f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(6f, 6f));
+        ctx.Prompt = Label(ctx, "PromptText", canvasGo.transform, string.Empty, new Vector2(0.5f, 0.5f), new Vector2(0f, -70f), new Vector2(900f, 40f), 26f, Color.white, TextAlignmentOptions.Center);
+        ctx.HuntPrompt = Label(ctx, "HuntPrompt", canvasGo.transform, string.Empty, new Vector2(0.5f, 0.5f), new Vector2(0f, -110f), new Vector2(900f, 36f), 24f, new Color(1f, 0.85f, 0.45f), TextAlignmentOptions.Center);
+        ctx.HuntPrompt.enabled = false;
+        ctx.CompassText = Label(ctx, "CompassText", canvasGo.transform, "N  0°", new Vector2(0.5f, 1f), new Vector2(0f, -28f), new Vector2(280f, 40f), 30f, new Color(0.95f, 0.9f, 0.7f), TextAlignmentOptions.Center);
+        ctx.CompassText.gameObject.SetActive(false);
+
+        var healthBg = ImageGo("HealthBar", canvasGo.transform, new Color(0.05f, 0.05f, 0.05f, 0.7f), new Vector2(0f, 1f), new Vector2(24f, -24f), new Vector2(280f, 18f));
+        ctx.HealthFill = ChildFill(healthBg, new Color(0.75f, 0.16f, 0.12f));
+        var staminaBg = ImageGo("StaminaBar", canvasGo.transform, new Color(0.05f, 0.05f, 0.05f, 0.7f), new Vector2(0f, 1f), new Vector2(24f, -48f), new Vector2(280f, 18f));
+        ctx.StaminaFill = ChildFill(staminaBg, new Color(0.85f, 0.72f, 0.2f));
+        Label(ctx, "HealthLabel", canvasGo.transform, "Health", new Vector2(0f, 1f), new Vector2(310f, -24f), new Vector2(120f, 18f), 16f, Color.white, TextAlignmentOptions.MidlineLeft);
+        Label(ctx, "StaminaLabel", canvasGo.transform, "Stamina", new Vector2(0f, 1f), new Vector2(310f, -48f), new Vector2(120f, 18f), 16f, Color.white, TextAlignmentOptions.MidlineLeft);
+
+        ctx.ObjectiveText = Label(ctx, "ObjectiveText", canvasGo.transform, "Objective: Press E to unbuckle the seat", new Vector2(0f, 1f), new Vector2(24f, -78f), new Vector2(760f, 120f), 22f, Color.white, TextAlignmentOptions.TopLeft);
+        ctx.InventoryText = Label(ctx, "InventoryText", canvasGo.transform, "Inventory:\n(Empty)", new Vector2(0f, 0f), new Vector2(24f, 24f), new Vector2(420f, 220f), 20f, Color.white, TextAlignmentOptions.BottomLeft);
+
+        var overlay = ImageGo("DamageVignette", canvasGo.transform, new Color(0.65f, 0.02f, 0.02f, 0f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1920f, 1080f));
+        Stretch(overlay.GetComponent<RectTransform>());
+        ctx.Vignette = Object.FindAnyObjectByType<DamageVignette>();
+        SetObject(ctx.Vignette, "overlay", overlay.GetComponent<Image>());
+        SetObject(ctx.Vignette, "volume", ctx.Volume);
+
+        ctx.Book = Panel(ctx, "ReadablePanel", canvasGo.transform, new Color(0.08f, 0.06f, 0.04f, 0.92f));
+        Label(ctx, "BookText", ctx.Book.transform, "FIELD MANUAL\n\nArm Splint\n1 Stick + 1 Vine -> Press C to craft\n\nPress I or Esc to close", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760f, 420f), 32f, new Color(0.93f, 0.88f, 0.75f), TextAlignmentOptions.Center);
+        ctx.Book.SetActive(false);
+
+        ctx.Map = Panel(ctx, "MapPanel", canvasGo.transform, new Color(0.04f, 0.06f, 0.04f, 0.9f));
+        Label(ctx, "MapTitle", ctx.Map.transform, "FOREST MAP", new Vector2(0.5f, 1f), new Vector2(0f, -36f), new Vector2(600f, 40f), 32f, new Color(0.9f, 0.85f, 0.6f), TextAlignmentOptions.Center);
+        var area = ImageGo("MapArea", ctx.Map.transform, new Color(0.12f, 0.2f, 0.1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -10f), new Vector2(760f, 760f));
+        ctx.MapArea = area.GetComponent<RectTransform>();
+        Label(ctx, "MapHint", ctx.Map.transform, "M to close", new Vector2(0.5f, 0f), new Vector2(0f, 28f), new Vector2(400f, 30f), 20f, Color.white, TextAlignmentOptions.Center);
+        ctx.Map.SetActive(false);
+
+        ctx.Pause = Panel(ctx, "PausePanel", canvasGo.transform, new Color(0f, 0f, 0f, 0.72f));
+        Label(ctx, "PauseText", ctx.Pause.transform, "PAUSED\n\nEsc  Resume\nR  Restart\nQ  Quit", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(700f, 360f), 40f, Color.white, TextAlignmentOptions.Center);
+        ctx.Pause.SetActive(false);
+
+        ctx.Death = Panel(ctx, "YouDiedPanel", canvasGo.transform, new Color(0.15f, 0f, 0f, 0.78f));
+        ctx.DeathText = Label(ctx, "YouDiedText", ctx.Death.transform, "You Died", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(800f, 120f), 64f, Color.white, TextAlignmentOptions.Center);
+        ctx.Death.SetActive(false);
+
+        ctx.TrapPanel = Panel(ctx, "TrapPanel", canvasGo.transform, new Color(0.12f, 0.02f, 0f, 0.8f));
+        ctx.TrapText = Label(ctx, "TrapText", ctx.TrapPanel.transform, "You fell into a Vietnamese trap!", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1100f, 120f), 42f, Color.white, TextAlignmentOptions.Center);
+        ctx.TrapPanel.SetActive(false);
+
+        ctx.Complete = Panel(ctx, "ActCompletePanel", canvasGo.transform, new Color(0.02f, 0.04f, 0.03f, 0.82f));
+        Label(ctx, "CompleteTitle", ctx.Complete.transform, "ACT 1 COMPLETE — Survived the First Night", new Vector2(0.5f, 0.5f), new Vector2(0f, 40f), new Vector2(1400f, 80f), 40f, new Color(1f, 0.9f, 0.65f), TextAlignmentOptions.Center);
+        ctx.CompleteHint = Label(ctx, "CompleteHint", ctx.Complete.transform, "R  Replay Act 1\nN  Act 2", new Vector2(0.5f, 0.5f), new Vector2(0f, -50f), new Vector2(600f, 100f), 28f, Color.white, TextAlignmentOptions.Center);
+        ctx.Complete.SetActive(false);
+
+        ctx.Compass = canvasGo.AddComponent<CompassHUD>();
+        ctx.BookUi = canvasGo.AddComponent<ReadableItemUI>();
+        ctx.MapUi = canvasGo.AddComponent<MapUI>();
+    }
+
+    static void CreateLandmarks(Ctx ctx)
+    {
+        ctx.CrashMark = Landmark(ctx, "CrashSite", Crash, ctx.Mat["Seat"]);
+        CreateStartTree(ctx);
+        CreateWreck(ctx);
+
+        ctx.GuardMark = Landmark(ctx, "GuardPost", Guard, ctx.Mat["Pole"]);
+        CreateHut(ctx);
+        PlaceGuardLoot(ctx);
+        PlaceCraftMaterials(ctx);
+
+        ctx.RationMark = Landmark(ctx, "SupplyRations", Rations, ctx.Mat["Leaf"]);
+        CreatePickup(ctx, ctx.RationMark, "Canned Rations", At(ctx, Rations.x - 0.4f, Rations.y, 0.4f), ctx.Mat["Olive"], PrimitiveType.Cylinder, new Vector3(0.28f, 0.18f, 0.28f));
+        CreatePickup(ctx, ctx.RationMark, "Canned Rations", At(ctx, Rations.x + 0.4f, Rations.y, 0.4f), ctx.Mat["Olive"], PrimitiveType.Cylinder, new Vector3(0.28f, 0.18f, 0.28f));
+
+        ctx.HuntMark = Landmark(ctx, "HuntingGround", Hunt, ctx.Mat["Meat"]);
+        ctx.Waypoints = new Transform[4];
+        Vector2[] rings = { new Vector2(-8f, -6f), new Vector2(8f, -4f), new Vector2(7f, 8f), new Vector2(-6f, 7f) };
+        for (int i = 0; i < rings.Length; i++)
+        {
+            var point = new GameObject("Waypoint_" + (i + 1));
+            point.transform.SetParent(ctx.HuntMark, true);
+            point.transform.position = At(ctx, Hunt.x + rings[i].x, Hunt.y + rings[i].y, 0f);
+            ctx.Waypoints[i] = point.transform;
+        }
+
+        ctx.TrapMark = Landmark(ctx, "TrapDangerZone", Traps, ctx.Mat["Hazard"]);
+        CreateTrap(ctx, Traps + new Vector2(0f, 0f), "VietnameseTrap_A");
+        CreateTrap(ctx, Traps + new Vector2(7f, 4f), "VietnameseTrap_B");
+        CreateTrap(ctx, Traps + new Vector2(-6f, 5f), "VietnameseTrap_C");
+
+        ctx.CampMark = Landmark(ctx, "ArmyCamp", Camp, ctx.Mat["Water"]);
+        CreateCamp(ctx);
+    }
+
+    static Transform Landmark(Ctx ctx, string name, Vector2 xz, Material poleMat)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(ctx.World, true);
+        go.transform.position = At(ctx, xz.x, xz.y, 0f);
+        var visual = Child(go.transform, "Visual");
+        SolidMesh(visual, "Beacon", new Vector3(0f, 2.2f, 0f), new Vector3(0.12f, 2.2f, 0.12f), poleMat, PrimitiveType.Cylinder);
+        return go.transform;
+    }
+
+    static void CreateStartTree(Ctx ctx)
+    {
+        var tree = new GameObject("StartTree");
+        tree.transform.SetParent(ctx.World, true);
+        tree.transform.position = At(ctx, Crash.x, Crash.y, 0f);
+        var visual = Child(tree.transform, "Visual");
+        SolidMesh(visual, "Trunk", new Vector3(0f, 4f, 0f), new Vector3(0.7f, 4f, 0.7f), ctx.Mat["Bark"], PrimitiveType.Cylinder);
+        SolidMesh(visual, "Canopy", new Vector3(0f, 8.2f, 0f), new Vector3(3.2f, 2.4f, 3.2f), ctx.Mat["Leaf"], PrimitiveType.Sphere);
+        SolidMesh(visual, "Seat", new Vector3(1.6f, 5.7f, 0.2f), new Vector3(0.7f, 0.35f, 0.7f), ctx.Mat["Seat"], PrimitiveType.Cube);
+        SolidMesh(visual, "SeatBack", new Vector3(1.6f, 6.15f, -0.1f), new Vector3(0.7f, 0.7f, 0.15f), ctx.Mat["Metal"], PrimitiveType.Cube);
+        var trunk = tree.AddComponent<CapsuleCollider>();
+        trunk.center = new Vector3(0f, 4f, 0f);
+        trunk.height = 8f;
+        trunk.radius = 0.45f;
+        ctx.Intro = tree.AddComponent<IntroTreeFall>();
+    }
+
+    static void CreateWreck(Ctx ctx)
+    {
+        var wreck = new GameObject("CrashWreck");
+        wreck.transform.SetParent(ctx.CrashMark, true);
+        wreck.transform.position = At(ctx, Crash.x - 7f, Crash.y + 5f, 0f);
+        var visual = Child(wreck.transform, "Visual");
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/EmbersStorm - Free Piper M350 Plane/Prefabs/Piper M350.prefab");
+        if (prefab != null)
+        {
+            var plane = (GameObject)PrefabUtility.InstantiatePrefab(prefab, visual);
+            plane.transform.localPosition = Vector3.zero;
+            plane.transform.localRotation = Quaternion.Euler(16f, 35f, 22f);
+            var renderers = plane.GetComponentsInChildren<Renderer>();
+            if (renderers.Length > 0)
+            {
+                var bounds = renderers[0].bounds;
+                for (int i = 1; i < renderers.Length; i++)
+                    bounds.Encapsulate(renderers[i].bounds);
+                float max = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
+                if (max > 0.01f && (max < 3f || max > 24f))
+                    plane.transform.localScale *= 10f / max;
+            }
+
+            var colliders = plane.GetComponentsInChildren<Collider>();
+            for (int i = 0; i < colliders.Length; i++)
+                colliders[i].enabled = false;
+        }
+        else
+        {
+            SolidMesh(visual, "Fuselage", new Vector3(0f, 0.6f, 0f), new Vector3(1.4f, 1.2f, 6f), ctx.Mat["Metal"], PrimitiveType.Cube);
+        }
+    }
+
+    static void CreateHut(Ctx ctx)
+    {
+        var visual = ctx.GuardMark.Find("Visual");
+        SolidMesh(visual, "Floor", new Vector3(0f, 0.1f, 0f), new Vector3(5.5f, 0.2f, 4.5f), ctx.Mat["Wood"], PrimitiveType.Cube);
+        SolidMesh(visual, "Roof", new Vector3(0f, 2.6f, 0f), new Vector3(6f, 0.2f, 5f), ctx.Mat["Bark"], PrimitiveType.Cube);
+        SolidMesh(visual, "Table", new Vector3(0f, 0.75f, 0.2f), new Vector3(3.6f, 0.12f, 1.1f), ctx.Mat["Wood"], PrimitiveType.Cube);
+        Vector3[] posts = { new Vector3(-2.4f, 1.3f, -2f), new Vector3(2.4f, 1.3f, -2f), new Vector3(-2.4f, 1.3f, 2f), new Vector3(2.4f, 1.3f, 2f) };
+        for (int i = 0; i < posts.Length; i++)
+            SolidMesh(visual, "Post" + i, posts[i], new Vector3(0.18f, 2.4f, 0.18f), ctx.Mat["Wood"], PrimitiveType.Cube);
+    }
+
+    static void PlaceGuardLoot(Ctx ctx)
+    {
+        string[] names = { "Map", "Compass", "Instruction Book", "Painkillers", "Water Bottle", "Chocolates" };
+        Material[] mats = { ctx.Mat["Map"], ctx.Mat["Gold"], ctx.Mat["Paper"], ctx.Mat["White"], ctx.Mat["Water"], ctx.Mat["Chocolate"] };
+        PrimitiveType[] shapes =
+        {
+            PrimitiveType.Cube, PrimitiveType.Cylinder, PrimitiveType.Cube,
+            PrimitiveType.Capsule, PrimitiveType.Cylinder, PrimitiveType.Cube
+        };
+        for (int i = 0; i < names.Length; i++)
+        {
+            float x = Guard.x - 1.5f + i * 0.6f;
+            CreatePickup(ctx, ctx.GuardMark, names[i], At(ctx, x, Guard.y + 0.35f, 1.05f), mats[i], shapes[i], new Vector3(0.22f, 0.22f, 0.22f));
+        }
+    }
+
+    static void PlaceCraftMaterials(Ctx ctx)
+    {
+        CreatePickup(ctx, ctx.World, "Stick", At(ctx, Guard.x - 4f, Guard.y + 6f, 0.35f), ctx.Mat["Wood"], PrimitiveType.Cylinder, new Vector3(0.08f, 0.45f, 0.08f));
+        CreatePickup(ctx, ctx.World, "Vine", At(ctx, Guard.x + 4f, Guard.y + 5f, 0.25f), ctx.Mat["Leaf"], PrimitiveType.Capsule, new Vector3(0.12f, 0.35f, 0.12f));
+        CreatePickup(ctx, ctx.World, "Vine", At(ctx, Guard.x - 2f, Guard.y - 5f, 0.25f), ctx.Mat["LeafB"], PrimitiveType.Capsule, new Vector3(0.12f, 0.35f, 0.12f));
+    }
+
+    static void CreateTrap(Ctx ctx, Vector2 xz, string name)
+    {
+        var trap = new GameObject(name);
+        trap.transform.SetParent(ctx.TrapMark, true);
+        trap.transform.position = At(ctx, xz.x, xz.y, 0f);
+        var visual = Child(trap.transform, "Visual");
+        var leaves = SolidMesh(visual, "LeafCover", new Vector3(0f, 0.05f, 0f), new Vector3(2.1f, 0.06f, 2.1f), ctx.Mat["Leaf"], PrimitiveType.Cube);
+        SolidMesh(visual, "SpikePit", new Vector3(0f, -0.7f, 0f), new Vector3(1.6f, 1.1f, 1.6f), ctx.Mat["Dirt"], PrimitiveType.Cube);
+        SolidMesh(visual, "Spikes", new Vector3(0f, -0.35f, 0f), new Vector3(0.08f, 0.7f, 0.08f), ctx.Mat["Hazard"], PrimitiveType.Cube);
+        var box = trap.AddComponent<BoxCollider>();
+        box.isTrigger = true;
+        box.size = new Vector3(2.1f, 1.3f, 2.1f);
+        box.center = new Vector3(0f, 0.45f, 0f);
+        var script = trap.AddComponent<VietnameseTrap>();
+        SetObject(script, "flow", ctx.Flow);
+        SetObject(script, "leafCover", leaves);
+    }
+
+    static void CreateCamp(Ctx ctx)
+    {
+        var visual = ctx.CampMark.Find("Visual");
+        float y = 0.8f;
+        BoxSegment(ctx.CampMark, "FenceNorth", new Vector3(0f, y, 8f), new Vector3(16f, 1.6f, 0.25f), ctx.Mat["Metal"]);
+        BoxSegment(ctx.CampMark, "FenceWest", new Vector3(-8f, y, 0f), new Vector3(0.25f, 1.6f, 16f), ctx.Mat["Metal"]);
+        BoxSegment(ctx.CampMark, "FenceEast", new Vector3(8f, y, 0f), new Vector3(0.25f, 1.6f, 16f), ctx.Mat["Metal"]);
+        BoxSegment(ctx.CampMark, "FenceSouthA", new Vector3(-5f, y, -8f), new Vector3(6f, 1.6f, 0.25f), ctx.Mat["Metal"]);
+        BoxSegment(ctx.CampMark, "FenceSouthB", new Vector3(5f, y, -8f), new Vector3(6f, 1.6f, 0.25f), ctx.Mat["Metal"]);
+        SolidMesh(visual, "Tent", new Vector3(-3f, 1.1f, 2f), new Vector3(3.5f, 1.8f, 2.6f), ctx.Mat["Cloth"], PrimitiveType.Cube);
+
+        var fire = new GameObject("Campfire");
+        fire.transform.SetParent(ctx.CampMark, false);
+        fire.transform.localPosition = new Vector3(1.5f, 0f, -1f);
+        var fireVisual = Child(fire.transform, "Visual");
+        SolidMesh(fireVisual, "Stones", new Vector3(0f, 0.15f, 0f), new Vector3(1.1f, 0.3f, 1.1f), ctx.Mat["Rock"], PrimitiveType.Cylinder);
+        var flame = new GameObject("Flame");
+        flame.transform.SetParent(fire.transform, false);
+        flame.transform.localPosition = new Vector3(0f, 0.4f, 0f);
+        var light = flame.AddComponent<Light>();
+        light.type = LightType.Point;
+        light.color = new Color(1f, 0.55f, 0.18f);
+        light.range = 8f;
+        light.intensity = 2.4f;
+        light.shadows = LightShadows.None;
+        var particleMat = MakeParticleMaterial();
+        var embers = MakeParticles(flame, particleMat, new Color(1f, 0.45f, 0.12f, 0.9f), 20f, 0.28f, 1.1f);
+        var sparkGo = new GameObject("Embers");
+        sparkGo.transform.SetParent(flame.transform, false);
+        MakeParticles(sparkGo, particleMat, new Color(1f, 0.75f, 0.3f, 0.8f), 8f, 0.08f, 0.6f);
+        flame.SetActive(false);
+
+        var box = fire.AddComponent<BoxCollider>();
+        box.isTrigger = true;
+        box.size = new Vector3(1.6f, 1.4f, 1.6f);
+        box.center = new Vector3(0f, 0.7f, 0f);
+        ctx.Campfire = fire.AddComponent<CampfireSpot>();
+        SetObject(ctx.Campfire, "inventory", ctx.Inventory);
+        SetObject(ctx.Campfire, "dayNight", ctx.DayNight);
+        SetObject(ctx.Campfire, "flame", flame);
+        SetObject(ctx.Campfire, "fireLight", light);
+        SetObject(ctx.Campfire, "embers", embers);
+        SetObject(ctx.Campfire, "sfx", ctx.Sfx);
+
+        CreatePickup(ctx, ctx.CampMark, "Stick", At(ctx, Camp.x - 2f, Camp.y + 1f, 0.35f), ctx.Mat["Wood"], PrimitiveType.Cylinder, new Vector3(0.08f, 0.45f, 0.08f));
+        CreatePickup(ctx, ctx.CampMark, "Stick", At(ctx, Camp.x + 2.2f, Camp.y - 1f, 0.35f), ctx.Mat["Wood"], PrimitiveType.Cylinder, new Vector3(0.08f, 0.45f, 0.08f));
+        CreatePickup(ctx, ctx.CampMark, "Stick", At(ctx, Camp.x + 0.4f, Camp.y + 2.4f, 0.35f), ctx.Mat["Wood"], PrimitiveType.Cylinder, new Vector3(0.08f, 0.45f, 0.08f));
+        CreatePickup(ctx, ctx.CampMark, "Stick", At(ctx, Camp.x - 1.2f, Camp.y - 2f, 0.35f), ctx.Mat["Wood"], PrimitiveType.Cylinder, new Vector3(0.08f, 0.45f, 0.08f));
+    }
+
+    static void CreateDressing(Ctx ctx)
+    {
+        var rng = new System.Random(11);
+        int trees = 0;
+        int bushes = 0;
+        int rocks = 0;
+        int guard = 0;
+        while ((trees < 26 || bushes < 14 || rocks < 8) && guard < 500)
+        {
+            guard++;
+            float x = 10f + (float)rng.NextDouble() * 200f;
+            float z = 10f + (float)rng.NextDouble() * 200f;
+            var point = new Vector2(x, z);
+            if (Near(point, Crash, 10f) || Near(point, Guard, 8f) || Near(point, Hunt, 8f) || Near(point, Rations, 5f) || Near(point, Traps, 6f) || Near(point, Camp, 12f))
+                continue;
+
+            var pos = At(ctx, x, z, 0f);
+            if (trees < 26)
+            {
+                CreateTree(ctx, pos, trees % 2 == 0 ? ctx.Mat["Leaf"] : ctx.Mat["LeafB"]);
+                trees++;
+            }
+            else if (bushes < 14)
+            {
+                var bush = new GameObject("Bush");
+                bush.transform.SetParent(ctx.World, true);
+                bush.transform.position = pos;
+                SolidMesh(Child(bush.transform, "Visual"), "Leaves", new Vector3(0f, 0.35f, 0f), new Vector3(0.9f, 0.5f, 0.9f), ctx.Mat["LeafB"], PrimitiveType.Sphere);
+                bushes++;
+            }
+            else if (rocks < 8)
+            {
+                var rock = new GameObject("Rock");
+                rock.transform.SetParent(ctx.World, true);
+                rock.transform.position = pos;
+                SolidMesh(Child(rock.transform, "Visual"), "Stone", new Vector3(0f, 0.25f, 0f), new Vector3(0.8f, 0.4f, 0.6f), ctx.Mat["Rock"], PrimitiveType.Cube);
+                var box = rock.AddComponent<BoxCollider>();
+                box.size = new Vector3(0.8f, 0.4f, 0.6f);
+                box.center = new Vector3(0f, 0.25f, 0f);
+                rocks++;
+            }
+        }
+    }
+
+    static void CreateTree(Ctx ctx, Vector3 pos, Material leaf)
+    {
+        var tree = new GameObject("Tree");
+        tree.transform.SetParent(ctx.World, true);
+        tree.transform.position = pos;
+        var visual = Child(tree.transform, "Visual");
+        SolidMesh(visual, "Trunk", new Vector3(0f, 1.5f, 0f), new Vector3(0.35f, 1.5f, 0.35f), ctx.Mat["Bark"], PrimitiveType.Cylinder);
+        SolidMesh(visual, "Canopy", new Vector3(0f, 3.3f, 0f), new Vector3(1.8f, 1.3f, 1.8f), leaf, PrimitiveType.Sphere);
+        var col = tree.AddComponent<CapsuleCollider>();
+        col.center = new Vector3(0f, 1.5f, 0f);
+        col.height = 3f;
+        col.radius = 0.35f;
+    }
+
+    static bool Near(Vector2 point, Vector2 center, float radius)
+    {
+        return Vector2.Distance(point, center) < radius;
+    }
+
+    static void BakeNavMesh(Ctx ctx)
+    {
+        var surface = ctx.World.gameObject.AddComponent<NavMeshSurface>();
+        surface.collectObjects = CollectObjects.Children;
+        surface.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
+        surface.layerMask = ~0;
+        surface.BuildNavMesh();
+    }
+
+    static void CreateDeer(Ctx ctx)
+    {
+        var deer = new GameObject("ForestDeer");
+        deer.transform.SetParent(ctx.World, true);
+        deer.transform.position = At(ctx, Hunt.x + 2f, Hunt.y - 2f, 0f);
+        var visual = Child(deer.transform, "Visual");
+        SolidMesh(visual, "Body", new Vector3(0f, 0.85f, 0f), new Vector3(0.45f, 0.7f, 1.1f), ctx.Mat["Deer"], PrimitiveType.Capsule);
+        SolidMesh(visual, "Head", new Vector3(0f, 1.15f, 0.55f), new Vector3(0.28f, 0.28f, 0.4f), ctx.Mat["Deer"], PrimitiveType.Sphere);
+        var body = deer.AddComponent<CapsuleCollider>();
+        body.center = new Vector3(0f, 0.8f, 0f);
+        body.height = 1.5f;
+        body.radius = 0.4f;
+        var agent = deer.AddComponent<NavMeshAgent>();
+        agent.radius = 0.4f;
+        agent.height = 1.5f;
+        agent.baseOffset = 0f;
+        agent.speed = 1.5f;
+        agent.angularSpeed = 280f;
+        agent.acceleration = 14f;
+        agent.stoppingDistance = 0.35f;
+        if (NavMesh.SamplePosition(deer.transform.position, out NavMeshHit hit, 8f, NavMesh.AllAreas))
+            agent.Warp(hit.position);
+
+        var meat = CreatePickup(ctx, deer.transform, "Raw Meat", deer.transform.position + new Vector3(0.4f, 0.3f, 0f), ctx.Mat["Meat"], PrimitiveType.Sphere, new Vector3(0.28f, 0.18f, 0.22f));
+        meat.SetActive(false);
+
+        ctx.Deer = deer.AddComponent<ForestAnimalAI>();
+        var so = new SerializedObject(ctx.Deer);
+        so.FindProperty("rawMeat").objectReferenceValue = meat;
+        so.FindProperty("huntPrompt").objectReferenceValue = ctx.HuntPrompt;
+        so.FindProperty("sfx").objectReferenceValue = ctx.Sfx;
+        var points = so.FindProperty("waypoints");
+        points.arraySize = ctx.Waypoints.Length;
+        for (int i = 0; i < ctx.Waypoints.Length; i++)
+            points.GetArrayElementAtIndex(i).objectReferenceValue = ctx.Waypoints[i];
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    static void Wire(Ctx ctx)
+    {
+        SetObject(ctx.Intro, "controller", ctx.Fpc);
+        SetObject(ctx.Intro, "inputs", ctx.Inputs);
+        SetObject(ctx.Intro, "interactor", ctx.Interactor);
+        SetObject(ctx.Intro, "injury", ctx.Injury);
+        SetObject(ctx.Intro, "vignette", ctx.Vignette);
+        SetObject(ctx.Intro, "sfx", ctx.Sfx);
+        SetObject(ctx.Intro, "promptText", ctx.Prompt);
+        SetObject(ctx.Intro, "objectives", ctx.Objectives);
+
+        var interactor = new SerializedObject(ctx.Interactor);
+        interactor.FindProperty("promptText").objectReferenceValue = ctx.Prompt;
+        interactor.FindProperty("crosshair").objectReferenceValue = ctx.Crosshair;
+        var hide = interactor.FindProperty("hideWhenActive");
+        hide.arraySize = 6;
+        hide.GetArrayElementAtIndex(0).objectReferenceValue = ctx.Pause;
+        hide.GetArrayElementAtIndex(1).objectReferenceValue = ctx.Death;
+        hide.GetArrayElementAtIndex(2).objectReferenceValue = ctx.TrapPanel;
+        hide.GetArrayElementAtIndex(3).objectReferenceValue = ctx.Complete;
+        hide.GetArrayElementAtIndex(4).objectReferenceValue = ctx.Book;
+        hide.GetArrayElementAtIndex(5).objectReferenceValue = ctx.Map;
+        interactor.ApplyModifiedPropertiesWithoutUndo();
+
+        SetObject(ctx.Inventory, "inventoryText", ctx.InventoryText);
+        SetObject(ctx.Objectives, "objectiveText", ctx.ObjectiveText);
+        SetObject(ctx.Compass, "compassText", ctx.CompassText);
+        SetObject(ctx.Compass, "inventory", ctx.Inventory);
+        SetObject(ctx.BookUi, "panel", ctx.Book);
+        SetObject(ctx.BookUi, "inventory", ctx.Inventory);
+        SetObject(ctx.BookUi, "injury", ctx.Injury);
+        SetObject(ctx.BookUi, "sfx", ctx.Sfx);
+
+        var map = new SerializedObject(ctx.MapUi);
+        map.FindProperty("panel").objectReferenceValue = ctx.Map;
+        map.FindProperty("mapArea").objectReferenceValue = ctx.MapArea;
+        map.FindProperty("inventory").objectReferenceValue = ctx.Inventory;
+        map.FindProperty("player").objectReferenceValue = ctx.Fpc.transform;
+        map.FindProperty("sfx").objectReferenceValue = ctx.Sfx;
+        map.FindProperty("worldMin").vector2Value = Vector2.zero;
+        map.FindProperty("worldMax").vector2Value = new Vector2(WorldSize, WorldSize);
+        var markers = map.FindProperty("markers");
+        string[] labels = { "Crash Site", "Guard Post", "Supply Rations", "Hunting Ground", "Trap Danger Zone", "Army Camp" };
+        Transform[] targets = { ctx.CrashMark, ctx.GuardMark, ctx.RationMark, ctx.HuntMark, ctx.TrapMark, ctx.CampMark };
+        Color[] colors =
+        {
+            new Color(1f, 0.45f, 0.15f),
+            new Color(1f, 0.85f, 0.2f),
+            new Color(0.4f, 0.9f, 0.35f),
+            new Color(0.9f, 0.45f, 0.25f),
+            new Color(1f, 0.2f, 0.15f),
+            new Color(0.45f, 0.7f, 1f)
+        };
+        markers.arraySize = labels.Length;
+        for (int i = 0; i < labels.Length; i++)
+        {
+            var element = markers.GetArrayElementAtIndex(i);
+            element.FindPropertyRelative("label").stringValue = labels[i];
+            element.FindPropertyRelative("worldTarget").objectReferenceValue = targets[i];
+            element.FindPropertyRelative("color").colorValue = colors[i];
+        }
+        map.ApplyModifiedPropertiesWithoutUndo();
+
+        var vitals = new SerializedObject(ctx.Vitals);
+        vitals.FindProperty("inventory").objectReferenceValue = ctx.Inventory;
+        vitals.FindProperty("firstPersonController").objectReferenceValue = ctx.Fpc;
+        vitals.FindProperty("inputs").objectReferenceValue = ctx.Inputs;
+        vitals.FindProperty("injury").objectReferenceValue = ctx.Injury;
+        vitals.FindProperty("sfx").objectReferenceValue = ctx.Sfx;
+        vitals.FindProperty("healthFill").objectReferenceValue = ctx.HealthFill;
+        vitals.FindProperty("staminaFill").objectReferenceValue = ctx.StaminaFill;
+        vitals.ApplyModifiedPropertiesWithoutUndo();
+
+        var flow = new SerializedObject(ctx.Flow);
+        flow.FindProperty("intro").objectReferenceValue = ctx.Intro;
+        flow.FindProperty("injury").objectReferenceValue = ctx.Injury;
+        flow.FindProperty("inventory").objectReferenceValue = ctx.Inventory;
+        flow.FindProperty("objectives").objectReferenceValue = ctx.Objectives;
+        flow.FindProperty("readable").objectReferenceValue = ctx.BookUi;
+        flow.FindProperty("map").objectReferenceValue = ctx.MapUi;
+        flow.FindProperty("vitals").objectReferenceValue = ctx.Vitals;
+        flow.FindProperty("animal").objectReferenceValue = ctx.Deer;
+        flow.FindProperty("dayNight").objectReferenceValue = ctx.DayNight;
+        flow.FindProperty("campfire").objectReferenceValue = ctx.Campfire;
+        flow.FindProperty("sfx").objectReferenceValue = ctx.Sfx;
+        flow.FindProperty("vignette").objectReferenceValue = ctx.Vignette;
+        flow.FindProperty("inputs").objectReferenceValue = ctx.Inputs;
+        flow.FindProperty("pausePanel").objectReferenceValue = ctx.Pause;
+        flow.FindProperty("deathPanel").objectReferenceValue = ctx.Death;
+        flow.FindProperty("trapPanel").objectReferenceValue = ctx.TrapPanel;
+        flow.FindProperty("completePanel").objectReferenceValue = ctx.Complete;
+        flow.FindProperty("deathText").objectReferenceValue = ctx.DeathText;
+        flow.FindProperty("trapText").objectReferenceValue = ctx.TrapText;
+        flow.FindProperty("completeHint").objectReferenceValue = ctx.CompleteHint;
+        flow.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    static GameObject CreatePickup(Ctx ctx, Transform parent, string itemName, Vector3 world, Material mat, PrimitiveType shape, Vector3 scale)
+    {
+        var go = new GameObject(itemName);
+        go.transform.position = world;
+        go.transform.SetParent(parent, true);
+        var visual = Child(go.transform, "Visual");
+        SolidMesh(visual, "Mesh", Vector3.zero, scale, mat, shape);
+        var box = go.AddComponent<BoxCollider>();
+        box.size = new Vector3(Mathf.Max(0.35f, scale.x), Mathf.Max(0.35f, scale.y), Mathf.Max(0.35f, scale.z));
+        var pickup = go.AddComponent<PickupItem>();
+        var so = new SerializedObject(pickup);
+        so.FindProperty("itemName").stringValue = itemName;
+        so.FindProperty("amount").intValue = 1;
+        so.FindProperty("pickupSfx").objectReferenceValue = ctx.Sfx;
+        so.ApplyModifiedPropertiesWithoutUndo();
+        return go;
+    }
+
+    static GameObject Panel(Ctx ctx, string name, Transform parent, Color color)
+    {
+        var go = ImageGo(name, parent, color, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1920f, 1080f));
+        Stretch(go.GetComponent<RectTransform>());
+        return go;
+    }
+
+    static Image ChildFill(GameObject background, Color color)
+    {
+        var go = ImageGo("Fill", background.transform, color, new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
+        var rt = go.GetComponent<RectTransform>();
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.offsetMin = new Vector2(2f, 2f);
+        rt.offsetMax = new Vector2(-2f, -2f);
+        var image = go.GetComponent<Image>();
+        image.type = Image.Type.Filled;
+        image.fillMethod = Image.FillMethod.Horizontal;
+        image.fillAmount = 1f;
+        return image;
+    }
+
+    static GameObject ImageGo(string name, Transform parent, Color color, Vector2 anchor, Vector2 pos, Vector2 size)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+        go.transform.SetParent(parent, false);
+        var rt = go.GetComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = anchor;
+        rt.pivot = anchor;
+        rt.anchoredPosition = pos;
+        rt.sizeDelta = size;
+        var image = go.GetComponent<Image>();
+        image.color = color;
+        image.raycastTarget = false;
+        return go;
+    }
+
+    static TMP_Text Label(Ctx ctx, string name, Transform parent, string text, Vector2 anchor, Vector2 pos, Vector2 size, float fontSize, Color color, TextAlignmentOptions align)
+    {
+        var go = new GameObject(name, typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        var rt = go.GetComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = anchor;
+        rt.pivot = anchor;
+        rt.anchoredPosition = pos;
+        rt.sizeDelta = size;
+        var tmp = go.AddComponent<TextMeshProUGUI>();
+        if (ctx.Font != null)
+            tmp.font = ctx.Font;
+        tmp.text = text;
+        tmp.fontSize = fontSize;
+        tmp.color = color;
+        tmp.alignment = align;
+        tmp.raycastTarget = false;
+        tmp.textWrappingMode = TextWrappingModes.Normal;
+        return tmp;
+    }
+
+    static void Stretch(RectTransform rt)
+    {
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.offsetMin = Vector2.zero;
+        rt.offsetMax = Vector2.zero;
+        rt.pivot = new Vector2(0.5f, 0.5f);
+    }
+
+    static Transform Child(Transform parent, string name)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        return go.transform;
+    }
+
+    static GameObject SolidMesh(Transform visual, string name, Vector3 localPos, Vector3 localScale, Material mat, PrimitiveType type)
+    {
+        var mesh = GameObject.CreatePrimitive(type);
+        mesh.name = name;
+        mesh.transform.SetParent(visual, false);
+        mesh.transform.localPosition = localPos;
+        mesh.transform.localScale = localScale;
+        Object.DestroyImmediate(mesh.GetComponent<Collider>());
+        var renderer = mesh.GetComponent<Renderer>();
+        renderer.sharedMaterial = mat;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+        return mesh;
+    }
+
+    static void BoxSegment(Transform parent, string name, Vector3 localPos, Vector3 size, Material mat)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = localPos;
+        var visual = Child(go.transform, "Visual");
+        SolidMesh(visual, "Mesh", Vector3.zero, size, mat, PrimitiveType.Cube);
+        var box = go.AddComponent<BoxCollider>();
+        box.size = size;
+    }
+
+    static Material MakeParticleMaterial()
+    {
+        var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+        if (shader == null)
+            shader = Shader.Find("Sprites/Default");
+        var mat = new Material(shader);
+        AssetDatabase.CreateAsset(mat, ParticleMatPath);
+        return mat;
+    }
+
+    static ParticleSystem MakeParticles(GameObject host, Material mat, Color color, float rate, float size, float speed)
+    {
+        var ps = host.AddComponent<ParticleSystem>();
+        var main = ps.main;
+        main.playOnAwake = false;
+        main.loop = true;
+        main.startLifetime = 0.65f;
+        main.startSpeed = speed;
+        main.startSize = size;
+        main.startColor = color;
+        main.maxParticles = 40;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        var emission = ps.emission;
+        emission.rateOverTime = rate;
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle = 14f;
+        shape.radius = 0.12f;
+        var renderer = host.GetComponent<ParticleSystemRenderer>();
+        renderer.sharedMaterial = mat;
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        return ps;
+    }
+
+    static void SetObject(Object target, string field, Object value)
+    {
+        var so = new SerializedObject(target);
+        var prop = so.FindProperty(field);
+        if (prop == null)
+        {
+            Debug.LogError("Missing field " + field + " on " + target);
+            return;
+        }
+
+        prop.objectReferenceValue = value;
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    static void AddBuildScene()
+    {
+        var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
+        for (int i = 0; i < scenes.Count; i++)
+        {
+            if (scenes[i].path == ScenePath)
+                return;
+        }
+
+        scenes.Add(new EditorBuildSettingsScene(ScenePath, true));
+        EditorBuildSettings.scenes = scenes.ToArray();
+    }
+}

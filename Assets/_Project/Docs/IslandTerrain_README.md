@@ -80,8 +80,10 @@ overwrites the generated files under `Assets/_Project/Terrain/` and
 IslandTerrainGenerated
   IslandTerrain              Terrain + TerrainCollider
   Ocean                      large transparent water plane at sea level (no collider)
+  LagoonWater                explicit lagoon surface at (1700, 15.03, 1250), no collider
   SwampWater                 shallow swamp pond plane (no collider)
   RiverWater                 river ribbon mesh (no collider)
+  FlowerBushes               sparse URP-safe prefab flower clusters
   IslandMarkers              empty zone markers (no geometry, no colliders)
   OceanBoundary              72 invisible box colliders along the waterline
   IslandProps
@@ -116,8 +118,8 @@ them.
 
 | Property | Value |
 |---|---|
-| Size | 2000 x 2000 m |
-| Height range | 0-200 m |
+| Size | 2000 x 200 x 2000 m |
+| Generated height range | 0-170 m (TerrainData vertical extent is 200 m) |
 | Heightmap | 1025 |
 | Alphamap | 1024 |
 | Detail resolution | 1024 (16 patches) |
@@ -128,6 +130,11 @@ them.
 Coast shape: a gentle sand shelf, then a steep submerged drop to 0 m. The north-east
 sector is a cliff coast (the beach shelf is almost removed there). An optional
 grayscale island-mask PNG (white = land) replaces the procedural coastline.
+
+Heights are generated in metres and normalized by the TerrainData vertical size before
+`SetHeights` (for example, 15 m is `0.075` of a 200 m terrain). The default mountain
+height is capped at 170 m (`0.85`). Generation logs the final height min/max/mean and
+all zone-marker heights in both metres and normalized units.
 
 ---
 
@@ -141,7 +148,7 @@ grayscale island-mask PNG (white = land) replaces the procedural coastline.
 | Open Scene When Done | on | |
 | Render Map After Generate | on | writes the PNG at the end |
 | Add Sun Light | on | skipped if a directional light already exists |
-| Generate Water | on | ocean + swamp + river |
+| Generate Water | on | ocean + swamp + river + lagoon |
 | Generate Ocean Boundary | on | invisible box colliders |
 | Generate Vegetation | on | terrain trees + detail grass/ferns |
 | Generate Rocks / Props | on | rocks, cliff rocks |
@@ -192,7 +199,13 @@ grayscale island-mask PNG (white = land) replaces the procedural coastline.
 | Tree Target | 14000 |
 | Tree Min Spacing | 5.5 m |
 | Tree Slope Limit | 35 deg |
-| Detail Density | 1 (per detail cell) |
+| Detail Density | 1 (per detail cell; 0-6 slider) |
+| Jungle / Valley Trees | 1 / 0.25 density multiplier |
+| Mountain / Beach Trees | 0.25 / 0.35 density multiplier |
+| Jungle / Valley Grass | 1 / 0.35 density multiplier |
+| Beach Tufts / Swamp Ferns | 0.08 / 0.65 density multiplier |
+| No Grass Above | 138 m |
+| Flower Clusters | 500 (up to 3000) |
 | Rock Count | 260 |
 | Cliff Rock Count | 44 |
 
@@ -273,19 +286,31 @@ to `Assets/_Project/Textures/` and a warning is added to the generation report.
 Sources (read-only):
 
 - Trees: `Assets/TerrainDemoScene_URP/Prefabs/Trees/*` (Conifer, Cypress, Pine A-D).
-- Detail grass: `Toby Fredson` VP_Grass prefabs (baked to single-mesh prefabs).
-- Detail ferns/grass: `Assets/TerrainDemoScene_URP/Prefabs/Details/*`.
+- Detail grass: Toby `GrassMedium_A/B/D`, `GrassShort_A-D`, `GrassBig_A/B` and
+  `TerrainDemoScene_URP` `Grass_A-D` (baked to single-mesh prefabs where needed).
+- Detail ferns: `TerrainDemoScene_URP` `Fern_A-C`.
+- Flower bushes: Toby `FlowersWTTFE-A-F` and `TerrainDemoScene_URP` `Bush_Red`,
+  `Heather_A/B` as prefab instances. (`Red_Bush` is not present in the installed pack.)
 - Rocks: `Assets/TerrainDemoScene_URP/Prefabs/Rocks/*` plus `RocksTTFEL_A-G`.
 - Cliff rocks: `CliffRockTTFEL_A/B`.
 
 Rules:
 
-- Trees are dense in the jungle lowlands, sparse on the beach, valley and clearings.
-- No trees or details on paths, pads, the river channel, swamp water, the lagoon or
-  slopes above 35 degrees.
+- Regional density controls are exposed in the window: jungle/valley/mountain/beach
+  trees, jungle/valley grass, beach tufts, swamp ferns, grass height limit and flower
+  cluster count.
+- Dense grass covers JungleFloor and Grass regions, with lighter grass in the valley;
+  sparse tufts may appear on dry sand. Grass is excluded from wet sand, paths, pads,
+  rock, mud, swamp water, the lagoon and terrain above the grass-height limit.
+- Ferns are selected on jungle-floor and swamp-edge cells. Flower clusters use prefab
+  instances in the valley, clearings and path verges; they avoid paths, pads, beach,
+  swamp, rock, mud and water.
+- Trees are dense in jungle lowlands, open/sparse in the valley and camp, sparse
+  conifers on mountains, and rare on dry beaches; wet-sand zones have no trees.
 - Minimum tree spacing (default 5.5 m); candidates are collected over the whole island
-  and shuffled before the budget is applied, so the tree cap never biases one corner.
-- Trees are `TreePrototype` terrain instances. Grass/ferns are terrain detail layers.
+  and shuffled before the budget is applied. The tree target is capped at 60,000.
+- The 9 Toby grass + 4 field-grass + 3 fern prototypes use Unity's 16-detail limit.
+  Trees are `TreePrototype` instances; grass/ferns are terrain detail layers.
 - Every prefab is checked for Built-in `Standard`, `Legacy Shaders` and `Nature`
   materials; those render magenta in URP and are skipped with a warning.
 - Toby detail materials are copied into `Assets/_Project/Terrain/Materials/Details/`
@@ -298,10 +323,11 @@ Rules:
 
 ## Water
 
-- One large ocean plane at sea level (15 m), covering the whole map. It also fills the
-  lagoon and its outlet channel, because that basin is carved below sea level.
-- A shallow swamp pond plane and a river ribbon mesh built from the carved river
-  profile.
+- One large ocean plane at sea level (15 m), covering the map and filling the below-sea-level
+  lagoon basin and outlet channel.
+- A separate 300 x 300 m `LagoonWater` plane at `(1700, 15.03, 1250)` makes the lagoon
+  surface explicit in the hierarchy. It uses the same material and has no collider.
+- A shallow swamp pond plane and a river ribbon mesh built from the carved river profile.
 - All water uses one URP Lit transparent material. **No colliders**: the player cannot
   stand on water and cannot swim.
 
@@ -359,10 +385,13 @@ prefab, is kept.
 | Tree Billboard Distance | 200 m |
 | Detail Distance | 150 m |
 | Detail Density | 0.8 |
+| Maximum Detail Instances | 2,000,000 |
 | Draw Instanced | on |
 
-The generation report contains the tree instance count, tree/detail prototype counts,
-rock counts and the total detail instance count.
+The generation report contains final height min/max/mean, all marker heights, weighted
+and dominant alphamap cell counts/percentages, tree count, per-prototype and total detail
+counts, flower instances, rock counts and warnings for zero layer coverage or incorrect
+terrain size/position/render settings.
 
 ---
 
@@ -371,20 +400,26 @@ rock counts and the total detail instance count.
 1. **Console**: no errors from `LastSignal.IslandTools`. The DBK `CS0619` error is
    pre-existing and unrelated; it only disables `Assembly-CSharp-Editor`.
 2. **Menu**: `Tools > Island > Generate Terrain` is present.
-3. **Pink materials**: check trees, grass, rocks and cliffs in Scene/Game view. The tool
-   skips known Built-in materials; report anything magenta.
-4. **Zone heights**: select each marker under `IslandMarkers` and compare Y with the
+3. **Terrain diagnostics**: Console/report heights should range from sea/coast height
+   through hills to about 170 m (normalized maximum about 0.85); the mean must be between
+   the min and max. Every marker reports a finite height in metres and normalized units.
+4. **Layer diagnostics**: confirm all seven layers have nonzero weighted coverage and
+   each alphamap cell's weights sum to 1. The report lists weighted and dominant cells.
+5. **Scene view**: confirm `IslandTerrain` is at `(0,0,0)`, size is `2000 x 200 x 2000`,
+   it is not hidden by Scene Visibility, Draw Heightmap / Draw Instanced / Draw Trees and
+   Foliage are enabled, pixel error is 8, and Base Map Distance is at least 1000 m (default 1400).
+6. **Pink materials**: check trees, grass, flowers, rocks and cliffs in Scene/Game view.
+   The tool skips known Built-in materials; report anything magenta.
+7. **Zone heights**: select each marker under `IslandMarkers` and compare Y with the
    zone table. The pads should be flat to within a few centimetres.
-5. **Slopes**: the main road should stay under 15 degrees and trails under 30 degrees;
-   the coast and north-east cliffs should be steeper than 45 degrees.
-6. **Trees**: `Terrain > Paint Trees` or
-   `Assets/_Project/Terrain/GENERATION_REPORT.md` for the instance count; trees must be
-   absent from pads, paths, the river and swamp water.
-7. **Water**: the ocean/river/lagoon have no colliders; walking into the sea is blocked
-   by `OceanBoundary`.
-8. **Map**: open `Assets/_Project/Textures/IslandMap.png`; north is up.
-9. **URP**: SRP Batcher stays enabled (project setting, not changed by the tool); GPU
-   instancing is off on the copied Toby detail materials.
+8. **Vegetation**: tree count must not exceed 60,000; inspect the 16 detail prototypes,
+   totals and named flower instances in the report. Keep paths, pads, wet sand, rock,
+   mud and water clear.
+9. **Water**: confirm Ocean, SwampWater, RiverWater and LagoonWater exist and have no
+   colliders; walking into the sea is blocked by `OceanBoundary`.
+10. **Map**: open `Assets/_Project/Textures/IslandMap.png`; north is up.
+11. **URP**: SRP Batcher stays enabled (project setting, not changed by the tool); GPU
+    instancing is off on the copied Toby detail materials.
 
 ---
 

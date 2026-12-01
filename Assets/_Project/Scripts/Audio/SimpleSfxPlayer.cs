@@ -11,6 +11,10 @@ public class SimpleSfxPlayer : MonoBehaviour
     [SerializeField] private AudioClip huntClip;
     [SerializeField] private AudioClip trapClip;
     [SerializeField] private AudioClip campfireClip;
+    [SerializeField] private AudioClip generatorIgnitionClip;
+    [SerializeField] private AudioClip powerUpClip;
+    [SerializeField] private AudioClip horrorStingClip;
+    [SerializeField] private AudioClip radioStaticClip;
 
     private AudioSource _source;
     private AudioClip _treeFall;
@@ -22,6 +26,11 @@ public class SimpleSfxPlayer : MonoBehaviour
     private AudioClip _hunt;
     private AudioClip _trap;
     private AudioClip _campfire;
+    private AudioClip _generatorIgnition;
+    private AudioClip _powerUp;
+    private AudioClip _horrorSting;
+    private AudioClip _radioStatic;
+    private AudioClip _humLoop;
 
     private void Awake()
     {
@@ -43,6 +52,32 @@ public class SimpleSfxPlayer : MonoBehaviour
     public void PlayHunt() => Play(ref _hunt, huntClip, 120f, 0.32f, 0.45f, false);
     public void PlayTrap() => Play(ref _trap, trapClip, 70f, 0.28f, 0.6f, true);
     public void PlayCampfire() => Play(ref _campfire, campfireClip, 240f, 0.4f, 0.28f, true);
+    public void PlayGeneratorIgnition() => Play(ref _generatorIgnition, generatorIgnitionClip, 90f, 0.42f, 0.5f, true);
+    public void PlayPowerUp() => Play(ref _powerUp, powerUpClip, 260f, 0.38f, 0.4f, false);
+    public void PlayHorrorSting() => Play(ref _horrorSting, horrorStingClip, 62f, 0.48f, 0.46f, true);
+    public void PlayRadioStatic() => Play(ref _radioStatic, radioStaticClip, 1600f, 0.32f, 0.28f, true);
+
+    public AudioClip GetGeneratorHum()
+    {
+        if (_humLoop != null)
+            return _humLoop;
+
+        const int sampleRate = 44100;
+        const float duration = 1.5f;
+        int count = Mathf.RoundToInt(sampleRate * duration);
+        var data = new float[count];
+        for (int i = 0; i < count; i++)
+        {
+            float t = i / (float)sampleRate;
+            float hum = Mathf.Sin(t * 58f * Mathf.PI * 2f) * 0.6f;
+            hum += Mathf.Sin(t * 116f * Mathf.PI * 2f) * 0.22f;
+            data[i] = hum * 0.2f;
+        }
+
+        _humLoop = AudioClip.Create("generator_hum", count, 1, sampleRate, false);
+        _humLoop.SetData(data, 0);
+        return _humLoop;
+    }
 
     private void Play(ref AudioClip generated, AudioClip assigned, float frequency, float duration, float volume, bool noise)
     {

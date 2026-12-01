@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
@@ -12,6 +13,7 @@ public class MapUI : MonoBehaviour
         public string label;
         public Transform worldTarget;
         public Color color = Color.white;
+        public bool startHidden;
     }
 
     [SerializeField] private GameObject panel;
@@ -26,6 +28,8 @@ public class MapUI : MonoBehaviour
 
     public UnityEvent onMapRead;
 
+    private readonly Dictionary<string, GameObject> _markerObjects = new Dictionary<string, GameObject>();
+    private readonly HashSet<string> _pendingReveals = new HashSet<string>();
     private RectTransform _playerMarker;
     private bool _unlocked;
     private bool _read;
@@ -43,12 +47,25 @@ public class MapUI : MonoBehaviour
         _unlocked = true;
     }
 
+    public void RevealMarker(string label)
+    {
+        if (string.IsNullOrEmpty(label))
+            return;
+
+        if (_markerObjects.TryGetValue(label, out GameObject marker) && marker != null)
+        {
+            marker.SetActive(true);
+            return;
+        }
+
+        _pendingReveals.Add(label);
+    }
+
     private void Update()
     {
         if (Keyboard.current != null
             && Keyboard.current.mKey.wasPressedThisFrame
-            && !Act1FlowManager.BlocksGameplay
-            && !Act1FlowManager.IsReading)
+            && !MapInputBlocked())
         {
             if (IsOpen)
                 Close();
@@ -60,6 +77,12 @@ public class MapUI : MonoBehaviour
             MovePlayerMarker();
     }
 
+    public void BringToFront()
+    {
+        if (panel != null)
+            panel.transform.SetAsLastSibling();
+    }
+
     public void Open()
     {
         bool owned = _unlocked || (inventory != null && inventory.GetCount(mapItemName) > 0);
@@ -67,12 +90,15 @@ public class MapUI : MonoBehaviour
             return;
 
         if (panel != null)
+        {
             panel.SetActive(true);
+            panel.transform.SetAsLastSibling();
+        }
 
         if (sfx != null)
             sfx.PlayPage();
 
-        Act1FlowManager.Instance?.SetLookEnabled(false);
+        PushLook(false);
         MovePlayerMarker();
 
         if (_read)
@@ -87,8 +113,23 @@ public class MapUI : MonoBehaviour
         if (panel != null)
             panel.SetActive(false);
 
-        if (!Act1FlowManager.BlocksGameplay)
-            Act1FlowManager.Instance?.SetLookEnabled(true);
+        if (!Act1FlowManager.BlocksGameplay && !Act2FlowManager.BlocksGameplay)
+            PushLook(true);
+    }
+
+    private static bool MapInputBlocked()
+    {
+        return Act1FlowManager.BlocksGameplay
+            || Act1FlowManager.IsReading
+            || Act2FlowManager.BlocksGameplay;
+    }
+
+    private static void PushLook(bool enabled)
+    {
+        if (Act1FlowManager.Instance != null)
+            Act1FlowManager.Instance.SetLookEnabled(enabled);
+        if (Act2FlowManager.Instance != null)
+            Act2FlowManager.Instance.SetLookEnabled(enabled);
     }
 
     private void BuildMarkers()
@@ -120,7 +161,7 @@ public class MapUI : MonoBehaviour
             textRt.anchorMin = textRt.anchorMax = new Vector2(0.5f, 0f);
             textRt.pivot = new Vector2(0.5f, 1f);
             textRt.anchoredPosition = new Vector2(0f, -2f);
-            textRt.sizeDelta = new Vector2(180f, 24f);
+            textRt.sizeDelta = new Vector2(240f, 40f);
             var tmp = textGo.AddComponent<TextMeshProUGUI>();
             if (font != null)
                 tmp.font = font;
@@ -129,6 +170,15 @@ public class MapUI : MonoBehaviour
             tmp.alignment = TextAlignmentOptions.Top;
             tmp.color = marker.color;
             tmp.raycastTarget = false;
+            _markerObjects[marker.label] = dot;
+            if (marker.startHidden && !_pendingReveals.Contains(marker.label))
+                dot.SetActive(false);
+        }
+
+        foreach (string label in _pendingReveals)
+        {
+            if (_markerObjects.TryGetValue(label, out GameObject revealed) && revealed != null)
+                revealed.SetActive(true);
         }
 
         var playerGo = new GameObject("PlayerMarker", typeof(RectTransform), typeof(UnityEngine.UI.Image));

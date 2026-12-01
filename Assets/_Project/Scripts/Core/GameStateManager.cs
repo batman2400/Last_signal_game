@@ -1,0 +1,150 @@
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+public class GameStateManager : MonoBehaviour
+{
+    public const string Act1Scene = "Act1_Forest";
+    public const string Act2Scene = "Act2_University";
+    public const string Act3Scene = "Act3_Ambush";
+    public const string Act4Scene = "Act4_Endgame";
+
+    public static GameStateManager Instance { get; private set; }
+
+    private readonly HashSet<string> _gear = new HashSet<string>();
+
+    public int CurrentAct { get; private set; }
+    public string CurrentSceneName { get; private set; }
+    public bool SurvivalDrainStarted { get; private set; }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void Bootstrap()
+    {
+        if (Instance != null)
+            return;
+
+        var go = new GameObject("GameStateManager");
+        go.AddComponent<GameStateManager>();
+    }
+
+    private void Awake()
+    {
+        if (Instance != null && Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
+
+        Instance = this;
+        DontDestroyOnLoad(gameObject);
+    }
+
+    private void OnEnable()
+    {
+        SceneManager.sceneLoaded += HandleSceneLoaded;
+    }
+
+    private void Start()
+    {
+        NoteScene(SceneManager.GetActiveScene().name);
+    }
+
+    private void OnDisable()
+    {
+        SceneManager.sceneLoaded -= HandleSceneLoaded;
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this)
+            Instance = null;
+    }
+
+    public bool HasGear(string itemName)
+    {
+        return !string.IsNullOrEmpty(itemName) && _gear.Contains(itemName);
+    }
+
+    public void GrantGear(string itemName)
+    {
+        if (!string.IsNullOrEmpty(itemName))
+            _gear.Add(itemName);
+    }
+
+    public void MarkSurvivalDrainStarted()
+    {
+        SurvivalDrainStarted = true;
+    }
+
+    public void ApplyGearTo(SimpleInventory inventory)
+    {
+        if (inventory == null)
+            return;
+
+        foreach (string item in _gear)
+        {
+            if (inventory.GetCount(item) <= 0)
+                inventory.AddItem(item, 1);
+        }
+    }
+
+    public void ResetProgress()
+    {
+        _gear.Clear();
+        SurvivalDrainStarted = false;
+        CurrentAct = 0;
+    }
+
+    public bool CanLoad(string sceneName)
+    {
+        return !string.IsNullOrEmpty(sceneName) && Application.CanStreamedLevelBeLoaded(sceneName);
+    }
+
+    public bool LoadByName(string sceneName)
+    {
+        if (!CanLoad(sceneName))
+            return false;
+
+        Time.timeScale = 1f;
+        CurrentSceneName = sceneName;
+        SceneManager.LoadScene(sceneName);
+        return true;
+    }
+
+    public bool LoadByBuildIndex(int buildIndex)
+    {
+        if (buildIndex < 0 || buildIndex >= SceneManager.sceneCountInBuildSettings)
+            return false;
+
+        string path = SceneUtility.GetScenePathByBuildIndex(buildIndex);
+        if (string.IsNullOrEmpty(path))
+            return false;
+
+        return LoadByName(Path.GetFileNameWithoutExtension(path));
+    }
+
+    public void RestartCurrentAct()
+    {
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+    }
+
+    private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        NoteScene(scene.name);
+    }
+
+    private void NoteScene(string sceneName)
+    {
+        CurrentSceneName = sceneName;
+        if (sceneName == Act1Scene)
+            CurrentAct = 1;
+        else if (sceneName == Act2Scene)
+            CurrentAct = 2;
+        else if (sceneName == Act3Scene)
+            CurrentAct = 3;
+        else if (sceneName == Act4Scene)
+            CurrentAct = 4;
+    }
+}

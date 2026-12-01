@@ -20,7 +20,6 @@ public class IntroTreeFall : MonoBehaviour
 
     private float _savedGravity = -15f;
     private bool _buckled = true;
-    private bool _falling;
     private bool _landed;
     private float _fallTimer;
 
@@ -92,7 +91,6 @@ public class IntroTreeFall : MonoBehaviour
     private void Unbuckle()
     {
         _buckled = false;
-        _falling = true;
         _fallTimer = 0f;
         if (controller != null)
             controller.Gravity = _savedGravity;
@@ -105,7 +103,6 @@ public class IntroTreeFall : MonoBehaviour
 
     private void Land()
     {
-        _falling = false;
         _landed = true;
 
         if (injury != null)

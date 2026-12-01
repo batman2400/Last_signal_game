@@ -298,6 +298,7 @@ public class Act1FlowManager : MonoBehaviour
         _phase = Phase.Survive;
         if (vitals != null)
             vitals.BeginSurvivalDrain();
+        GameStateManager.Instance?.MarkSurvivalDrainStarted();
         if (objectives == null)
             return;
 
@@ -335,6 +336,14 @@ public class Act1FlowManager : MonoBehaviour
     {
         _phase = Phase.Done;
         _complete = true;
+        var state = GameStateManager.Instance;
+        if (state != null)
+        {
+            state.GrantGear("Map");
+            state.GrantGear("Compass");
+            state.MarkSurvivalDrainStarted();
+        }
+
         Time.timeScale = 0f;
         if (completePanel != null)
             completePanel.SetActive(true);
@@ -381,15 +390,24 @@ public class Act1FlowManager : MonoBehaviour
 
     private void TryAct2()
     {
-        if (Application.CanStreamedLevelBeLoaded("Act2_University"))
+        var state = GameStateManager.Instance;
+        if (state != null)
+        {
+            state.GrantGear("Map");
+            state.GrantGear("Compass");
+            state.MarkSurvivalDrainStarted();
+            if (state.LoadByName(GameStateManager.Act2Scene))
+                return;
+        }
+        else if (Application.CanStreamedLevelBeLoaded(GameStateManager.Act2Scene))
         {
             Time.timeScale = 1f;
-            SceneManager.LoadScene("Act2_University");
+            SceneManager.LoadScene(GameStateManager.Act2Scene);
             return;
         }
 
         if (completeHint != null)
-            completeHint.text = "Act 2 is not built yet.\nR  Replay Act 1";
+            completeHint.text = "Act 2 is not in Build Settings.\nR  Replay Act 1";
     }
 
     private void QuitGame()

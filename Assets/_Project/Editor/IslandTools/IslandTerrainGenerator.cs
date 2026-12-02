@@ -212,6 +212,7 @@ public class IslandTerrainGenerator : EditorWindow
     readonly List<PadSpec> pads = new List<PadSpec>();
     readonly List<PathSpec> paths = new List<PathSpec>();
     readonly List<RiverPoint> river = new List<RiverPoint>();
+    readonly List<Vector2> riverWadingCenters = new List<Vector2>();
     readonly List<MacroPoint> macro = new List<MacroPoint>();
 
     Transform root;
@@ -436,6 +437,171 @@ public class IslandTerrainGenerator : EditorWindow
             heightmapRes = 1025;
     }
 
+    [MenuItem("Tools/Island/Re-apply Grass and Meadow", false, 2)]
+    static void ReapplyGrassAndMeadowFromMenu()
+    {
+        if (EditorApplication.isPlaying)
+        {
+            Debug.LogError("[Island] Exit Play Mode before re-applying grass and meadow.");
+            return;
+        }
+
+        var window = GetWindow<IslandTerrainGenerator>(false, "Island Terrain", false);
+        window.ReapplyGrassAndMeadowToOpenScene();
+    }
+
+    void ReapplyGrassAndMeadowToOpenScene()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        string activePath = scene.path.Replace('\\', '/');
+        if (!scene.IsValid() || !scene.isLoaded ||
+            !string.Equals(activePath, DefaultScenePath, StringComparison.OrdinalIgnoreCase) ||
+            !SceneHasGeneratorMarker(scene))
+        {
+            Debug.LogError("[Island] Re-apply Grass and Meadow only works in the open " +
+                           DefaultScenePath + " scene with its generator marker.");
+            return;
+        }
+
+        GameObject generatedRoot = null;
+        foreach (var go in scene.GetRootGameObjects())
+        {
+            if (go != null && go.name == RootName)
+            {
+                generatedRoot = go;
+                break;
+            }
+        }
+
+        terrain = generatedRoot != null ? generatedRoot.GetComponentInChildren<Terrain>(true) : null;
+        if (terrain == null || terrain.terrainData == null)
+        {
+            Debug.LogError("[Island] The generated scene marker exists, but its Terrain or TerrainData is missing.");
+            return;
+        }
+
+        terrainData = terrain.terrainData;
+        string dataPath = AssetDatabase.GetAssetPath(terrainData).Replace('\\', '/');
+        if (!string.Equals(dataPath, TerrainDataPath, StringComparison.OrdinalIgnoreCase))
+        {
+            Debug.LogError("[Island] Refusing to edit TerrainData at '" + dataPath +
+                           "'. Expected '" + TerrainDataPath + "'.");
+            return;
+        }
+
+        int reportSeed;
+        string reportError;
+        if (!TryReadGenerationReportSeed(out reportSeed, out reportError))
+        {
+            Debug.LogError("[Island] Cannot re-apply details safely: " + reportError);
+            return;
+        }
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+            return;
+
+        try
+        {
+            log.Clear();
+            warnings.Clear();
+            counts.Clear();
+            acceptanceFailed = false;
+            usedTobyAsset = false;
+            seed = reportSeed;
+            scenePath = DefaultScenePath;
+            terrainSize = terrainData.size.x;
+            terrainHeight = terrainData.size.y;
+            heightmapRes = terrainData.heightmapResolution;
+            detailRes = terrainData.detailWidth;
+            res = heightmapRes;
+            cellSize = terrainSize / (res - 1);
+            rng = new System.Random(seed);
+
+            EditorUtility.DisplayProgressBar("Island", "Reconstructing generated detail placement state", 0.05f);
+            LoadMaskTexture();
+            BuildLayout();
+            BuildHeightfield();
+            ApplyPads();
+            CarveRiver();
+            CarveLagoon();
+            ApplyPads();
+            BuildPaths();
+
+            string backupFolder = TerrainFolder + "/Backups";
+            EnsureFolder(backupFolder);
+            string backupPath = backupFolder + "/IslandTerrainData_" +
+                                DateTime.Now.ToString("yyyyMMdd_HHmmssfff", CultureInfo.InvariantCulture) + ".asset";
+            if (!AssetDatabase.CopyAsset(TerrainDataPath, backupPath))
+                throw new IOException("Could not create TerrainData backup at " + backupPath + ".");
+
+            Undo.RegisterCompleteObjectUndo(terrainData, "Re-apply Island Grass and Meadow");
+            Undo.RegisterCompleteObjectUndo(terrain, "Update Island Terrain Detail Settings");
+            terrain.drawTreesAndFoliage = true;
+            terrain.detailObjectDistance = 150f;
+            terrain.detailObjectDensity = 1f;
+            terrain.ignoreQualitySettings = true;
+            log.Add("Terrain detail settings: drawTreesAndFoliage=" + terrain.drawTreesAndFoliage +
+                    ", detailObjectDistance=" + terrain.detailObjectDistance +
+                    ", detailObjectDensity=" + terrain.detailObjectDensity +
+                    ", ignoreQualitySettings=" + terrain.ignoreQualitySettings + ".");
+            log.Add("TerrainData backup: " + backupPath + ".");
+
+            EditorUtility.DisplayProgressBar("Island", "Rebuilding grass and meadow detail maps", 0.78f);
+            PaintDetails();
+            EditorUtility.SetDirty(terrainData);
+            EditorUtility.SetDirty(terrain);
+            AssetDatabase.SaveAssetIfDirty(terrainData);
+            EditorSceneManager.MarkSceneDirty(scene);
+            if (!EditorSceneManager.SaveScene(scene, DefaultScenePath))
+                throw new IOException("Unity could not save " + DefaultScenePath + ".");
+
+            Debug.Log("[Island] Grass and meadow re-apply complete.\n" + string.Join("\n", log.ToArray()));
+            foreach (var warning in warnings)
+                Debug.LogWarning("[Island] " + warning);
+        }
+        finally
+        {
+            EditorUtility.ClearProgressBar();
+        }
+    }
+
+    static bool TryReadGenerationReportSeed(out int reportSeed, out string error)
+    {
+        reportSeed = 0;
+        error = null;
+        if (!File.Exists(ReportPath))
+        {
+            error = "the generation report is missing at " + ReportPath + ".";
+            return false;
+        }
+
+        bool foundSeed = false;
+        string reportedScene = null;
+        foreach (string line in File.ReadAllLines(ReportPath))
+        {
+            string[] columns = line.Split('|');
+            if (columns.Length < 4)
+                continue;
+            string key = columns[1].Trim();
+            string value = columns[2].Trim();
+            if (string.Equals(key, "Seed", StringComparison.OrdinalIgnoreCase))
+                foundSeed = int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out reportSeed);
+            else if (string.Equals(key, "Scene", StringComparison.OrdinalIgnoreCase))
+                reportedScene = value;
+        }
+
+        if (!foundSeed)
+        {
+            error = "the generation report does not contain a valid seed.";
+            return false;
+        }
+        if (!string.Equals(reportedScene, DefaultScenePath, StringComparison.OrdinalIgnoreCase))
+        {
+            error = "the generation report does not identify " + DefaultScenePath + ".";
+            return false;
+        }
+        return true;
+    }
+
     void OnGUI()
     {
         EditorGUILayout.LabelField("Island Terrain Generator", EditorStyles.boldLabel);
@@ -642,6 +808,7 @@ public class IslandTerrainGenerator : EditorWindow
         pads.Clear();
         paths.Clear();
         river.Clear();
+        riverWadingCenters.Clear();
         macro.Clear();
 
         // Zone pads (flat core, blended rim). Heights are the gameplay target heights.
@@ -866,6 +1033,8 @@ public class IslandTerrainGenerator : EditorWindow
 
         Vector2 ford = new Vector2(900f, 880f);
         int last = basePts.Count - 1;
+        float closestWadingDelta = float.MaxValue;
+        Vector2 wadingCenter = Vector2.zero;
 
         for (int i = 0; i < basePts.Count; i++)
         {
@@ -905,11 +1074,21 @@ public class IslandTerrainGenerator : EditorWindow
             if (i == 0 || i == last)
                 point = basePts[i];
 
+            float wadingDelta = Mathf.Abs(t - wadingCenterT);
+            if (wadingDelta < closestWadingDelta)
+            {
+                closestWadingDelta = wadingDelta;
+                wadingCenter = point;
+            }
+
             if (skipFirst && i == 0)
                 continue;
 
             river.Add(new RiverPoint { p = point, width = width, depth = depth });
         }
+
+        if (closestWadingDelta < float.MaxValue)
+            riverWadingCenters.Add(wadingCenter);
     }
 
     void SmoothPointList(List<Vector2> points, int passes, int radius)
@@ -2258,6 +2437,7 @@ public class IslandTerrainGenerator : EditorWindow
         terrain.treeMaximumFullLODCount = 500;
         terrain.detailObjectDistance = 150f;
         terrain.detailObjectDensity = 1f;
+        terrain.ignoreQualitySettings = true;
 
         var shader = Shader.Find("Universal Render Pipeline/Terrain/Lit");
         if (shader != null)
@@ -4374,6 +4554,8 @@ public class IslandTerrainGenerator : EditorWindow
         }
         if (protos.Count < 16)
             warnings.Add("Only " + protos.Count + " of the 16 requested grass/fern detail prototypes could be loaded.");
+        if (protos.Count != 16)
+            AcceptanceError("The detail refresh requires all 16 grass/fern prototypes; found " + protos.Count + ".");
 
         terrainData.detailPrototypes = protos.ToArray();
         terrainData.RefreshPrototypes();
@@ -4413,6 +4595,8 @@ public class IslandTerrainGenerator : EditorWindow
 
         long total = 0;
         long budget = 2000000;
+        long riverBankGrassInstances = 0;
+        long wadingReachGrassInstances = 0;
 
         for (int z = 0; z < dres; z++)
         {
@@ -4438,16 +4622,31 @@ public class IslandTerrainGenerator : EditorWindow
 
                 bool fernRegion = fernCount > 0 && (SwampMask(wx, wz) > 0.12f || weights[2] > 0.32f);
                 int regionIndex = Array.IndexOf(regionNames, TreeRegionName(wx, wz));
+                int cellIndex = IndexAt(wx, wz);
+                float riverBankOffset = riverDist != null && riverHalf[cellIndex] > 0f
+                    ? riverDist[cellIndex] - riverHalf[cellIndex]
+                    : float.MaxValue;
+                bool nearRiverBank = riverBankOffset >= 0.8f && riverBankOffset <= 8.5f;
+                bool nearWadingBank = nearRiverBank && IsNearWadingReach(wx, wz, 55f);
                 for (int k = 0; k < count && total < budget; k++)
                 {
                     uint hash = Hash01(hashX + k * 7, hashZ + k * 13, 97);
                     int layer;
                     float dryPatch = 0.5f + 0.5f * Fbm(wx * 0.028f, wz * 0.028f, 2, seed + 653);
-                    int cellIndex = IndexAt(wx, wz);
                     bool nearPath = pathDist != null && pathDist[cellIndex] < pathHalf[cellIndex] + 12f;
                     bool valleyMeadow = ValleyMask(wx, wz) > 0.35f;
                     if (fernRegion && hash % 100u < 35u)
                         layer = fernStart + (int)(hash % (uint)fernCount);
+                    else if (nearWadingBank && shortGrassPrototypes.Count > 0 && hash % 100u < 85u)
+                    {
+                        layer = shortGrassPrototypes[(int)(hash % (uint)shortGrassPrototypes.Count)];
+                        wadingReachGrassInstances++;
+                    }
+                    else if (nearRiverBank && shortGrassPrototypes.Count > 0 && hash % 100u < 55u)
+                    {
+                        layer = shortGrassPrototypes[(int)(hash % (uint)shortGrassPrototypes.Count)];
+                        riverBankGrassInstances++;
+                    }
                     else if (dryGrassCount > 0 && dryPatch > 0.64f && hash % 100u < 62u)
                         layer = dryGrassStart + (int)(hash % (uint)dryGrassCount);
                     else if (nearPath && shortGrassPrototypes.Count > 0)
@@ -4478,6 +4677,25 @@ public class IslandTerrainGenerator : EditorWindow
             }
         }
 
+        int exclusionViolations = 0;
+        for (int z = 0; z < dres; z++)
+        {
+            for (int x = 0; x < dres; x++)
+            {
+                if (!occupiedCells[z, x])
+                    continue;
+                float wx = (x + 0.5f) / dres * terrainSize;
+                float wz = (z + 0.5f) / dres * terrainSize;
+                if (IsDetailLocationForbidden(wx, wz))
+                    exclusionViolations++;
+            }
+        }
+        counts["detailExclusionViolations"] = exclusionViolations;
+        if (exclusionViolations > 0)
+            AcceptanceError("Terrain detail map contains " + exclusionViolations + " cells on exclusion zones.");
+        else
+            log.Add("Detail exclusion validation: 0 occupied cells on paths, pads, river, water or slopes above 35 degrees.");
+
         long prominentGrassInstances = 0;
         for (int i = 0; i < prominentGrassPrototypes.Count; i++)
             prominentGrassInstances += prototypeCounts[prominentGrassPrototypes[i]];
@@ -4485,6 +4703,11 @@ public class IslandTerrainGenerator : EditorWindow
         int valleyRegionIndex = Array.IndexOf(regionNames, "valley");
         long valleyTallGrassInstances = valleyRegionIndex >= 0 ? tallGrassRegionCounts[valleyRegionIndex] : 0;
         counts["detailTallGrassValleyInstances"] = (int)Math.Min(valleyTallGrassInstances, int.MaxValue);
+        counts["detailRiverBankGrassInstances"] = (int)Math.Min(riverBankGrassInstances, int.MaxValue);
+        counts["detailWadingReachGrassInstances"] = (int)Math.Min(wadingReachGrassInstances, int.MaxValue);
+        log.Add("River-bank grass: " + riverBankGrassInstances + " short-grass instances.");
+        log.Add("Wading-reach grass: " + wadingReachGrassInstances + " short-grass instances.");
+        log.Add("Valley detail total: " + (valleyRegionIndex >= 0 ? regionInstanceCounts[valleyRegionIndex] : 0) + " instances.");
         log.Add("Tall meadow grass: " + prominentGrassInstances + " GrassBig instances total, " +
                 valleyTallGrassInstances + " in valley; prototype height 1.8-2.7 and meadow selection weight 78%.");
         if (prominentGrassPrototypes.Count == 0 || valleyTallGrassInstances == 0)
@@ -4530,24 +4753,15 @@ public class IslandTerrainGenerator : EditorWindow
 
     float DetailDensity(float wx, float wz)
     {
-        float h = HeightAt(wx, wz);
-        if (h < seaLevel + 1.2f || h > grassHeightLimit)
-            return 0f;
-        if (SlopeDegrees(wx, wz) > 35f)
-            return 0f;
-        if (PadInfluence(wx, wz) > 0.05f)
+        if (IsDetailLocationForbidden(wx, wz))
             return 0f;
 
         int idx = IndexAt(wx, wz);
-        if (pathDist != null && pathDist[idx] < pathHalf[idx] + 1.5f)
-            return 0f;
-        if (riverDist != null && riverDist[idx] < riverHalf[idx] + 1f)
-            return 0f;
-        if (SwampMask(wx, wz) > 0.12f && h < 20.9f)
-            return 0f;
-        if (LagoonMask(wx, wz, 150f) > 0.1f && h < seaLevel + 1.2f)
-            return 0f;
-
+        float riverBankOffset = riverDist != null && riverHalf[idx] > 0f
+            ? riverDist[idx] - riverHalf[idx]
+            : float.MaxValue;
+        bool nearRiverBank = riverBankOffset >= 0.8f && riverBankOffset <= 8.5f;
+        bool nearWadingBank = nearRiverBank && IsNearWadingReach(wx, wz, 55f);
         LayerWeights(wx, wz);
         if (weights[0] > 0.05f || weights[1] > 0.02f || weights[5] > 0.05f ||
             weights[6] > 0.05f || weights[4] > 0.78f ||
@@ -4568,7 +4782,35 @@ public class IslandTerrainGenerator : EditorWindow
 
         float patchNoise = 0.5f + 0.5f * Fbm(wx * 0.022f + seed * 0.0003f, wz * 0.022f, 3, seed + 659);
         float patchDensity = Mathf.Lerp(0.08f, 1.35f, SmoothRange(0.32f, 0.76f, patchNoise));
-        return Mathf.Clamp01(density * patchDensity);
+        float bankBoost = nearWadingBank ? 1.7f : nearRiverBank ? 1.25f : 1f;
+        return Mathf.Clamp01(density * patchDensity * bankBoost);
+    }
+
+    bool IsNearWadingReach(float wx, float wz, float radius)
+    {
+        Vector2 point = new Vector2(wx, wz);
+        for (int i = 0; i < riverWadingCenters.Count; i++)
+        {
+            if (Vector2.Distance(point, riverWadingCenters[i]) <= radius)
+                return true;
+        }
+        return false;
+    }
+
+    bool IsDetailLocationForbidden(float wx, float wz)
+    {
+        float height = HeightAt(wx, wz);
+        if (height < seaLevel + 1.2f || height > grassHeightLimit ||
+            SlopeDegrees(wx, wz) > 35f || PadInfluence(wx, wz) > 0.05f)
+            return true;
+
+        int idx = IndexAt(wx, wz);
+        if ((pathDist != null && pathDist[idx] < pathHalf[idx] + 1.5f) ||
+            (riverDist != null && riverDist[idx] < riverHalf[idx] + 1f))
+            return true;
+        if (SwampMask(wx, wz) > 0.12f && height < 20.9f)
+            return true;
+        return LagoonMask(wx, wz, 150f) > 0.1f && height < seaLevel + 1.2f;
     }
 
     void PlantFlowers()
@@ -4716,8 +4958,12 @@ public class IslandTerrainGenerator : EditorWindow
         var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
         if (existing != null)
         {
-            existing.enableInstancing = true;
-            EditorUtility.SetDirty(existing);
+            if (!existing.enableInstancing)
+            {
+                existing.enableInstancing = true;
+                EditorUtility.SetDirty(existing);
+                AssetDatabase.SaveAssetIfDirty(existing);
+            }
             return existing;
         }
 

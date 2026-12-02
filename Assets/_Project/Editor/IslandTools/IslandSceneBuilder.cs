@@ -166,7 +166,6 @@ public static class IslandSceneBuilder
     // ---------------------------------------------------------------------
     // Menu entries
     // ---------------------------------------------------------------------
-    [MenuItem("LastSignal/Build Island Terrain, Vegetation & Zone Markers")]
     public static void Build()
     {
         if (EditorApplication.isPlaying)
@@ -224,7 +223,6 @@ public static class IslandSceneBuilder
         }
     }
 
-    [MenuItem("LastSignal/Report Island Tree Counts")]
     public static void ReportOnly()
     {
         var td = AssetDatabase.LoadAssetAtPath<TerrainData>(TerrainPath);

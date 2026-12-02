@@ -3,9 +3,9 @@
 Procedural island tool for **Last Signal** (Unity 6000.6.11f1, URP 17.6).
 
 It builds a complete 2 km island in a **new scene**: terrain, zones and pads, the main
-route and side trails, a river with a ford, a lagoon, cliffs, 7 terrain layers, terrain
-trees, detail grass/ferns, rocks, simple water, a containment boundary and a top-down
-map PNG.
+route and side trails, a meandering river with a ford, a lagoon, cliffs, 7 terrain layers,
+terrain trees, detail grass/ferns, rocks, animated URP water, a containment boundary and a
+top-down map PNG.
 
 Everything is deterministic from a single **Seed**. The same seed plus the same
 parameters always produces the same island.
@@ -107,7 +107,9 @@ IslandTerrainGenerated
 | `Assets/_Project/Terrain/IslandTerrainData.asset` | TerrainData (heights, alphamaps, trees, details) |
 | `Assets/_Project/Terrain/IslandTerrainLit.mat` | URP `Terrain/Lit` material |
 | `Assets/_Project/Terrain/Layers/*.terrainlayer` | 7 TerrainLayer assets |
-| `Assets/_Project/Terrain/Materials/IslandWater.mat` | transparent URP water material |
+| `Assets/_Project/Terrain/Materials/IslandWater_*.mat` | four `LastSignal/Island Water` materials: Ocean, River, Lagoon, Swamp |
+| `Assets/_Project/Shaders/IslandWater.shader` | project-owned URP water shader (animated normals, depth colour, foam, transparency) |
+| `Assets/_Project/Textures/IslandWaterNormal.png` | generated normal-map fallback, only if the pack normal is missing |
 | `Assets/_Project/Terrain/Materials/Details/*.mat` | Toby detail material copies with GPU instancing off |
 | `Assets/_Project/Terrain/Details/*_Detail.prefab` | single-mesh detail prefabs baked from Toby LODs |
 | `Assets/_Project/Terrain/Meshes/RiverSurface.asset` | river water ribbon mesh |
@@ -260,6 +262,40 @@ path grading.
 
 ---
 
+## River
+
+The river runs from the mountain spring at `(760, 1452)` through the only ford at
+`(900, 880)` to the lagoon mouth at `(1700, 1250)`. Coarse anchors describe that route;
+`BuildRiverCourse()` turns them into a dense (~3 m) course:
+
+- The anchors are rounded (`SmoothPointList`) and then offset sideways by a seeded,
+  low-frequency meander (roughly 19 m + 8 m upper, 25 m + 10 m lower, plus a small
+  5.3-cycle detail). An envelope fades the offset to zero at both ends, so the source,
+  ford and lagoon points stay pinned.
+- Width is modulated around the 6 m default and clamped to **4-10 m**, so narrow runs
+  alternate with wider pools. Depth uses the same low-frequency variation around 1.4 m.
+- Within 14-46 m of the ford the course blends to the **20 m wide, 0.35 m deep** gravel
+  bar, so the ford is a local widening rather than a separate straight section.
+
+`CarveRiver()` resamples the course at 4 m and stamps it as a channel:
+
+- Water follows the ground, is forced downhill (max 3 cm per step, then 6 mm per step),
+  and is smoothed. The mouth is capped at `seaLevel + 0.05 m`.
+- The ford pad is **not** carved. Instead the water is raised to a thin sheet about
+  2.5 cm over the flat pad and blended back into the upstream/downstream channel over
+  8 m, so the crossing stays shallow and walkable.
+- The cross-section is deeper in the centre and shallow at the edges (edge depth is 32 %
+  of centre depth), with the flat bed occupying the inner 20-95 % of the half-width and a
+  smooth 9 m bank blend. The carve only ever lowers terrain (`target >= existing` is
+  skipped), and every pad core is excluded.
+
+The water ribbon mesh is generated from the final carved heights: it stops inside the
+carved bed (92 % of the half-width), clamps itself just under a higher real bank, and
+keeps the thin sheet on the flat ford pad. UV.y is distance along the flow and UV.x is
+across the width; UV1.x stores the local water depth in metres for the shader fallback.
+
+---
+
 ## Paths
 
 - **Main trail** (5 m): crash site -> swamp / guard post 2 -> blocked road -> river ford
@@ -299,6 +335,11 @@ textures of the (URP-safe) `TerrainDemoScene_URP` layer assets:
 | Dirt | `Grass_Soil_A` |
 | Rock | `Cliff_Mossy_E` |
 | Mud | `Tidal_Pools_B` |
+
+Near the river the weight rules also paint a patchy **gravel/rock shelf** just above the
+waterline: Dirt and Rock are mixed in only inside a narrow edge band around the carved
+channel, gated by two seeded noise masks so the banks do not get a uniform strip. This
+uses the same Rock and Dirt layers as cliffs and paths.
 
 Weights come from height, slope, distance to paths, distance to the river, the swamp
 mask, a moisture noise and **coast distance**. Sand and WetSand are only painted inside
@@ -363,13 +404,51 @@ Rules:
 
 ## Water
 
+Four bodies share the project-owned `LastSignal/Island Water` shader but get their own
+material, so each reads as a different water type:
+
+| Body | Material | Character |
+|---|---|---|
+| `Ocean` | `IslandWater_Ocean.mat` | slow broad waves, turquoise to deep blue, shoreline foam |
+| `RiverWater` | `IslandWater_River.mat` | fast downstream flow, turquoise shallow to dark green deep, bank foam |
+| `LagoonWater` | `IslandWater_Lagoon.mat` | calm small ripples, translucent lagoon blue-green |
+| `SwampWater` | `IslandWater_Swamp.mat` | nearly still, dark olive, almost no foam |
+
 - One large ocean plane at sea level (15 m), covering the map and filling the below-sea-level
   lagoon basin and outlet channel.
 - A separate 300 x 300 m `LagoonWater` plane at `(1700, 15.03, 1250)` makes the lagoon
-  surface explicit in the hierarchy. It uses the same material and has no collider.
-- A shallow swamp pond plane and a river ribbon mesh built from the carved river profile.
-- All water uses one URP Lit transparent material. **No colliders**: the player cannot
-  stand on water and cannot swim.
+  surface explicit in the hierarchy. It has no collider.
+- A shallow swamp pond plane and a river ribbon mesh built from the final carved channel.
+- **No colliders**: the player cannot stand on water and cannot swim.
+
+### Water shader controls
+
+`Assets/_Project/Shaders/IslandWater.shader` is an HLSL URP shader (no Shader Graph or new
+packages). It exposes:
+
+| Property | Purpose |
+|---|---|
+| `_ShallowColor`, `_DeepColor` | colour blend by water depth |
+| `_DepthDistance` | depth in metres at which the deep colour is reached |
+| `_FlowSpeed`, `_FlowDirection` | UV-space scroll speed and direction (`(0,1)` = downstream on the river) |
+| `_RippleScale` | wave/normal frequency |
+| `_NormalStrength`, `_NormalTiling` | two scrolling normal layers |
+| `_WaveHeight` | small vertex displacement |
+| `_FoamAmount`, `_FoamColor`, `_ShoreDistance` | depth-based shoreline foam |
+| `_BankFoam` | extra UV-edge foam on the river |
+| `_Transparency`, `_RefractionStrength` | translucency and optional scene-colour refraction |
+| `_SpecularPower`, `_SpecularStrength` | sun glint |
+
+The shader uses `_Time`, `SampleSceneDepth` and `GetNormalizedScreenSpaceUV` when the
+active URP asset enables the Depth Texture. Refraction additionally needs the Opaque
+Texture. Both are enabled on `PC_RPAsset` (the active PC quality level). The mobile asset
+has them disabled, so the shader falls back to the local water depth stored in UV1 and
+skips refraction. Water heights step down with the carved bed instead of forming one flat
+sheet, and the ribbon stays inside the banks.
+
+Materials are recreated with the shader when Generate runs. If the pack normal map
+`Assets/TerrainDemoScene_URP/Prefabs/Water/Textures/Water_Normal.png` is present it is
+reused read-only; otherwise `IslandWaterNormal.png` is generated under `_Project`.
 
 ---
 
@@ -460,7 +539,12 @@ Every Generate run writes the following acceptance lines to the Console and to
   max-min. Required: core range < 0.5 m and centre error <= 1 m. The 12 gameplay markers
   are also logged with target vs final.
 - **River crossings** - per route: intersections with the river outside the ford.
-  Required: **0**.
+  Required: **0**. With the meandering course the standalone replica reports `0` for
+  every route (`MainTrail`, `UniversityRoad`, `Valley_SecondCrash`,
+  `Valley_CannibalCamp`, `University_WeaponShortcut`).
+- **Water surface** - the river log reports the cross-section count, triangle count and
+  final water height range, and the water mesh is rebuilt from the final carved channel.
+  Required: the ribbon stays inside the banks and the ford keeps its thin water sheet.
 - **Layers** - land-only dominant percentage per layer, plus the number of land cells
   more than 30 m from the shoreline whose WetSand weight exceeds 0.1 (limit 1 %).
 - **Ocean boundary** - wall count, shoreline offset, world Y band and the CrashSite
@@ -472,19 +556,20 @@ Every Generate run writes the following acceptance lines to the Console and to
   |error| and counts more than 0.5 m below/above ground, and logs
   `[Island] ACCEPTANCE FAIL` if any tree exceeds 0.5 m. It also logs tree counts by
   region (jungle, valley, mountain, swamp, beach). Expected diagnostics (seed
-  `20261201`, default params, standalone replica / existing generated TerrainData before
-  regeneration): 14,000 planned trees; old hard-coded `y=0` error min `-166.26 m`, max
-  `-19.51 m`, mean `-46.76 m`, mean |error| `46.76 m`, `14,000` (`100%`) >0.5 m below
-  ground, `0` above. Fixed final-height sampling gives `0.00 m` error, `0` below/above.
-  Actual generated `IslandTerrainData.asset` tree instances report min `-166.25 m`, max
-  `-19.51 m`, mean `-46.76 m`, mean |error| `46.76 m`, `14,000` below, `0` above; region
-  counts `jungle 11983, valley 1434, mountain 244, swamp 231, beach 108` (total 14,000).
-  Replica region counts are `jungle 11978, valley 1451, mountain 247, swamp 219, beach 105`.
-  After regenerating in Editor, tree grounding should pass with 0 trees outside 0.5 m.
+  `20261201`, default params, standalone replica): 14,000 planned trees; old hard-coded
+  `y=0` error min `-167.25 m`, max `-19.51 m`, mean `-46.67 m`, mean |error| `46.67 m`,
+  `14,000` (`100%`) >0.5 m below ground, `0` above. Fixed final-height sampling gives
+  `0.00 m` error, `0` below/above. Replica region counts are `jungle 12017, valley 1441,
+  mountain 227, swamp 215, beach 100` (total 14,000). After regenerating in Editor, tree
+  grounding should pass with 0 trees outside 0.5 m.
 
 The standalone replica in `%TEMP%\opencode\islandcheck` mirrors this pipeline with the
 same default seed (20261201). It is a development check only; the in-Editor values are
-the source of truth.
+the source of truth. With the meandering river it reports: route max grades
+`MainTrail 25.51`, `UniversityRoad 13.23`, `Valley_SecondCrash 18.25`,
+`Valley_CannibalCamp 24.51`, `University_WeaponShortcut 25.51` deg (all under their
+limits); every pad flat to 0.00 m range; and every route has 0 river crossings outside
+the ford.
 
 ---
 
@@ -521,8 +606,15 @@ executed in this change.
 11. **Water and boundary**: confirm Ocean, SwampWater, RiverWater and LagoonWater exist
     with **no colliders**; confirm `OceanBoundary` has 72 walls and that walking into the
     sea is blocked while the beach is still walkable.
-12. **Map**: open `Assets/_Project/Textures/IslandMap.png`; north is up.
-13. **URP**: SRP Batcher stays enabled (project setting, not changed by the tool); GPU
+12. **Water shader**: confirm the four `IslandWater_*` materials use
+    `LastSignal/Island Water` (not URP Lit). Play/Scene view should show moving ripples,
+    turquoise shallow to dark green deep river water, bank foam along the river, slow
+    broad ocean waves, calm lagoon ripples and an almost still dark swamp. Check the river
+    is not flat/blue, does not extend past its banks and steps down with the channel. On
+    the PC quality level the depth texture gives shoreline foam; on mobile the shader
+    uses the UV1 depth fallback.
+13. **Map**: open `Assets/_Project/Textures/IslandMap.png`; north is up.
+14. **URP**: SRP Batcher stays enabled (project setting, not changed by the tool); GPU
     instancing is off on the copied Toby detail materials.
 
 ---
@@ -531,7 +623,12 @@ executed in this change.
 
 - No camera, post-processing or gameplay scripts are created; this is a terrain/scene
   builder only.
-- Water does not animate (single flat material, no shader graph or new packages).
+- The water shader was written against URP 17.6 but has **not been compiled inside the
+  Unity Editor** in this change. Shader compilation and in-Editor appearance still need a
+  Generate run on a machine with Unity open.
+- Water animation is a scrolling-normal/vertex-offset approximation, not a simulation:
+  no flow map, no planar reflections and no shoreline wetness decals. Refraction and
+  depth foam are unavailable when the active URP asset disables the Opaque/Depth textures.
 - Generated assets are **not committed** by the tool; commit them only when you are
   happy with a seed.
 - The terrain layers reference textures inside `TerrainDemoScene_URP`. If that pack is

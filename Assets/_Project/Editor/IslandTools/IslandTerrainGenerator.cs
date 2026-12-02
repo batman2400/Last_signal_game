@@ -149,7 +149,7 @@ public partial class IslandTerrainGenerator : EditorWindow
     [SerializeField] float mountainTreeDensity = 0.25f;
     [SerializeField] float beachTreeDensity = 0.35f;
     [SerializeField] float jungleGrassDensity = 1f;
-    [SerializeField] float valleyGrassDensity = 0.35f;
+    [SerializeField] float valleyGrassDensity = 0.85f;
     [SerializeField] float beachGrassDensity = 0.08f;
     [SerializeField] float swampFernDensity = 0.65f;
     [SerializeField] float valleyMeadowDetailDensity = 1.35f;
@@ -675,6 +675,7 @@ public partial class IslandTerrainGenerator : EditorWindow
             if (!EditorSceneManager.SaveScene(scene, DefaultScenePath))
                 throw new IOException("Unity could not save " + DefaultScenePath + ".");
 
+            log.Add("Terrain height and painted texture alphamaps were preserved; this command only rebuilds vegetation details.");
             Debug.Log("[Island] Grass and meadow re-apply complete.\n" + string.Join("\n", log.ToArray()));
             foreach (var warning in warnings)
                 Debug.LogWarning("[Island] " + warning);
@@ -2836,10 +2837,10 @@ public partial class IslandTerrainGenerator : EditorWindow
 
         float pathPaint = 1f - SmoothRange(pathHalfWidth * 0.95f, pathHalfWidth + 2.5f, pathDistance);
         float bareDirtNoise = SmoothRange(0.56f, 0.82f, 0.5f + 0.5f * Fbm(wx * 0.065f + 4f, wz * 0.065f - 9f, 2, seed + 641));
-        float needleLitter = SmoothRange(0.48f, 0.82f, forestCover) * (1f - sand) * 0.38f;
-        float campTrampling = (1f - ClearingMultiplier(wx, wz)) * 0.22f;
+        float needleLitter = SmoothRange(0.48f, 0.82f, forestCover) * (1f - sand) * 0.24f;
+        float campTrampling = (1f - ClearingMultiplier(wx, wz)) * 0.16f;
         float dirt = Mathf.Clamp01(pathPaint * 1.45f + riverBankDirt * (1f - riverBankRock) +
-                                  bareDirtNoise * 0.22f + needleLitter + campTrampling);
+                                  bareDirtNoise * 0.14f + needleLitter + campTrampling);
         float rest = 1f - dirt;
         float grassTextureNoise = 0.5f + 0.5f * Fbm(wx * 0.018f, wz * 0.018f, 3, 947);
         float grassAShare = Mathf.Lerp(0.78f, 0.22f, SmoothRange(0.28f, 0.72f, grassTextureNoise));
@@ -4203,7 +4204,9 @@ public partial class IslandTerrainGenerator : EditorWindow
                 ", flowers=" + flowerViolations + ", detail cells=" + detailViolations +
                 " on prohibited paths/pads/water/slopes.");
         if (treeViolations > 0 || understoryViolations > 0 || flowerViolations > 0 || detailViolations > 0)
-            AcceptanceError("Vegetation overlaps a prohibited path, pad, water area, or slope.");
+            AcceptanceError("Vegetation overlaps a prohibited path, pad, water area, or slope " +
+                            "(trees=" + treeViolations + ", understory=" + understoryViolations +
+                            ", flowers=" + flowerViolations + ", detail cells=" + detailViolations + ").");
     }
 
     bool TreeLocationAllowed(float wx, float wz)
@@ -4223,17 +4226,7 @@ public partial class IslandTerrainGenerator : EditorWindow
 
     bool DetailLocationAllowed(float wx, float wz)
     {
-        float h = FinalHeight(wx, wz);
-        if (h < seaLevel + 1.2f || h > grassHeightLimit || SlopeDegrees(wx, wz) > 35f || PadInfluence(wx, wz) > 0.05f)
-            return false;
-        int idx = IndexAt(wx, wz);
-        if (pathDist != null && pathDist[idx] < pathHalf[idx] + 1.5f)
-            return false;
-        if (riverDist != null && riverDist[idx] < riverHalf[idx] + 2.5f)
-            return false;
-        if (SwampMask(wx, wz) > 0.12f && h < 20.9f)
-            return false;
-        if (LagoonMask(wx, wz, 150f) > 0.1f && h < seaLevel + 1.2f)
+        if (IsDetailLocationForbidden(wx, wz))
             return false;
         LayerWeights(wx, wz);
         return weights[0] <= 0.05f && weights[1] <= 0.02f && weights[5] <= 0.05f &&
@@ -5029,9 +5022,9 @@ public partial class IslandTerrainGenerator : EditorWindow
                         layer = dryGrassStart + (int)(hash % (uint)dryGrassCount);
                     else if (nearPath && shortGrassPrototypes.Count > 0)
                         layer = shortGrassPrototypes[(int)(hash % (uint)shortGrassPrototypes.Count)];
-                    else if (valleyMeadow && prominentGrassPrototypes.Count > 0 && hash % 100u < 78u)
+                    else if (valleyMeadow && prominentGrassPrototypes.Count > 0 && hash % 100u < 30u)
                         layer = prominentGrassPrototypes[(int)(hash % (uint)prominentGrassPrototypes.Count)];
-                    else if (valleyMeadow && tallGrassPrototypes.Count > 0)
+                    else if (valleyMeadow && tallGrassPrototypes.Count > 0 && hash % 100u < 58u)
                         layer = tallGrassPrototypes[(int)(hash % (uint)tallGrassPrototypes.Count)];
                     else
                         layer = (int)(hash % (uint)Mathf.Max(1, greenGrassCount));
@@ -5087,7 +5080,7 @@ public partial class IslandTerrainGenerator : EditorWindow
         log.Add("Wading-reach grass: " + wadingReachGrassInstances + " short-grass instances.");
         log.Add("Valley detail total: " + (valleyRegionIndex >= 0 ? regionInstanceCounts[valleyRegionIndex] : 0) + " instances.");
         log.Add("Tall meadow grass: " + prominentGrassInstances + " GrassBig instances total, " +
-                valleyTallGrassInstances + " in valley; prototype height 1.8-2.7 and meadow selection weight 78%.");
+                valleyTallGrassInstances + " in valley; valley selection favors regular green grass, with 30% GrassBig and up to 28% other tall grass.");
         if (prominentGrassPrototypes.Count == 0 || valleyTallGrassInstances == 0)
             AcceptanceError("Tall GrassBig detail prototypes are missing or have no instances in the valley meadow.");
 
@@ -5131,7 +5124,7 @@ public partial class IslandTerrainGenerator : EditorWindow
 
     float DetailDensity(float wx, float wz)
     {
-        if (IsDetailLocationForbidden(wx, wz))
+        if (!DetailLocationAllowed(wx, wz))
             return 0f;
 
         int idx = IndexAt(wx, wz);
@@ -5140,11 +5133,6 @@ public partial class IslandTerrainGenerator : EditorWindow
             : float.MaxValue;
         bool nearRiverBank = riverBankOffset >= 0.8f && riverBankOffset <= 18f;
         bool nearWadingBank = nearRiverBank && IsNearWadingReach(wx, wz, 55f);
-        LayerWeights(wx, wz);
-        if (weights[0] > 0.05f || weights[1] > 0.02f || weights[5] > 0.05f ||
-            weights[6] > 0.05f || weights[4] > 0.78f ||
-            weights[2] + weights[3] + weights[7] < 0.18f)
-            return 0f;
 
         float density;
         if (SwampMask(wx, wz) > 0.12f)
@@ -5156,6 +5144,9 @@ public partial class IslandTerrainGenerator : EditorWindow
             density = region == "valley" ? valleyMeadowDetailDensity :
                 Mathf.Lerp(valleyMeadowDetailDensity, jungleFloorDetailDensity, jungleShare);
             density = Mathf.Lerp(density, forestEdgeDetailDensity, ForestEdgeMask(wx, wz));
+            float regionalGrassDensity = region == "valley" ? valleyGrassDensity :
+                region == "beach" ? beachGrassDensity : jungleGrassDensity;
+            density *= regionalGrassDensity;
         }
 
         float patchNoise = 0.5f + 0.5f * Fbm(wx * 0.022f + seed * 0.0003f, wz * 0.022f, 3, seed + 659);
@@ -5184,7 +5175,7 @@ public partial class IslandTerrainGenerator : EditorWindow
 
         int idx = IndexAt(wx, wz);
         if ((pathDist != null && pathDist[idx] < pathHalf[idx] + 1.5f) ||
-            (riverDist != null && riverDist[idx] < riverHalf[idx] + 1f))
+            (riverDist != null && riverDist[idx] < riverHalf[idx] + 2.5f))
             return true;
         if (SwampMask(wx, wz) > 0.12f && height < 20.9f)
             return true;

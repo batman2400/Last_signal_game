@@ -113,8 +113,8 @@ IslandTerrainGenerated
 | `Assets/_Project/Terrain/Materials/IslandWater_*.mat` | four `LastSignal/Island Water` materials: Ocean, River, Lagoon, Swamp |
 | `Assets/_Project/Shaders/IslandWater.shader` | project-owned URP water shader (animated normals, depth colour, foam, transparency) |
 | `Assets/_Project/Textures/IslandWaterNormal.png` | generated normal-map fallback, only if the pack normal is missing |
-| `Assets/_Project/Terrain/Materials/Details/*.mat` | Toby detail material copies with GPU instancing off |
-| `Assets/_Project/Terrain/Details/*_Detail.prefab` | single-mesh detail prefabs baked from Toby LODs |
+| `Assets/_Project/Terrain/Materials/Details/*.mat` | project-owned copies of detail materials with GPU instancing enabled |
+| `Assets/_Project/Terrain/Details/*_Detail.prefab` | single-mesh detail prefabs baked from source detail meshes/LODs |
 | `Assets/_Project/Terrain/Meshes/RiverSurface.asset` | river water ribbon mesh |
 | `Assets/_Project/Terrain/GENERATION_REPORT.md` | parameters, counts and warnings from the last run |
 | `Assets/_Project/Textures/IslandMap.png` | top-down map |
@@ -392,13 +392,14 @@ Rules:
 - Seeded low-frequency forest noise produces dense stands, thin stands and open glades;
   existing gameplay clearings remain open. The default tree target is 25,000, capped at
   60,000, with 5.5 m mature-tree spacing and a maximum 35-degree slope.
-- Regional density controls are exposed for trees, grass, beach tufts, swamp ferns and
-  flowers. Understory prefabs are biased toward mature-tree canopy, sparser in open
-  meadows, and excluded from paths, pads, beaches, rock, water and steep slopes.
-- Grass and fern detail density is noise-patched and thins in meadows. Dry grass is
-  selected in seeded patches and fern species favour swamp/jungle areas. The 16-prototype
-  budget is 9 Toby grasses + 2 green field grasses + 2 dry grasses + 3 ferns. Flowers use
-  separate clustered prefab instances, mainly in clearings and meadows.
+- Regional density controls are exposed for trees, ground grass, beach tufts, swamp ferns,
+  valley meadow details, jungle floor details and forest-edge details. Understory prefabs are
+  biased toward mature-tree canopy and valley edges, sparse in the Army Camp meadow interior,
+  and excluded from paths, pads, beaches, rock, water and steep slopes.
+- Grass and fern detail density uses seeded clump/bare-gap noise. Dry grass is selected in
+  seeded patches; valley meadows prefer taller field grass and path verges prefer shorter
+  grass. The 16-prototype budget is 9 Toby grasses + 2 green field grasses + 2 dry grasses +
+  3 ferns. Flowers remain clustered prefab instances in the valley, clearings and path verges.
 - Ferns are selected on jungle-floor and swamp-edge cells. Flower clusters use prefab
   instances in the valley, clearings and path verges; they avoid paths, pads, beach,
   swamp, rock, mud and water.
@@ -416,13 +417,18 @@ Rules:
   `TerrainData` exists and falls back to `HeightAt` during height construction. Rocks
   and cliffs keep their intentional embed offsets (`-0.25 * scale` / `-1.2 * scale`).
 - The 9 Toby grass + 2 green field-grass + 2 dry-grass + 3 fern prototypes use Unity's
-  16-detail limit. Trees are `TreePrototype` instances; grass/ferns are terrain detail
-  layers. No suitable fallen-log prefab was found in the audited packs; rocks and cliff
-  rock clusters are scattered as prefab instances.
-- Every prefab is checked for Built-in `Standard`, `Legacy Shaders` and `Nature`
+  16-detail limit. Each is baked into a project-owned single-mesh prefab under
+  `Assets/_Project/Terrain/Details/`; `DetailPrototype` uses `VertexLit`, mesh mode and
+  `useInstancing=true`. Source materials are copied to
+  `Assets/_Project/Terrain/Materials/Details/` with GPU instancing enabled; pack materials
+  are never edited. Generate logs instances and non-zero cells per prototype, total non-zero
+  cells, totals by region, and an acceptance error below 100,000 detail instances. It also
+  reports understory and flower prefab counts by species and region.
+- Trees are `TreePrototype` instances; grass/ferns are terrain detail layers. No suitable
+  fallen-log prefab was found in the audited packs; rocks and cliff rock clusters are
+  scattered as prefab instances.
+- Every source prefab is checked for Built-in `Standard`, `Legacy Shaders` and `Nature`
   materials; those render magenta in URP and are skipped with a warning.
-- Toby detail materials are copied into `Assets/_Project/Terrain/Materials/Details/`
-  with **GPU instancing disabled**; the pack materials are never edited.
   One `(TTFE) GLOBAL CONTROLLER` is instantiated if Toby assets are used.
 - Rocks are prefab instances; a `MeshCollider` is added when the prefab has none.
   Pads and paths stay clear.
@@ -612,12 +618,13 @@ Every Generate run writes the following acceptance lines to the Console and to
 - **Ocean boundary** - wall count, shoreline offset, world Y band and the CrashSite
   player-start distance.
 - **Vegetation** - tree count (limit 60,000), per-prototype/region/age counts, approximate
-  tree canopy/meadow/glade land shares, understory species counts, detail count per
-  prototype (limit 16), and flower totals. Tree grounding validates every terrain tree
-  instance from normalized `position.y` against `GetInterpolatedHeight`, reports min/max/
-  mean error, and fails if any tree is more than 0.5 m above or below ground. The report
-  audits trees, understory, flowers and every populated detail cell against path, pad,
-  water and slope exclusions. Actual counts and cover percentages depend on the selected
+  tree canopy/meadow/glade land shares, understory and flower counts by species/region,
+  detail instances and non-zero cells by prototype, total detail cells and regional totals
+  (limit 16 prototypes). Tree grounding validates every terrain tree instance from normalized
+  `position.y` against `GetInterpolatedHeight`, reports min/max/mean error, and fails if any
+  tree is more than 0.5 m above or below ground. The report audits trees, understory, flowers
+  and every populated detail cell against path, pad, water and slope exclusions. Actual counts
+  and cover percentages depend on the selected
   seed and must be read from `GENERATION_REPORT.md` after the Editor run; they are not
   fabricated here.
 
@@ -660,11 +667,13 @@ executed in this change.
 9. **Zone heights**: select each marker under `IslandMarkers` and compare Y with the
    zone table. The pads should be flat to within a few centimetres.
 10. **Vegetation**: check varied tree widths/heights/colours, both broadleaf-like tree
-     prototypes, sapling clusters and understory layers; inspect prototype/region/age and
-     species counts. Confirm exclusion violations are zero, tree-grounding error is zero
-     (or within the reported tolerance), and no trees/details appear on paths, pads, river,
-     water or slopes above 35 degrees. Inspect patchy green/dry grass and flowers in
-     meadows. Keep the 16-detail-prototype and 60,000-tree caps; check frame rate.
+      prototypes, sapling clusters and understory layers; inspect prototype/region/age and
+      species counts. In Terrain Inspector > Paint Details, confirm the expected detail
+      prototypes are listed (at most 16), then inspect the terrain close-up for dense but
+      patchy green/dry grass, taller meadow grass, shorter path-edge grass, ferns and flower
+      clusters. Confirm exclusion violations are zero, tree-grounding error is zero (or within
+      the reported tolerance), and no trees/details appear on paths, pads, river, water or
+      slopes above 35 degrees. Check no vegetation is pink and check frame rate.
 11. **Water and boundary**: confirm Ocean, SwampWater, RiverWater and LagoonWater exist
     with **no colliders**; confirm `OceanBoundary` has 72 walls and that walking into the
     sea is blocked while the beach is still walkable.
@@ -676,9 +685,10 @@ executed in this change.
     the PC quality level the depth texture gives shoreline foam; on mobile the shader
     uses the UV1 depth fallback.
 13. **Map**: open `Assets/_Project/Textures/IslandMap.png`; north is up.
-14. **URP**: SRP Batcher stays enabled (project setting, not changed by the tool); GPU
-    instancing is off on copied Toby detail materials. Confirm the active URP camera has
-    **Post Processing** enabled so the global Volume is visible.
+14. **URP**: SRP Batcher stays enabled (project setting, not changed by the tool). Inspect
+     `Assets/_Project/Terrain/Materials/Details/` and confirm each generated detail material
+     has **Enable GPU Instancing** checked. Confirm the active URP camera has **Post
+     Processing** enabled so the global Volume is visible.
 
 ---
 

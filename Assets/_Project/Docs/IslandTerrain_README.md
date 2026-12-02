@@ -340,6 +340,15 @@ Rules:
   conifers on mountains, and rare on dry beaches; wet-sand zones have no trees.
 - Minimum tree spacing (default 5.5 m); candidates are collected over the whole island
   and shuffled before the budget is applied. The tree target is capped at 60,000.
+- **Tree grounding root cause/fix**: tree planting already ran after final `SetHeights`,
+  but each `TreeInstance.position.y` was hard-coded to `0f`, so every terrain tree was
+  placed at terrain base height and appeared buried. The generator now plants trees after
+  final heights and sets `position.y` from
+  `terrainData.GetInterpolatedHeight(nx, nz) / terrainData.size.y` (with `nx/nz`
+  normalised 0..1). World-object placement for markers, flower prefabs, rocks and cliffs
+  uses `FinalHeight(wx, wz)`, which samples `terrainData.GetInterpolatedHeight` when
+  `TerrainData` exists and falls back to `HeightAt` during height construction. Rocks
+  and cliffs keep their intentional embed offsets (`-0.25 * scale` / `-1.2 * scale`).
 - The 9 Toby grass + 4 field-grass + 3 fern prototypes use Unity's 16-detail limit.
   Trees are `TreePrototype` instances; grass/ferns are terrain detail layers.
 - Every prefab is checked for Built-in `Standard`, `Legacy Shaders` and `Nature`
@@ -457,7 +466,21 @@ Every Generate run writes the following acceptance lines to the Console and to
 - **Ocean boundary** - wall count, shoreline offset, world Y band and the CrashSite
   player-start distance.
 - **Vegetation** - tree count (limit 60,000), detail prototype count (limit 16) and
-  detail/flower instance totals.
+  detail/flower instance totals. Tree grounding validates every terrain tree instance:
+  it computes `planted = position.y * terrainData.size.y` minus
+  `terrainData.GetInterpolatedHeight(position.x, position.z)`, logs min/max/mean/mean
+  |error| and counts more than 0.5 m below/above ground, and logs
+  `[Island] ACCEPTANCE FAIL` if any tree exceeds 0.5 m. It also logs tree counts by
+  region (jungle, valley, mountain, swamp, beach). Expected diagnostics (seed
+  `20261201`, default params, standalone replica / existing generated TerrainData before
+  regeneration): 14,000 planned trees; old hard-coded `y=0` error min `-166.26 m`, max
+  `-19.51 m`, mean `-46.76 m`, mean |error| `46.76 m`, `14,000` (`100%`) >0.5 m below
+  ground, `0` above. Fixed final-height sampling gives `0.00 m` error, `0` below/above.
+  Actual generated `IslandTerrainData.asset` tree instances report min `-166.25 m`, max
+  `-19.51 m`, mean `-46.76 m`, mean |error| `46.76 m`, `14,000` below, `0` above; region
+  counts `jungle 11983, valley 1434, mountain 244, swamp 231, beach 108` (total 14,000).
+  Replica region counts are `jungle 11978, valley 1451, mountain 247, swamp 219, beach 105`.
+  After regenerating in Editor, tree grounding should pass with 0 trees outside 0.5 m.
 
 The standalone replica in `%TEMP%\opencode\islandcheck` mirrors this pipeline with the
 same default seed (20261201). It is a development check only; the in-Editor values are

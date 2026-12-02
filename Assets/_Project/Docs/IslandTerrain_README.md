@@ -3,9 +3,9 @@
 Procedural island tool for **Last Signal** (Unity 6000.6.11f1, URP 17.6).
 
 It builds a complete 2 km island in a **new scene**: terrain, zones and pads, the main
-route and side trails, a meandering river with a ford, a lagoon, cliffs, 7 terrain layers,
-terrain trees, detail grass/ferns, rocks, animated URP water, a containment boundary and a
-top-down map PNG.
+route and side trails, a meandering river with a ford, a lagoon, cliffs, 8 terrain layers,
+a mixed forest with saplings and understory, detail grass/ferns, rocks, animated URP water,
+a global atmosphere Volume, a containment boundary and a top-down map PNG.
 
 Everything is deterministic from a single **Seed**. The same seed plus the same
 parameters always produces the same island.
@@ -90,13 +90,15 @@ IslandTerrainGenerated
   LagoonWater                explicit lagoon surface at (1700, 15.03, 1250), no collider
   SwampWater                 shallow swamp pond plane (no collider)
   RiverWater                 river ribbon mesh (no collider)
+  ForestUnderstory           shrub, heather and fern prefab instances
   FlowerBushes               sparse URP-safe prefab flower clusters
+  IslandGlobalVolume         global post-processing Volume
   IslandMarkers              empty zone markers (no geometry, no colliders)
   OceanBoundary              72 invisible box colliders along the waterline
   IslandProps
     Rocks                    scattered rock prefabs (MeshCollider added when missing)
     CliffRocks               large cliff formations
-  IslandSun                  directional light, only if the scene had none
+  IslandSun                  directional light assigned to RenderSettings.sun
   (TTFE) GLOBAL CONTROLLER   one instance, only if Toby assets were used
 ```
 
@@ -106,7 +108,8 @@ IslandTerrainGenerated
 |---|---|
 | `Assets/_Project/Terrain/IslandTerrainData.asset` | TerrainData (heights, alphamaps, trees, details) |
 | `Assets/_Project/Terrain/IslandTerrainLit.mat` | URP `Terrain/Lit` material |
-| `Assets/_Project/Terrain/Layers/*.terrainlayer` | 7 TerrainLayer assets |
+| `Assets/_Project/Terrain/Layers/*.terrainlayer` | 8 TerrainLayer assets |
+| `Assets/_Project/Settings/IslandForestVolumeProfile.asset` | generated URP Tonemapping, Color Adjustments, Bloom and Vignette profile |
 | `Assets/_Project/Terrain/Materials/IslandWater_*.mat` | four `LastSignal/Island Water` materials: Ocean, River, Lagoon, Swamp |
 | `Assets/_Project/Shaders/IslandWater.shader` | project-owned URP water shader (animated normals, depth colour, foam, transparency) |
 | `Assets/_Project/Textures/IslandWaterNormal.png` | generated normal-map fallback, only if the pack normal is missing |
@@ -156,7 +159,7 @@ all zone-marker heights in both metres and normalized units.
 | Scene Path | `Assets/_Project/Scenes/IslandTerrain_Generated.unity` | must stay under `Assets/_Project/Scenes/`; existing scenes are rebuilt only if they carry the generator marker |
 | Open Scene When Done | on | |
 | Render Map After Generate | on | writes the PNG at the end |
-| Add Sun Light | on | skipped if a directional light already exists |
+| Add Sun Light | on | create IslandSun if needed; an existing directional light is reused and configured |
 | Generate Water | on | ocean + swamp + river + lagoon |
 | Generate Ocean Boundary | on | invisible box colliders |
 | Generate Vegetation | on | terrain trees + detail grass/ferns |
@@ -205,10 +208,14 @@ all zone-marker heights in both metres and normalized units.
 
 | Field | Default |
 |---|---|
-| Tree Target | 14000 |
+| Tree Target | 25000 (clamped to 60000) |
 | Tree Min Spacing | 5.5 m |
-| Tree Slope Limit | 35 deg |
+| Tree Slope Limit | 35 deg maximum |
+| Sapling Clusters | 1800 (saplings use independent 0.2-0.55 width/height scales) |
+| Understory Target | 5000 prefab instances |
 | Detail Density | 1 (per detail cell; 0-6 slider) |
+| Tree Prototype Weights | eight exposed sliders; valley/open-edge bias for Toby shrub-trees |
+| Sun Elevation / Fog Density / Post Exposure | 38 deg / 0.004 / -0.1 |
 | Jungle / Valley Trees | 1 / 0.25 density multiplier |
 | Mountain / Beach Trees | 0.25 / 0.35 density multiplier |
 | Jungle / Valley Grass | 1 / 0.35 density multiplier |
@@ -323,7 +330,7 @@ corridor is painted with the Dirt layer, and a path never trenches a pad core.
 
 ## Terrain layers
 
-Seven URP layers are created in `Assets/_Project/Terrain/Layers/` and reference the
+Eight URP layers are created in `Assets/_Project/Terrain/Layers/` and reference the
 textures of the (URP-safe) `TerrainDemoScene_URP` layer assets:
 
 | Layer | Source layer |
@@ -335,20 +342,24 @@ textures of the (URP-safe) `TerrainDemoScene_URP` layer assets:
 | Dirt | `Grass_Soil_A` |
 | Rock | `Cliff_Mossy_E` |
 | Mud | `Tidal_Pools_B` |
+| Grass_B | `Grass_B` |
 
-Near the river the weight rules also paint a patchy **gravel/rock shelf** just above the
-waterline: Dirt and Rock are mixed in only inside a narrow edge band around the carved
+Grass_A and Grass_B alternate by seeded low-frequency noise; Grass_Moss_A forms mottled
+moss near swamp/river areas; the Grass_Soil_A-backed Dirt layer receives seeded bare-soil
+patches and stronger needle litter under dense canopy. Path and camp edges add trampled
+earth. Near the river the weight rules also paint a patchy **gravel/rock shelf** just above
+the waterline: Dirt and Rock are mixed in only inside a narrow edge band around the carved
 channel, gated by two seeded noise masks so the banks do not get a uniform strip. This
 uses the same Rock and Dirt layers as cliffs and paths.
 
-Weights come from height, slope, distance to paths, distance to the river, the swamp
-mask, a moisture noise and **coast distance**. Sand and WetSand are only painted inside
+Weights come from height, slope, seeded texture/forest noise, distance to paths, distance
+to the river, the swamp mask, moisture noise and **coast distance**. Sand and WetSand are only painted inside
 the beach band measured from the shoreline (about 55-95 % of the beach shelf for Sand,
 and the first 24-30 m inland for WetSand). Low inland basins therefore stay grass or
 jungle instead of turning into sand, and underwater cells are Sand, never WetSand.
-Generation reports land-only dominant coverage per layer and the share of land cells
-beyond 30 m from the shoreline whose WetSand weight exceeds 0.1 (limit 1 %, and zero by
-construction). If a source texture is missing, a flat colour texture is written to
+Generation reports land-only weighted and dominant coverage per layer and the share of
+land cells beyond 30 m from the shoreline whose WetSand weight exceeds 0.1 (limit 1 %,
+and zero by construction). If a source texture is missing, a flat colour texture is written to
 `Assets/_Project/Textures/` and a warning is added to the generation report.
 
 ---
@@ -357,9 +368,13 @@ construction). If a source texture is missing, a flat colour texture is written 
 
 Sources (read-only):
 
-- Trees: `Assets/TerrainDemoScene_URP/Prefabs/Trees/*` (Conifer, Cypress, Pine A-D).
-- Detail grass: Toby `GrassMedium_A/B/D`, `GrassShort_A-D`, `GrassBig_A/B` and
-  `TerrainDemoScene_URP` `Grass_A-D` (baked to single-mesh prefabs where needed).
+- Trees: `Assets/TerrainDemoScene_URP/Prefabs/Trees/*` (Conifer, Cypress, Pine A-D),
+  plus Toby `ShrubTree_C` and `ShrubTree(NR)_D` as smaller broadleaf-like prototypes.
+  The Toby bark and foliage shaders declare the URP render pipeline.
+- Understory: Toby `ShrubBush_B/C`, `ShrubTree_C`, `ShrubTree(NR)_D`; URP pack
+  `Bush_A/B`, `Bush_Twig`, `BushDry_A/B`, `Heather_A/B` and `Fern_A-C`.
+- Detail grass: Toby `GrassMedium_A/B/D`, `GrassShort_A-D`, `GrassBig_A/B`, URP pack
+  `Grass_A/B` and `GrassDry_A/B` (baked to single-mesh prefabs where needed).
 - Detail ferns: `TerrainDemoScene_URP` `Fern_A-C`.
 - Flower bushes: Toby `FlowersWTTFE-A-F` and `TerrainDemoScene_URP` `Bush_Red`,
   `Heather_A/B` as prefab instances. (`Red_Bush` is not present in the installed pack.)
@@ -368,12 +383,22 @@ Sources (read-only):
 
 Rules:
 
-- Regional density controls are exposed in the window: jungle/valley/mountain/beach
-  trees, jungle/valley grass, beach tufts, swamp ferns, grass height limit and flower
-  cluster count.
-- Dense grass covers JungleFloor and Grass regions, with lighter grass in the valley;
-  sparse tufts may appear on dry sand. Grass is excluded from wet sand, paths, pads,
-  rock, mud, swamp water, the lagoon and terrain above the grass-height limit.
+- Eight tree-prototype weight sliders are exposed. ShrubTree_C and ShrubTree(NR)_D are
+  biased toward valley, glade and forest-edge locations; the other prototypes mix by the
+  configured weights and regional rules.
+- Mature trees receive independent width scales of 0.85-1.2 and height scales of
+  0.7-1.35, random yaw and subtle per-instance TreeInstance colour. Saplings are placed in
+  small clusters around mature trees and forest edges at independent 0.2-0.55 scales.
+- Seeded low-frequency forest noise produces dense stands, thin stands and open glades;
+  existing gameplay clearings remain open. The default tree target is 25,000, capped at
+  60,000, with 5.5 m mature-tree spacing and a maximum 35-degree slope.
+- Regional density controls are exposed for trees, grass, beach tufts, swamp ferns and
+  flowers. Understory prefabs are biased toward mature-tree canopy, sparser in open
+  meadows, and excluded from paths, pads, beaches, rock, water and steep slopes.
+- Grass and fern detail density is noise-patched and thins in meadows. Dry grass is
+  selected in seeded patches and fern species favour swamp/jungle areas. The 16-prototype
+  budget is 9 Toby grasses + 2 green field grasses + 2 dry grasses + 3 ferns. Flowers use
+  separate clustered prefab instances, mainly in clearings and meadows.
 - Ferns are selected on jungle-floor and swamp-edge cells. Flower clusters use prefab
   instances in the valley, clearings and path verges; they avoid paths, pads, beach,
   swamp, rock, mud and water.
@@ -390,8 +415,10 @@ Rules:
   uses `FinalHeight(wx, wz)`, which samples `terrainData.GetInterpolatedHeight` when
   `TerrainData` exists and falls back to `HeightAt` during height construction. Rocks
   and cliffs keep their intentional embed offsets (`-0.25 * scale` / `-1.2 * scale`).
-- The 9 Toby grass + 4 field-grass + 3 fern prototypes use Unity's 16-detail limit.
-  Trees are `TreePrototype` instances; grass/ferns are terrain detail layers.
+- The 9 Toby grass + 2 green field-grass + 2 dry-grass + 3 fern prototypes use Unity's
+  16-detail limit. Trees are `TreePrototype` instances; grass/ferns are terrain detail
+  layers. No suitable fallen-log prefab was found in the audited packs; rocks and cliff
+  rock clusters are scattered as prefab instances.
 - Every prefab is checked for Built-in `Standard`, `Legacy Shaders` and `Nature`
   materials; those render magenta in URP and are skipped with a warning.
 - Toby detail materials are copied into `Assets/_Project/Terrain/Materials/Details/`
@@ -399,6 +426,40 @@ Rules:
   One `(TTFE) GLOBAL CONTROLLER` is instantiated if Toby assets are used.
 - Rocks are prefab instances; a `MeshCollider` is added when the prefab has none.
   Pads and paths stay clear.
+
+---
+
+## Lighting and atmosphere
+
+The generator configures `IslandSun` as `RenderSettings.sun`, with a warm colour,
+soft shadows and an exposed 30-45 degree elevation slider (default 38 degrees). Ambient
+fill uses a cool/green tri-light gradient. Exponential-squared soft grey-blue fog is
+controlled by a global density slider (default 0.004 for light mist; raise it toward
+0.01-0.02 for heavier swamp/valley morning mist). Fog is global to the scene, not a local
+weather volume.
+
+A global URP Volume is added to the generated root. Its profile is saved at
+`Assets/_Project/Settings/IslandForestVolumeProfile.asset` with ACES Tonemapping, mild
+Color Adjustments (exposure slider, +8 contrast, -10 saturation), subtle Bloom and
+Vignette. No files under `Assets/Settings/` are modified. A camera must have **Post
+Processing** enabled for the Volume to affect its image.
+
+### URP Editor checks (read-only until you choose to change them)
+
+- Select the active quality level in **Edit > Project Settings > Quality**, then inspect
+  the URP asset assigned to that tier. The PC asset currently has **Depth Texture** and
+  **Soft Shadows** enabled; the Mobile asset has both disabled.
+- To retain ambient occlusion, select `Assets/Settings/PC_Renderer.asset` and ensure its
+  **Screen Space Ambient Occlusion** Renderer Feature is enabled (it is currently active).
+- In the active URP asset Inspector, leave **Main Light Shadows** and **Soft Shadows**
+  enabled. If distant tree shadows are too coarse, raise **Main Light Shadowmap
+  Resolution** to High/Very High; verify frame rate before keeping the higher setting.
+- The current PC values disagree: **Project Settings > Quality** reports 40 m, while
+  `Assets/Settings/PC_RPAsset.asset` reports 90 m. Inspect the active PC quality tier and
+  the URP asset assigned to it, then set both Shadow Distance values to the same choice
+  in the Inspector. Prefer 90 m on PC if performance is acceptable; keep 40 m if the
+  longer range is too costly. Compare tree-shadow reach in Game view to verify which
+  setting is effective for the active tier. Do not edit these values in generator code.
 
 ---
 
@@ -513,14 +574,15 @@ prefab, is kept.
 | Tree Distance | 600 m |
 | Tree Billboard Distance | 200 m |
 | Detail Distance | 150 m |
-| Detail Density | 0.8 |
+| Detail Density | 1 |
 | Maximum Detail Instances | 2,000,000 |
 | Draw Instanced | on |
 
 The generation report contains final height min/max/mean, all marker heights, weighted
-and dominant alphamap cell counts/percentages, tree count, per-prototype and total detail
-counts, flower instances, rock counts and warnings for zero layer coverage or incorrect
-terrain size/position/render settings.
+and dominant land coverage per terrain layer, tree counts by prototype/region/age class,
+canopy/meadow/glade shares, understory species counts, detail counts by prototype, flower
+and rock counts, exclusion checks and warnings for zero layer coverage or incorrect terrain
+size/position/render settings.
 
 ---
 
@@ -545,23 +607,19 @@ Every Generate run writes the following acceptance lines to the Console and to
 - **Water surface** - the river log reports the cross-section count, triangle count and
   final water height range, and the water mesh is rebuilt from the final carved channel.
   Required: the ribbon stays inside the banks and the ford keeps its thin water sheet.
-- **Layers** - land-only dominant percentage per layer, plus the number of land cells
-  more than 30 m from the shoreline whose WetSand weight exceeds 0.1 (limit 1 %).
+- **Layers** - land-only weighted and dominant percentage per layer, plus the number of
+  land cells more than 30 m from the shoreline whose WetSand weight exceeds 0.1 (limit 1 %).
 - **Ocean boundary** - wall count, shoreline offset, world Y band and the CrashSite
   player-start distance.
-- **Vegetation** - tree count (limit 60,000), detail prototype count (limit 16) and
-  detail/flower instance totals. Tree grounding validates every terrain tree instance:
-  it computes `planted = position.y * terrainData.size.y` minus
-  `terrainData.GetInterpolatedHeight(position.x, position.z)`, logs min/max/mean/mean
-  |error| and counts more than 0.5 m below/above ground, and logs
-  `[Island] ACCEPTANCE FAIL` if any tree exceeds 0.5 m. It also logs tree counts by
-  region (jungle, valley, mountain, swamp, beach). Expected diagnostics (seed
-  `20261201`, default params, standalone replica): 14,000 planned trees; old hard-coded
-  `y=0` error min `-167.25 m`, max `-19.51 m`, mean `-46.67 m`, mean |error| `46.67 m`,
-  `14,000` (`100%`) >0.5 m below ground, `0` above. Fixed final-height sampling gives
-  `0.00 m` error, `0` below/above. Replica region counts are `jungle 12017, valley 1441,
-  mountain 227, swamp 215, beach 100` (total 14,000). After regenerating in Editor, tree
-  grounding should pass with 0 trees outside 0.5 m.
+- **Vegetation** - tree count (limit 60,000), per-prototype/region/age counts, approximate
+  tree canopy/meadow/glade land shares, understory species counts, detail count per
+  prototype (limit 16), and flower totals. Tree grounding validates every terrain tree
+  instance from normalized `position.y` against `GetInterpolatedHeight`, reports min/max/
+  mean error, and fails if any tree is more than 0.5 m above or below ground. The report
+  audits trees, understory, flowers and every populated detail cell against path, pad,
+  water and slope exclusions. Actual counts and cover percentages depend on the selected
+  seed and must be read from `GENERATION_REPORT.md` after the Editor run; they are not
+  fabricated here.
 
 The standalone replica in `%TEMP%\opencode\islandcheck` mirrors this pipeline with the
 same default seed (20261201). It is a development check only; the in-Editor values are
@@ -590,9 +648,10 @@ executed in this change.
 5. **Pads**: every pad reports core range < 0.5 m and centre error <= 1 m. Check the
    University core is 150 x 150 m at `(1000, 1350)` and that BearClearing is at
    `(930, 1185)`.
-6. **Layer diagnostics**: confirm all seven layers have nonzero weighted coverage and
-   each alphamap cell's weights sum to 1. Confirm Sand/WetSand appear only near the
-   coast and WetSand beyond 30 m is under 1 %.
+6. **Layer diagnostics**: confirm all eight layers have nonzero weighted coverage and
+   each alphamap cell's weights sum to 1. Compare weighted and dominant land coverage.
+   Confirm Sand/WetSand appear only near the coast and WetSand beyond 30 m is under 1 %;
+   check seeded Grass_A/Grass_B, moss and soil patches visually.
 7. **Scene view**: confirm `IslandTerrain` is at `(0,0,0)`, size is `2000 x 200 x 2000`,
    it is not hidden by Scene Visibility, Draw Heightmap / Draw Instanced / Draw Trees and
    Foliage are enabled, pixel error is 8, and Base Map Distance is at least 1000 m (default 1400).
@@ -600,9 +659,12 @@ executed in this change.
    The tool skips known Built-in materials; report anything magenta.
 9. **Zone heights**: select each marker under `IslandMarkers` and compare Y with the
    zone table. The pads should be flat to within a few centimetres.
-10. **Vegetation**: tree count must not exceed 60,000; inspect the 16 detail prototypes,
-    totals and named flower instances in the report. Keep paths, pads, wet sand, rock,
-    mud and water clear.
+10. **Vegetation**: check varied tree widths/heights/colours, both broadleaf-like tree
+     prototypes, sapling clusters and understory layers; inspect prototype/region/age and
+     species counts. Confirm exclusion violations are zero, tree-grounding error is zero
+     (or within the reported tolerance), and no trees/details appear on paths, pads, river,
+     water or slopes above 35 degrees. Inspect patchy green/dry grass and flowers in
+     meadows. Keep the 16-detail-prototype and 60,000-tree caps; check frame rate.
 11. **Water and boundary**: confirm Ocean, SwampWater, RiverWater and LagoonWater exist
     with **no colliders**; confirm `OceanBoundary` has 72 walls and that walking into the
     sea is blocked while the beach is still walkable.
@@ -615,17 +677,18 @@ executed in this change.
     uses the UV1 depth fallback.
 13. **Map**: open `Assets/_Project/Textures/IslandMap.png`; north is up.
 14. **URP**: SRP Batcher stays enabled (project setting, not changed by the tool); GPU
-    instancing is off on the copied Toby detail materials.
+    instancing is off on copied Toby detail materials. Confirm the active URP camera has
+    **Post Processing** enabled so the global Volume is visible.
 
 ---
 
 ## Known limitations
 
-- No camera, post-processing or gameplay scripts are created; this is a terrain/scene
-  builder only.
-- The water shader was written against URP 17.6 but has **not been compiled inside the
-  Unity Editor** in this change. Shader compilation and in-Editor appearance still need a
-  Generate run on a machine with Unity open.
+- No camera or gameplay scripts are created; this is a terrain/scene builder. It does
+  create a global URP Volume and profile, which require a camera with Post Processing on.
+- The water shader was written against URP 17.6. The Console was reported clean and the
+  water materials non-pink, but visual verification in a newly generated scene is still
+  pending.
 - Water animation is a scrolling-normal/vertex-offset approximation, not a simulation:
   no flow map, no planar reflections and no shoreline wetness decals. Refraction and
   depth foam are unavailable when the active URP asset disables the Opaque/Depth textures.

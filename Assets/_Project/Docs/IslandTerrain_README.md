@@ -288,7 +288,7 @@ all zone-marker heights in both metres and normalized units.
 | Understory Target | 5000 prefab instances |
 | Detail Density | 1 (per detail cell; 0-6 slider) |
 | Tree Prototype Weights | eight exposed sliders; valley/open-edge bias for Toby shrub-trees |
-| Sun Elevation / Fog Density / Post Exposure | 38 deg / 0.004 / -0.1 |
+| Sun Elevation / Fog / Fog Density / Post Exposure | 38 deg / off / 0.0008 optional / 0 |
 | Jungle / Valley Trees | 1 / 0.25 density multiplier |
 | Mountain / Beach Trees | 0.25 / 0.35 density multiplier |
 | Jungle / Valley Grass | 1 / 0.35 density multiplier |
@@ -526,16 +526,18 @@ Rules:
 
 The generator configures `IslandSun` as `RenderSettings.sun`, with a warm colour,
 soft shadows and an exposed 30-45 degree elevation slider (default 38 degrees). Ambient
-fill uses a cool/green tri-light gradient. Exponential-squared soft grey-blue fog is
-controlled by a global density slider (default 0.004 for light mist; raise it toward
-0.01-0.02 for heavier swamp/valley morning mist). Fog is global to the scene, not a local
-weather volume.
+fill uses a brighter tropical sky/green tri-light palette. **Fog is off by default**;
+the generator exposes a Fog toggle and density slider (default off, density 0.0008 when
+enabled). Re-generating applies the toggle value, so the default generated scene has
+`RenderSettings.fog = false` and clear long-distance visibility. Existing generated scenes
+retain their saved Lighting settings until regenerated or Fog is unticked in the Lighting
+window.
 
 A global URP Volume is added to the generated root. Its profile is saved at
-`Assets/_Project/Settings/IslandForestVolumeProfile.asset` with ACES Tonemapping, mild
-Color Adjustments (exposure slider, +8 contrast, -10 saturation), subtle Bloom and
-Vignette. No files under `Assets/Settings/` are modified. A camera must have **Post
-Processing** enabled for the Volume to affect its image.
+`Assets/_Project/Settings/IslandForestVolumeProfile.asset` with ACES Tonemapping, Color
+Adjustments (exposure 0, +5 contrast, +10 saturation), subtle Bloom and Vignette. No
+files under `Assets/Settings/` are modified. A camera must have **Post Processing** enabled
+for the Volume to affect its image.
 
 ### URP Editor checks (read-only until you choose to change them)
 
@@ -567,29 +569,34 @@ are created in `Assets/_Project/Materials/Weather/` the first time setup runs. T
 In Play Mode the controller advances a 0-24 h clock (default 07:00, 0.02 h/s; pause and
 speed are exposed), smoothly transitions weather presets, rotates the existing
 `RenderSettings.sun`, creates a moon fill light, and animates the generated ambient/fog and
-Volume values. The controller clones the Volume profile at runtime and restores the original
-sun, ambient, fog, Volume profile, Toby controller heading and rain state when disabled. It
-starts in Storm for the opening; choose another state in the Inspector or generator preview
-for Clear, Cloudy, Rain or Night. Night forces the sun below the horizon. The editor preview
-only changes scene lighting when a preview value is moved; Clear Preview and saving the scene
+Volume values. Installing the system in Edit Mode does not enable fog or alter the scene
+lighting; in Play Mode the selected weather preset controls fog, independently of the
+base generator toggle. The controller clones the Volume profile at runtime and restores the
+original sun, ambient, fog, Volume profile, Toby controller heading and rain state when
+disabled. It starts in Storm for the opening; choose another state in the Inspector or
+generator preview for Clear, Cloudy, Rain or Night. Night forces the sun below the horizon.
+Fog density is configurable per preset from 0 to 0.0008; Clear and Cloudy default to no fog,
+Storm and Rain use only light haze, and Night defaults to no fog. The editor preview only
+changes scene lighting when a preview value is moved; Clear Preview and saving the scene
 restore the previous environment. The legacy `DayNightController` defers while this controller
 owns the environment.
 
-| Preset | Coverage / density | Cloud speed | Fog multiplier | Ambient multiplier | Exposure offset | Rain | Wind strength |
+| Preset | Coverage / density | Cloud speed | Fog density | Ambient multiplier | Exposure offset | Rain | Wind strength |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Clear | 0.28 / 0.62 | 0.006 | 1.0x | 1.00x | 0.00 | 0.00 | 0.18 |
-| Cloudy | 0.62 / 0.78 | 0.014 | 1.5x | 0.76x | -0.18 | 0.00 | 0.42 |
-| Storm | 0.82 / 0.96 | 0.035 | 3.0x | 0.45x | -0.65 | 1.00 | 0.90 |
-| Rain | 0.72 / 0.86 | 0.024 | 2.2x | 0.62x | -0.38 | 0.68 | 0.65 |
-| Night | 0.70 / 0.84 | 0.008 | 1.6x | 0.20x | -1.10 | 0.00 | 0.22 |
+| Clear | 0.28 / 0.62 | 0.006 | Off (0) | 1.00x | 0.00 | 0.00 | 0.18 |
+| Cloudy | 0.62 / 0.78 | 0.014 | Off (0) | 0.76x | -0.18 | 0.00 | 0.42 |
+| Storm | 0.82 / 0.96 | 0.035 | 0.0008 | 0.45x | -0.65 | 1.00 | 0.90 |
+| Rain | 0.72 / 0.86 | 0.024 | 0.0006 | 0.62x | -0.38 | 0.68 | 0.65 |
+| Night | 0.70 / 0.84 | 0.008 | Off (0) | 0.20x | -1.10 | 0.00 | 0.22 |
 
 Each preset also exposes cloud softness/colour, saturation and contrast offsets, wind speed and
 direction. Sunlight follows the daily arc; dusk warms the sky and sun, and clouds darken with
 storm/night state. Storm lightning flashes the sun, sky and a public `UnityEvent` (default
 random interval 5-18 s, peak intensity 8). The same wind direction drives clouds and rain; the
 Toby global controller's public transform heading is set when available, but its private wind
-strength/speed fields are not changed. For the generated fog base of 0.004, Storm reaches
-0.012 before other scene tuning. The rain cap is 2,200 particles/s with 3,200 maximum alive.
+strength/speed fields are not changed. Storm and Rain use bounded preset densities (defaults
+0.0008 and 0.0006); those settings are absolute and no longer multiply a scene fog base. The
+rain cap is 2,200 particles/s with 3,200 maximum alive.
 
 Performance cost is one full-screen sky dome pass with three small noise octaves, one
 non-shadowing moon directional light, and up to 3,200 camera-following rain particles. The
@@ -822,13 +829,15 @@ executed in this change.
      has **Enable GPU Instancing** checked. Confirm the active URP camera has **Post
      Processing** enabled so the global Volume is visible.
 15. **Weather**: install the optional system from **Weather Preview and Setup** in the
-     generator window. Check the procedural sky and clouds are not pink, then preview Clear
-     at noon, dusk, Night and Storm; confirm stars/moon at night and warm dusk/cloud edges.
-     Enter Play Mode and verify time progression/pause, smooth fog and Volume transitions,
-     rain following the player/camera, and lightning flashes plus the `onLightning` event.
-     Compare Game view and Scene view with **Always Refresh** enabled, then watch frame rate
-     during rain and inspect the Console for shader/runtime errors. Shader compilation and all
-     visual checks remain unverified until run in Unity 6000.6.11f1 URP.
+      generator window. Confirm the Lighting window Fog checkbox remains off after generation
+      and weather installation. Check the procedural sky and clouds are not pink, then preview
+      Clear at noon, dusk, Night and Storm; confirm a clean bright-blue midday sky, visible
+      distant trees/mountain and stars/moon at night. In Play Mode, verify no valley mist in
+      Clear/Cloudy/Night and that Storm/Rain retain only very light haze while rain still reads.
+      Also verify time progression/pause, Volume transitions, rain following the player/camera,
+      and lightning flashes plus the `onLightning` event. Compare Game view and Scene view with
+      **Always Refresh** enabled, then watch frame rate and inspect the Console. Shader
+      compilation and all visual checks remain unverified until run in Unity 6000.6.11f1 URP.
 
 ---
 

@@ -429,6 +429,117 @@ public class IslandTerrainGenerator : EditorWindow
         window.Show();
     }
 
+    [MenuItem("Tools/Island/Export Pack Dependencies", false, 3)]
+    static void ExportPackDependencies()
+    {
+        const string outputPath = "Assets/_Project/Docs/PackDependencies.txt";
+        var roots = new List<string>();
+        if (File.Exists(DefaultScenePath))
+            roots.Add(DefaultScenePath);
+
+        string[] ownedFolders =
+        {
+            TerrainFolder,
+            TexFolder,
+            "Assets/_Project/Settings",
+            "Assets/_Project/Shaders",
+            "Assets/_Project/Materials/Weather"
+        };
+        foreach (string folder in ownedFolders)
+        {
+            if (!AssetDatabase.IsValidFolder(folder))
+                continue;
+
+            foreach (string guid in AssetDatabase.FindAssets(string.Empty, new[] { folder }))
+            {
+                string assetPath = AssetDatabase.GUIDToAssetPath(guid);
+                if (!string.IsNullOrEmpty(assetPath) && File.Exists(assetPath))
+                    roots.Add(assetPath);
+            }
+        }
+
+        roots.AddRange(TreePaths);
+        roots.AddRange(DetailGrassPaths);
+        roots.AddRange(DetailTallGrassPaths);
+        roots.AddRange(DetailFieldGrassPaths);
+        roots.AddRange(DetailDryGrassPaths);
+        roots.AddRange(DetailFernPaths);
+        roots.AddRange(UnderstoryPaths);
+        roots.AddRange(FlowerPaths);
+        roots.AddRange(RockPaths);
+        roots.AddRange(CliffPaths);
+        roots.Add(PackWaterNormalPath);
+        roots.Add(TobyControllerPath);
+        foreach (LayerDef layer in LayerDefs)
+            roots.Add(layer.source);
+
+        var existingRoots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string root in roots)
+        {
+            string normalizedRoot = root.Replace('\\', '/');
+            if (File.Exists(normalizedRoot))
+                existingRoots.Add(normalizedRoot);
+        }
+        roots = new List<string>(existingRoots);
+        if (roots.Count == 0)
+        {
+            Debug.LogError("[Island] Cannot export dependencies: no generated island scene or owned assets were found.");
+            return;
+        }
+
+        var dependencies = new HashSet<string>();
+        foreach (string root in roots)
+        {
+            foreach (string dependency in AssetDatabase.GetDependencies(root, true))
+                dependencies.Add(dependency.Replace('\\', '/'));
+        }
+
+        var packPaths = new List<string>();
+        long terrainDemoBytes = 0;
+        long tobyBytes = 0;
+        foreach (string dependency in dependencies)
+        {
+            if (dependency.StartsWith("Assets/TerrainDemoScene_URP/", StringComparison.OrdinalIgnoreCase))
+            {
+                packPaths.Add(dependency);
+                terrainDemoBytes += new FileInfo(dependency).Length;
+            }
+            else if (dependency.StartsWith("Assets/Toby Fredson/", StringComparison.OrdinalIgnoreCase))
+            {
+                packPaths.Add(dependency);
+                tobyBytes += new FileInfo(dependency).Length;
+            }
+        }
+
+        packPaths.Sort(StringComparer.OrdinalIgnoreCase);
+        var report = new System.Text.StringBuilder();
+        report.AppendLine("Island generated asset pack dependency closure");
+        report.AppendLine("Generated: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+        report.AppendLine("Roots: " + roots.Count + " generated assets, configured generator sources, and the island scene when present.");
+        report.AppendLine("Dependencies are recursive AssetDatabase.GetDependencies results. Copy each listed asset with its .meta file to preserve its GUID.");
+        report.AppendLine();
+        report.AppendLine("TerrainDemoScene_URP: " + packPaths.FindAll(p => p.StartsWith("Assets/TerrainDemoScene_URP/", StringComparison.OrdinalIgnoreCase)).Count +
+                          " files, " + (terrainDemoBytes / (1024d * 1024d)).ToString("0.00", CultureInfo.InvariantCulture) + " MB");
+        report.AppendLine("Toby Fredson: " + packPaths.FindAll(p => p.StartsWith("Assets/Toby Fredson/", StringComparison.OrdinalIgnoreCase)).Count +
+                          " files, " + (tobyBytes / (1024d * 1024d)).ToString("0.00", CultureInfo.InvariantCulture) + " MB");
+        report.AppendLine();
+        report.AppendLine("Pack | Bytes | GUID | Asset path");
+        foreach (string path in packPaths)
+        {
+            string packName = path.StartsWith("Assets/TerrainDemoScene_URP/", StringComparison.OrdinalIgnoreCase)
+                ? "TerrainDemoScene_URP"
+                : "Toby Fredson";
+            long bytes = new FileInfo(path).Length;
+            report.AppendLine(packName + " | " + bytes.ToString(CultureInfo.InvariantCulture) + " | " +
+                              AssetDatabase.AssetPathToGUID(path) + " | " + path);
+        }
+
+        EnsureFolder("Assets/_Project/Docs");
+        File.WriteAllText(outputPath, report.ToString());
+        AssetDatabase.ImportAsset(outputPath);
+        Debug.Log("[Island] Exported " + packPaths.Count + " pack dependencies to " + outputPath + ".");
+    }
+
     void OnEnable()
     {
         if (string.IsNullOrEmpty(scenePath))

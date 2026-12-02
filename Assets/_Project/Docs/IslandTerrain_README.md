@@ -185,6 +185,34 @@ the river banks and shallow reaches, paths/pads/water remain clear, and details 
 
 ---
 
+## Exporting external pack dependencies
+
+The generated island and generator-owned assets still reference source assets in the
+`TerrainDemoScene_URP` and `Toby Fredson` packs. Do not move either pack based only on a text
+search: TerrainData prototype references and nested prefab/material dependencies need Unity's
+AssetDatabase to enumerate reliably.
+
+In the Unity Editor, choose **Tools > Island > Export Pack Dependencies**. The command
+recursively queries the generated island scene, generator-owned Terrain, Textures, Settings,
+Shaders, and weather-material assets, plus every configured pack-source path used by generation.
+This includes dependencies reachable from TerrainData prototypes. It writes pack paths, GUIDs,
+byte sizes, and totals to `Assets/_Project/Docs/PackDependencies.txt`. Review the exported list
+before copying anything.
+
+When migrating, stage the listed files and their `.meta` files outside `Assets` first. Remove or
+move the original packs out of `Assets`, then place the files under
+`Assets/_Project/Imported/<PackName>/` while preserving each path relative to its pack root and
+its original `.meta` GUID. Do not have both copies inside `Assets` at once: duplicate GUIDs can
+make Unity resolve references unpredictably. This project has not copied the packs into
+`Imported` yet. The copied set is large, so check individual file sizes and shared-storage/Git LFS
+policy before committing it.
+
+After migration, reopen the island in Unity and validate imports and references. In particular
+check for missing scripts, shader includes, pink materials, Console errors, and GUID collision
+warnings.
+
+---
+
 ## What gets created
 
 ### Scene hierarchy

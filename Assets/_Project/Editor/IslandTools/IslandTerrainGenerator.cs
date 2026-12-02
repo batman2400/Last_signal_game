@@ -8,7 +8,6 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
-using LastSignal.Weather;
 
 /// <summary>
 /// Procedural island terrain generator for Last Signal.
@@ -45,7 +44,6 @@ public partial class IslandTerrainGenerator : EditorWindow
     const string DetailMatFolder = "Assets/_Project/Terrain/Materials/Details";
     const string MeshFolder = "Assets/_Project/Terrain/Meshes";
     const string TexFolder = "Assets/_Project/Textures";
-    const string VolumeProfilePath = "Assets/_Project/Settings/IslandForestVolumeProfile.asset";
     const string TerrainDataPath = TerrainFolder + "/IslandTerrainData.asset";
     const string WaterShaderName = "LastSignal/Island Water";
     const string LegacyWaterMatPath = MatFolder + "/IslandWater.mat";
@@ -63,11 +61,6 @@ public partial class IslandTerrainGenerator : EditorWindow
     // ------------------------------------------------------------------
     [SerializeField] string scenePath = DefaultScenePath;
     [SerializeField] bool openSceneWhenDone = true;
-    [SerializeField] bool generateVegetation = true;
-    [SerializeField] bool generateProps = true;
-    [SerializeField] bool generateWater = true;
-    [SerializeField] bool generateBoundary = true;
-    [SerializeField] bool addSunLight = true;
     [SerializeField] bool renderMapAfterGenerate = true;
 
     // ------------------------------------------------------------------
@@ -173,9 +166,6 @@ public partial class IslandTerrainGenerator : EditorWindow
     [SerializeField] bool showPaths = false;
     [SerializeField] bool showVegetation = true;
     [SerializeField] bool showMap = false;
-    [SerializeField] bool showWeatherPreview = true;
-    [SerializeField] float weatherPreviewHour = 7f;
-    [SerializeField] WeatherState weatherPreviewState = WeatherState.Clear;
     Vector2 scroll;
 
     // ------------------------------------------------------------------
@@ -439,7 +429,6 @@ public partial class IslandTerrainGenerator : EditorWindow
         window.Show();
     }
 
-    [MenuItem("Tools/Island/Export Pack Dependencies", false, 3)]
     static void ExportPackDependencies()
     {
         const string outputPath = "Assets/_Project/Docs/PackDependencies.txt";
@@ -558,172 +547,6 @@ public partial class IslandTerrainGenerator : EditorWindow
             heightmapRes = 1025;
     }
 
-    [MenuItem("Tools/Island/Re-apply Grass and Meadow", false, 2)]
-    static void ReapplyGrassAndMeadowFromMenu()
-    {
-        if (EditorApplication.isPlaying)
-        {
-            Debug.LogError("[Island] Exit Play Mode before re-applying grass and meadow.");
-            return;
-        }
-
-        var window = GetWindow<IslandTerrainGenerator>(false, "Island Terrain", false);
-        window.ReapplyGrassAndMeadowToOpenScene();
-    }
-
-    void ReapplyGrassAndMeadowToOpenScene()
-    {
-        Scene scene = SceneManager.GetActiveScene();
-        string activePath = scene.path.Replace('\\', '/');
-        if (!scene.IsValid() || !scene.isLoaded ||
-            !string.Equals(activePath, DefaultScenePath, StringComparison.OrdinalIgnoreCase) ||
-            !SceneHasGeneratorMarker(scene))
-        {
-            Debug.LogError("[Island] Re-apply Grass and Meadow only works in the open " +
-                           DefaultScenePath + " scene with its generator marker.");
-            return;
-        }
-
-        GameObject generatedRoot = null;
-        foreach (var go in scene.GetRootGameObjects())
-        {
-            if (go != null && go.name == RootName)
-            {
-                generatedRoot = go;
-                break;
-            }
-        }
-
-        terrain = generatedRoot != null ? generatedRoot.GetComponentInChildren<Terrain>(true) : null;
-        if (terrain == null || terrain.terrainData == null)
-        {
-            Debug.LogError("[Island] The generated scene marker exists, but its Terrain or TerrainData is missing.");
-            return;
-        }
-
-        terrainData = terrain.terrainData;
-        string dataPath = AssetDatabase.GetAssetPath(terrainData).Replace('\\', '/');
-        if (!string.Equals(dataPath, TerrainDataPath, StringComparison.OrdinalIgnoreCase))
-        {
-            Debug.LogError("[Island] Refusing to edit TerrainData at '" + dataPath +
-                           "'. Expected '" + TerrainDataPath + "'.");
-            return;
-        }
-
-        int reportSeed;
-        string reportError;
-        if (!TryReadGenerationReportSeed(out reportSeed, out reportError))
-        {
-            Debug.LogError("[Island] Cannot re-apply details safely: " + reportError);
-            return;
-        }
-        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
-            return;
-
-        try
-        {
-            log.Clear();
-            warnings.Clear();
-            counts.Clear();
-            acceptanceFailed = false;
-            usedTobyAsset = false;
-            seed = reportSeed;
-            scenePath = DefaultScenePath;
-            terrainSize = terrainData.size.x;
-            terrainHeight = terrainData.size.y;
-            heightmapRes = terrainData.heightmapResolution;
-            detailRes = terrainData.detailWidth;
-            res = heightmapRes;
-            cellSize = terrainSize / (res - 1);
-            rng = new System.Random(seed);
-
-            EditorUtility.DisplayProgressBar("Island", "Reconstructing generated detail placement state", 0.05f);
-            LoadMaskTexture();
-            BuildLayout();
-            BuildHeightfield();
-            ApplyPads();
-            CarveRiver();
-            CarveLagoon();
-            ApplyPads();
-            BuildPaths();
-
-            string backupFolder = TerrainFolder + "/Backups";
-            EnsureFolder(backupFolder);
-            string backupPath = backupFolder + "/IslandTerrainData_" +
-                                DateTime.Now.ToString("yyyyMMdd_HHmmssfff", CultureInfo.InvariantCulture) + ".asset";
-            if (!AssetDatabase.CopyAsset(TerrainDataPath, backupPath))
-                throw new IOException("Could not create TerrainData backup at " + backupPath + ".");
-
-            Undo.RegisterCompleteObjectUndo(terrainData, "Re-apply Island Grass and Meadow");
-            Undo.RegisterCompleteObjectUndo(terrain, "Update Island Terrain Detail Settings");
-            terrain.drawTreesAndFoliage = true;
-            terrain.detailObjectDistance = 150f;
-            terrain.detailObjectDensity = 1f;
-            terrain.ignoreQualitySettings = true;
-            log.Add("Terrain detail settings: drawTreesAndFoliage=" + terrain.drawTreesAndFoliage +
-                    ", detailObjectDistance=" + terrain.detailObjectDistance +
-                    ", detailObjectDensity=" + terrain.detailObjectDensity +
-                    ", ignoreQualitySettings=" + terrain.ignoreQualitySettings + ".");
-            log.Add("TerrainData backup: " + backupPath + ".");
-
-            EditorUtility.DisplayProgressBar("Island", "Rebuilding grass and meadow detail maps", 0.78f);
-            PaintDetails();
-            EditorUtility.SetDirty(terrainData);
-            EditorUtility.SetDirty(terrain);
-            AssetDatabase.SaveAssetIfDirty(terrainData);
-            EditorSceneManager.MarkSceneDirty(scene);
-            if (!EditorSceneManager.SaveScene(scene, DefaultScenePath))
-                throw new IOException("Unity could not save " + DefaultScenePath + ".");
-
-            log.Add("Terrain height and painted texture alphamaps were preserved; this command only rebuilds vegetation details.");
-            Debug.Log("[Island] Grass and meadow re-apply complete.\n" + string.Join("\n", log.ToArray()));
-            foreach (var warning in warnings)
-                Debug.LogWarning("[Island] " + warning);
-        }
-        finally
-        {
-            EditorUtility.ClearProgressBar();
-        }
-    }
-
-    static bool TryReadGenerationReportSeed(out int reportSeed, out string error)
-    {
-        reportSeed = 0;
-        error = null;
-        if (!File.Exists(ReportPath))
-        {
-            error = "the generation report is missing at " + ReportPath + ".";
-            return false;
-        }
-
-        bool foundSeed = false;
-        string reportedScene = null;
-        foreach (string line in File.ReadAllLines(ReportPath))
-        {
-            string[] columns = line.Split('|');
-            if (columns.Length < 4)
-                continue;
-            string key = columns[1].Trim();
-            string value = columns[2].Trim();
-            if (string.Equals(key, "Seed", StringComparison.OrdinalIgnoreCase))
-                foundSeed = int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out reportSeed);
-            else if (string.Equals(key, "Scene", StringComparison.OrdinalIgnoreCase))
-                reportedScene = value;
-        }
-
-        if (!foundSeed)
-        {
-            error = "the generation report does not contain a valid seed.";
-            return false;
-        }
-        if (!string.Equals(reportedScene, DefaultScenePath, StringComparison.OrdinalIgnoreCase))
-        {
-            error = "the generation report does not identify " + DefaultScenePath + ".";
-            return false;
-        }
-        return true;
-    }
-
     void OnGUI()
     {
         EditorGUILayout.LabelField("Island Terrain Generator", EditorStyles.boldLabel);
@@ -747,11 +570,7 @@ public partial class IslandTerrainGenerator : EditorWindow
                 MessageType.None);
             openSceneWhenDone = EditorGUILayout.Toggle("Open Scene When Done", openSceneWhenDone);
             renderMapAfterGenerate = EditorGUILayout.Toggle("Render Map After Generate", renderMapAfterGenerate);
-            addSunLight = EditorGUILayout.Toggle("Add Sun Light", addSunLight);
-            generateWater = EditorGUILayout.Toggle("Generate Water", generateWater);
-            generateBoundary = EditorGUILayout.Toggle("Generate Ocean Boundary", generateBoundary);
-            generateVegetation = EditorGUILayout.Toggle("Generate Vegetation", generateVegetation);
-            generateProps = EditorGUILayout.Toggle("Generate Rocks / Props", generateProps);
+            EditorGUILayout.HelpBox("Water, full vegetation, rocks, atmosphere, clouds and Forest Day lighting are included in Generate.", MessageType.None);
             EditorGUI.indentLevel--;
         }
 
@@ -875,25 +694,6 @@ public partial class IslandTerrainGenerator : EditorWindow
             mapResolution = EditorGUILayout.IntPopup("Map Size", mapResolution,
                 new[] { "1024", "2048", "4096" }, new[] { 1024, 2048, 4096 });
             EditorGUILayout.LabelField("Output", MapPath);
-            EditorGUI.indentLevel--;
-        }
-
-        showWeatherPreview = EditorGUILayout.Foldout(showWeatherPreview, "Weather Preview and Setup", true);
-        if (showWeatherPreview)
-        {
-            EditorGUI.indentLevel++;
-            EditorGUILayout.HelpBox("Preview sliders affect the loaded generated scene only when moved. Generate the island first, then add the weather system to its generated scene.", MessageType.Info);
-            EditorGUI.BeginChangeCheck();
-            weatherPreviewHour = EditorGUILayout.Slider("Preview Time (hours)", weatherPreviewHour, 0f, 24f);
-            weatherPreviewState = (WeatherState)EditorGUILayout.EnumPopup("Preview Weather", weatherPreviewState);
-            if (EditorGUI.EndChangeCheck())
-                WeatherSceneInstaller.PreviewFromGenerator(weatherPreviewHour, weatherPreviewState);
-            EditorGUILayout.BeginHorizontal();
-            if (GUILayout.Button("Clear Preview"))
-                WeatherSceneInstaller.ClearGeneratorPreview();
-            if (GUILayout.Button("Add Weather System to Generated Scene"))
-                WeatherSceneInstaller.AddToGeneratedScene(scenePath, weatherPreviewHour, weatherPreviewState);
-            EditorGUILayout.EndHorizontal();
             EditorGUI.indentLevel--;
         }
 
@@ -1640,39 +1440,28 @@ public partial class IslandTerrainGenerator : EditorWindow
         EditorUtility.DisplayProgressBar("Island", "Painting terrain layers", 0.46f);
         PaintAlphamaps();
 
-        if (generateWater)
-        {
-            EditorUtility.DisplayProgressBar("Island", "Building water", 0.56f);
-            CreateWater();
-        }
+        EditorUtility.DisplayProgressBar("Island", "Building water", 0.56f);
+        CreateWater();
 
         EditorUtility.DisplayProgressBar("Island", "Placing zone markers", 0.60f);
         CreateMarkers();
 
-        if (generateBoundary)
-        {
-            EditorUtility.DisplayProgressBar("Island", "Building ocean boundary", 0.63f);
-            CreateOceanBoundary();
-        }
+        EditorUtility.DisplayProgressBar("Island", "Building ocean boundary", 0.63f);
+        CreateOceanBoundary();
 
-        if (generateVegetation)
-        {
-            EditorUtility.DisplayProgressBar("Island", "Planting trees, grass and flowers", 0.66f);
-            PlantTrees();
-            PlantUnderstory();
-            PaintDetails();
-            PlantFlowers();
-            EnsureTobyController();
-        }
+        EditorUtility.DisplayProgressBar("Island", "Planting trees, grass and flowers", 0.66f);
+        PlantTrees();
+        PlantUnderstory();
+        PaintDetails();
+        PlantFlowers();
+        EnsureTobyController();
 
-        if (generateProps)
-        {
-            EditorUtility.DisplayProgressBar("Island", "Scattering rocks and cliffs", 0.86f);
-            ScatterRocks();
-        }
+        EditorUtility.DisplayProgressBar("Island", "Scattering rocks and cliffs", 0.86f);
+        ScatterRocks();
 
         EnsureSunLight();
         EnsureAtmosphere();
+        ApplyForestDayToGeneratedScene(targetScene, root.gameObject, terrain);
 
         LogGenerationValidation();
 
@@ -3653,11 +3442,6 @@ public partial class IslandTerrainGenerator : EditorWindow
 
         if (lightComponent == null)
         {
-            if (!addSunLight)
-            {
-                warnings.Add("No directional light exists and Add Sun Light is disabled.");
-                return;
-            }
             var sun = new GameObject("IslandSun");
             sun.transform.SetParent(root, false);
             lightComponent = sun.AddComponent<Light>();
@@ -3694,38 +3478,6 @@ public partial class IslandTerrainGenerator : EditorWindow
         RenderSettings.fogMode = FogMode.ExponentialSquared;
         RenderSettings.fogDensity = fogDensity;
         RenderSettings.fogColor = new Color(0.72f, 0.82f, 0.92f);
-        EnsureFolder("Assets/_Project/Settings");
-        AssetDatabase.DeleteAsset(VolumeProfilePath);
-        var profile = ScriptableObject.CreateInstance<VolumeProfile>();
-        profile.name = "IslandForestVolumeProfile";
-        AssetDatabase.CreateAsset(profile, VolumeProfilePath);
-
-        var tonemapping = AddVolumeComponent<Tonemapping>(profile);
-        tonemapping.mode.Override(TonemappingMode.ACES);
-        var color = AddVolumeComponent<ColorAdjustments>(profile);
-        color.postExposure.Override(exposure);
-        color.contrast.Override(5f);
-        color.saturation.Override(10f);
-        var bloom = AddVolumeComponent<Bloom>(profile);
-        bloom.threshold.Override(1.1f);
-        bloom.intensity.Override(0.18f);
-        bloom.scatter.Override(0.55f);
-        var vignette = AddVolumeComponent<Vignette>(profile);
-        vignette.intensity.Override(0.16f);
-        vignette.smoothness.Override(0.45f);
-        vignette.color.Override(Color.black);
-        EditorUtility.SetDirty(profile);
-        AssetDatabase.SaveAssets();
-
-        var volumeObject = new GameObject("IslandGlobalVolume");
-        volumeObject.transform.SetParent(root, false);
-        var volume = volumeObject.AddComponent<Volume>();
-        volume.isGlobal = true;
-        volume.priority = 10f;
-        volume.sharedProfile = profile;
-        log.Add("Global URP Volume: ACES tonemapping, Color Adjustments (exposure " +
-                exposure.ToString("0.00", CultureInfo.InvariantCulture) + ", contrast +5, saturation +10), subtle Bloom and Vignette; profile " +
-                VolumeProfilePath + ".");
     }
 
     void LogGenerationValidation()

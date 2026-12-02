@@ -18,57 +18,36 @@ public partial class IslandTerrainGenerator
     const string TobyBillboardMaterialPath = "Assets/Toby Fredson/The Toby Foliage Engine/(TTFE)_Demo/Materials/Materials_Billboards/ShrubPlantsBillboard.mat";
     const float ForestDayHour = 8.5f;
 
-    [MenuItem("Tools/Island/Apply Look (Forest Day)", false, 3)]
-    static void ApplyForestDayFromMenu()
+    void ApplyForestDayToGeneratedScene(Scene scene, GameObject generatedRoot, Terrain sceneTerrain)
     {
-        if (EditorApplication.isPlaying)
+        if (!scene.IsValid() || !scene.isLoaded || generatedRoot == null || sceneTerrain == null || sceneTerrain.terrainData == null)
+            throw new InvalidOperationException("Forest Day setup requires the generated scene, root, terrain and TerrainData.");
+
+        VolumeProfile profile = EnsureForestDayProfile();
+        if (profile == null)
+            throw new InvalidOperationException("Could not create the Forest Day Volume Profile.");
+        Volume volume = FindGlobalVolume(generatedRoot.transform);
+        if (volume == null)
         {
-            Debug.LogError("[Island] Exit Play Mode before applying the Forest Day look.");
-            return;
+            var volumeObject = new GameObject("IslandGlobalVolume");
+            volumeObject.transform.SetParent(generatedRoot.transform, false);
+            volume = Undo.AddComponent<Volume>(volumeObject);
         }
+        volume.isGlobal = true;
+        volume.priority = 10f;
+        volume.sharedProfile = profile;
 
-        GetWindow<IslandTerrainGenerator>(false, "Island Terrain", false).ApplyForestDayToOpenScene();
-    }
-
-    [MenuItem("Tools/Island/Rebuild River Water", false, 4)]
-    static void RebuildRiverWaterFromMenu()
-    {
-        if (EditorApplication.isPlaying)
-        {
-            Debug.LogError("[Island] Exit Play Mode before rebuilding RiverWater.");
-            return;
-        }
-
-        GetWindow<IslandTerrainGenerator>(false, "Island Terrain", false).RebuildRiverWaterOnOpenScene();
-    }
-
-    void ApplyForestDayToOpenScene()
-    {
-        Scene scene;
-        GameObject generatedRoot;
-        Terrain sceneTerrain;
-        if (!TryGetGeneratedIsland(out scene, out generatedRoot, out sceneTerrain))
-            return;
-        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
-            return;
-
-        WeatherSceneInstaller.AddToGeneratedScene(DefaultScenePath, ForestDayHour, WeatherState.Clear);
+        WeatherSceneInstaller.AddToGeneratedScene(scene.path, ForestDayHour, WeatherState.Clear);
 
         Transform weatherRoot = generatedRoot.transform.Find("IslandWeatherSystem");
         WeatherController controller = weatherRoot != null ? weatherRoot.GetComponent<WeatherController>() : null;
         Renderer skyRenderer = weatherRoot != null ? FindNamedRenderer(weatherRoot, "WeatherSkyDome") : null;
         if (controller == null || skyRenderer == null)
-        {
-            Debug.LogError("[Island] The weather installer did not provide its controller and sky dome; no Forest Day lighting changes were applied.");
-            return;
-        }
+            throw new InvalidOperationException("Weather setup did not create its controller and sky dome.");
 
         Light sun = FindIslandSun(generatedRoot.transform);
         if (sun == null)
-        {
-            Debug.LogError("[Island] Forest Day requires the IslandSun directional light. No lighting changes were applied.");
-            return;
-        }
+            throw new InvalidOperationException("Forest Day setup requires the IslandSun directional light.");
 
         Undo.RecordObject(sun, "Apply Forest Day Sun");
         sun.type = LightType.Directional;
@@ -84,7 +63,7 @@ public partial class IslandTerrainGenerator
         RenderSettings.ambientEquatorColor = new Color(0.41f, 0.52f, 0.41f);
         RenderSettings.ambientGroundColor = new Color(0.21f, 0.19f, 0.14f);
         RenderSettings.ambientIntensity = 1.05f;
-        RenderSettings.fog = true;
+        RenderSettings.fog = fogEnabled;
         RenderSettings.fogMode = FogMode.ExponentialSquared;
         RenderSettings.fogDensity = Mathf.Clamp(fogDensity, 0.0001f, 0.001f);
         RenderSettings.fogColor = new Color(0.72f, 0.80f, 0.88f);
@@ -92,16 +71,6 @@ public partial class IslandTerrainGenerator
         RenderSettings.defaultReflectionResolution = 128;
         RenderSettings.reflectionIntensity = 0.85f;
 
-        VolumeProfile profile = EnsureForestDayProfile();
-        if (profile == null)
-            return;
-        Volume volume = FindGlobalVolume(generatedRoot.transform);
-        if (volume == null)
-        {
-            var volumeObject = new GameObject("IslandGlobalVolume");
-            volumeObject.transform.SetParent(generatedRoot.transform, false);
-            volume = Undo.AddComponent<Volume>(volumeObject);
-        }
         Undo.RecordObject(volume, "Apply Forest Day Volume");
         volume.isGlobal = true;
         volume.priority = 10f;
@@ -121,50 +90,11 @@ public partial class IslandTerrainGenerator
         EditorSceneManager.MarkSceneDirty(scene);
         AssetDatabase.SaveAssets();
         if (!EditorSceneManager.SaveScene(scene))
-            Debug.LogError("[Island] Forest Day settings were applied but the generated scene could not be saved.");
+            throw new IOException("Forest Day was applied but the generated scene could not be saved: " + scene.path);
 
         Debug.Log(string.Format(CultureInfo.InvariantCulture,
             "[Island] Forest Day applied: sun elevation={0:0.0} deg, colour=(1.00,0.94,0.82), intensity=1.15, soft shadows strength=0.78; ambient=Trilight (sky 0.52,0.67,0.80 / equator 0.41,0.52,0.41 / ground 0.21,0.19,0.14), intensity=1.05; fog=ExponentialSquared, density={1:0.000000}, colour=(0.72,0.80,0.88); skybox=IslandWeatherSky; volume={2} (ACES, exposure={3:0.00}, contrast=+3, saturation=-5, bloom intensity=0.22 threshold=1.1 scatter=0.55, vignette intensity=0.10 smoothness=0.50); reflection source=skybox, intensity=0.85, resolution=128; Autumn amount={4:0.00}; Clear weather hour=8.5, clouds coverage=0.32 density=0.64 softness=0.42 speed=0.004.",
             Mathf.Clamp(sunElevation, 30f, 45f), RenderSettings.fogDensity, ForestDayProfilePath, exposure, autumnAmount));
-    }
-
-    bool TryGetGeneratedIsland(out Scene scene, out GameObject generatedRoot, out Terrain sceneTerrain)
-    {
-        scene = SceneManager.GetActiveScene();
-        generatedRoot = null;
-        sceneTerrain = null;
-        string activePath = scene.path.Replace('\\', '/');
-        if (!scene.IsValid() || !scene.isLoaded ||
-            !string.Equals(activePath, DefaultScenePath, StringComparison.OrdinalIgnoreCase) ||
-            !SceneHasGeneratorMarker(scene))
-        {
-            Debug.LogError("[Island] This command only works in the open " + DefaultScenePath + " scene with its generator marker.");
-            return false;
-        }
-
-        foreach (GameObject go in scene.GetRootGameObjects())
-        {
-            if (go != null && go.name == RootName)
-            {
-                generatedRoot = go;
-                break;
-            }
-        }
-
-        sceneTerrain = generatedRoot != null ? generatedRoot.GetComponentInChildren<Terrain>(true) : null;
-        if (sceneTerrain == null || sceneTerrain.terrainData == null)
-        {
-            Debug.LogError("[Island] The generated scene marker exists, but its Terrain or TerrainData is missing.");
-            return false;
-        }
-
-        string dataPath = AssetDatabase.GetAssetPath(sceneTerrain.terrainData).Replace('\\', '/');
-        if (!string.Equals(dataPath, TerrainDataPath, StringComparison.OrdinalIgnoreCase))
-        {
-            Debug.LogError("[Island] Refusing to edit TerrainData at '" + dataPath + "'. Expected '" + TerrainDataPath + "'.");
-            return false;
-        }
-        return true;
     }
 
     VolumeProfile EnsureForestDayProfile()
@@ -512,81 +442,4 @@ public partial class IslandTerrainGenerator
         };
     }
 
-    void RebuildRiverWaterOnOpenScene()
-    {
-        Scene scene;
-        GameObject generatedRoot;
-        Terrain sceneTerrain;
-        if (!TryGetGeneratedIsland(out scene, out generatedRoot, out sceneTerrain))
-            return;
-
-        int reportSeed;
-        string reportError;
-        if (!TryReadGenerationReportSeed(out reportSeed, out reportError))
-        {
-            Debug.LogError("[Island] Cannot rebuild RiverWater safely: " + reportError);
-            return;
-        }
-        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
-            return;
-
-        try
-        {
-            seed = reportSeed;
-            terrainData = sceneTerrain.terrainData;
-            terrain = sceneTerrain;
-            terrainSize = terrainData.size.x;
-            terrainHeight = terrainData.size.y;
-            heightmapRes = terrainData.heightmapResolution;
-            res = heightmapRes;
-            cellSize = terrainSize / (res - 1);
-            rng = new System.Random(seed);
-            warnings.Clear();
-            log.Clear();
-
-            EditorUtility.DisplayProgressBar("Island", "Reconstructing river profile from the stored seed", 0.1f);
-            LoadMaskTexture();
-            BuildLayout();
-            BuildHeightfield();
-            ApplyPads();
-            CarveRiver();
-            CarveLagoon();
-            ApplyPads();
-            BuildPaths();
-
-            if (riverSurfacePoints == null || riverSurfaceWater == null || riverSurfaceWidth == null ||
-                riverSurfacePoints.Count < 2 || riverSurfacePoints.Count != riverSurfaceWater.Count ||
-                riverSurfacePoints.Count != riverSurfaceWidth.Count)
-            {
-                Debug.LogError("[Island] Cannot rebuild RiverWater: the reconstructed river surface profile is missing or inconsistent. The existing river was left unchanged.");
-                return;
-            }
-
-            Transform generatedTransform = generatedRoot.transform;
-            Texture2D normal = EnsureWaterNormal();
-            Material material = EnsureWaterMaterial(CreateRiverWaterProfile(), normal,
-                SupportsWaterSceneTexture(true), SupportsWaterSceneTexture(false));
-            if (material == null)
-            {
-                Debug.LogError("[Island] Could not build RiverWater because its material could not be created. The existing river was left unchanged.");
-                return;
-            }
-
-            Transform existing = generatedTransform.Find("RiverWater");
-            if (existing != null)
-                Undo.DestroyObjectImmediate(existing.gameObject);
-
-            root = generatedTransform;
-            BuildRiverSurface(material);
-            AssetDatabase.SaveAssets();
-            EditorSceneManager.MarkSceneDirty(scene);
-            if (!EditorSceneManager.SaveScene(scene))
-                Debug.LogError("[Island] RiverWater was rebuilt but the generated scene could not be saved.");
-            Debug.Log("[Island] Rebuilt only the RiverWater mesh and material from seed " + reportSeed + "; terrain heights, layers, trees, details and other water objects were not changed.");
-        }
-        finally
-        {
-            EditorUtility.ClearProgressBar();
-        }
-    }
 }

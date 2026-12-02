@@ -33,7 +33,9 @@ public class IslandTerrainGenerator : EditorWindow
     // Paths (only ever write under Assets/_Project/)
     // ------------------------------------------------------------------
     const string RootName = "IslandTerrainGenerated";
-    const string DefaultScenePath = "Assets/_Project/Scenes/IslandTerrain_Generated.unity";
+    const string SceneMarkerName = "IslandGeneratedSceneMarker";
+    const string SceneFolder = "Assets/_Project/Scenes/";
+    const string DefaultScenePath = SceneFolder + "IslandTerrain_Generated.unity";
     const string TerrainFolder = "Assets/_Project/Terrain";
     const string LayerFolder = "Assets/_Project/Terrain/Layers";
     const string MatFolder = "Assets/_Project/Terrain/Materials";
@@ -165,7 +167,13 @@ public class IslandTerrainGenerator : EditorWindow
     readonly Dictionary<string, int> counts = new Dictionary<string, int>();
     readonly long[] layerWeightedCells = new long[LayerDefs.Length];
     readonly long[] layerDominantCells = new long[LayerDefs.Length];
+    readonly long[] layerLandDominantCells = new long[LayerDefs.Length];
     long layerCellTotal;
+    long landCellTotal;
+    long landCellsBeyondWetBand;
+    long wetSandFarViolations;
+    float boundaryMinRadius;
+    bool acceptanceFailed;
     readonly List<PadSpec> pads = new List<PadSpec>();
     readonly List<PathSpec> paths = new List<PathSpec>();
     readonly List<RiverPoint> river = new List<RiverPoint>();
@@ -193,6 +201,7 @@ public class IslandTerrainGenerator : EditorWindow
         public float radius;      // circle radius (0 => rectangular pad)
         public float halfX, halfZ; // rectangle half extents
         public float blend;
+        public int priority;      // higher priority wins where pads overlap
     }
 
     sealed class PathSpec
@@ -356,7 +365,11 @@ public class IslandTerrainGenerator : EditorWindow
         if (showOutput)
         {
             EditorGUI.indentLevel++;
-            scenePath = EditorGUILayout.TextField("Scene Path", scenePath);
+            scenePath = EditorGUILayout.TextField("Scene Path (Assets/_Project/Scenes/)", scenePath);
+            EditorGUILayout.HelpBox(
+                "The target must be under Assets/_Project/Scenes/. An existing scene is only " +
+                "rebuilt if it carries this tool's scene marker; any other scene is refused.",
+                MessageType.None);
             openSceneWhenDone = EditorGUILayout.Toggle("Open Scene When Done", openSceneWhenDone);
             renderMapAfterGenerate = EditorGUILayout.Toggle("Render Map After Generate", renderMapAfterGenerate);
             addSunLight = EditorGUILayout.Toggle("Add Sun Light", addSunLight);
@@ -502,13 +515,15 @@ public class IslandTerrainGenerator : EditorWindow
         macro.Clear();
 
         // Zone pads (flat core, blended rim). Heights are the gameplay target heights.
+        // BearClearing is pulled south-west and shrunk so its core and blend stay clear of the
+        // University 150 x 150 m core at (1000, 1350). University has the higher priority.
         pads.Add(new PadSpec { name = "CrashSite", x = 400f, z = 350f, height = 27f, radius = 22f, blend = 26f });
         pads.Add(new PadSpec { name = "Swamp_GuardPost2", x = 650f, z = 620f, height = 24f, radius = 16f, blend = 24f });
         pads.Add(new PadSpec { name = "BlockedRoad", x = 720f, z = 780f, height = 35f, radius = 9f, blend = 16f });
         pads.Add(new PadSpec { name = "RiverFord_FoodBunker", x = 900f, z = 880f, height = 35f, radius = 21f, blend = 26f });
         pads.Add(new PadSpec { name = "Valley_ArmyCamp", x = 1200f, z = 900f, height = 40f, halfX = 60f, halfZ = 60f, blend = 45f });
-        pads.Add(new PadSpec { name = "BearClearing", x = 950f, z = 1250f, height = 70f, radius = 30f, blend = 46f });
-        pads.Add(new PadSpec { name = "UniversityAnchor", x = 1000f, z = 1350f, height = 110f, halfX = 75f, halfZ = 75f, blend = 55f });
+        pads.Add(new PadSpec { name = "BearClearing", x = 930f, z = 1185f, height = 70f, radius = 24f, blend = 34f, priority = 4 });
+        pads.Add(new PadSpec { name = "UniversityAnchor", x = 1000f, z = 1350f, height = 110f, halfX = 75f, halfZ = 75f, blend = 55f, priority = 10 });
         pads.Add(new PadSpec { name = "SecondCrashField", x = 1650f, z = 1050f, height = 22f, radius = 40f, blend = 34f });
         pads.Add(new PadSpec { name = "CannibalCamp_Cave", x = 1500f, z = 1500f, height = 65f, radius = 25f, blend = 24f });
         pads.Add(new PadSpec { name = "WeaponCenter", x = 1050f, z = 1700f, height = 60f, halfX = 50f, halfZ = 50f, blend = 60f });
@@ -533,9 +548,14 @@ public class IslandTerrainGenerator : EditorWindow
                 new Vector2(1000f, 892f),
                 new Vector2(1100f, 896f),
                 new Vector2(1200f, 900f),
-                new Vector2(1118f, 1012f),
-                new Vector2(1028f, 1130f),
-                new Vector2(950f, 1250f),
+                // Return to the ford. The only river crossing on this route is the ford itself,
+                // then the trail follows the east bank south to BearClearing.
+                new Vector2(1100f, 890f),
+                new Vector2(1000f, 885f),
+                new Vector2(900f, 880f),
+                new Vector2(918f, 965f),
+                new Vector2(930f, 1075f),
+                new Vector2(930f, 1185f),
             }
         });
 
@@ -547,10 +567,11 @@ public class IslandTerrainGenerator : EditorWindow
             maxGrade = roadMaxGrade,
             points = new[]
             {
-                new Vector2(950f, 1250f),
-                new Vector2(872f, 1300f),
-                new Vector2(902f, 1400f),
-                new Vector2(1000f, 1372f),
+                new Vector2(930f, 1185f),
+                new Vector2(872f, 1230f),
+                new Vector2(862f, 1330f),
+                new Vector2(902f, 1420f),
+                new Vector2(1000f, 1392f),
                 new Vector2(1000f, 1350f),
             }
         });
@@ -577,10 +598,17 @@ public class IslandTerrainGenerator : EditorWindow
             maxGrade = trailMaxGrade,
             points = new[]
             {
+                // Cross at the ford and follow the south/east bank. The old direct route
+                // cut the river near (1356, 1118), which is no longer allowed.
                 new Vector2(1200f, 900f),
-                new Vector2(1290f, 1010f),
-                new Vector2(1382f, 1160f),
-                new Vector2(1462f, 1322f),
+                new Vector2(1100f, 890f),
+                new Vector2(1000f, 885f),
+                new Vector2(900f, 880f),
+                new Vector2(940f, 990f),
+                new Vector2(1000f, 1120f),
+                new Vector2(1110f, 1250f),
+                new Vector2(1260f, 1370f),
+                new Vector2(1390f, 1450f),
                 new Vector2(1500f, 1500f),
             }
         });
@@ -620,7 +648,7 @@ public class IslandTerrainGenerator : EditorWindow
         macro.Add(new MacroPoint { x = 720f, z = 780f, height = 35f, sigma = 160f, weight = 1f });
         macro.Add(new MacroPoint { x = 900f, z = 880f, height = 35f, sigma = 160f, weight = 1f });
         macro.Add(new MacroPoint { x = 1200f, z = 900f, height = 42f, sigma = 250f, weight = 1f });
-        macro.Add(new MacroPoint { x = 950f, z = 1250f, height = 72f, sigma = 180f, weight = 1f });
+        macro.Add(new MacroPoint { x = 930f, z = 1185f, height = 70f, sigma = 180f, weight = 1f });
         macro.Add(new MacroPoint { x = 1000f, z = 1350f, height = 118f, sigma = 210f, weight = 1.2f });
         // 1.2 compensates for the other control points pulling the blended peak down;
         // DetailHeight adds a local cone so the summit really is near 170 m.
@@ -802,6 +830,34 @@ public class IslandTerrainGenerator : EditorWindow
         return best;
     }
 
+    /// <summary>
+    /// 1 inside a pad core, falling to 0 over <paramref name="rim"/> metres outside it.
+    /// Carving passes multiply by (1 - this) so river/lagoon edits never breach a flat pad.
+    /// </summary>
+    float PadCoreMask(float wx, float wz, float rim)
+    {
+        float best = 0f;
+        for (int i = 0; i < pads.Count; i++)
+        {
+            var pad = pads[i];
+            float d = 0f;
+            if (pad.radius > 0f)
+            {
+                d = Vector2.Distance(new Vector2(wx, wz), new Vector2(pad.x, pad.z)) - pad.radius;
+            }
+            else
+            {
+                float dx = Mathf.Max(0f, Mathf.Abs(wx - pad.x) - pad.halfX);
+                float dz = Mathf.Max(0f, Mathf.Abs(wz - pad.z) - pad.halfZ);
+                d = Mathf.Sqrt(dx * dx + dz * dz);
+            }
+            float m = 1f - SmoothRange(0f, Mathf.Max(1f, rim), d);
+            if (m > best)
+                best = m;
+        }
+        return best;
+    }
+
     PadSpec PadAt(float wx, float wz, out float mask)
     {
         PadSpec best = null;
@@ -810,7 +866,11 @@ public class IslandTerrainGenerator : EditorWindow
         {
             float m;
             PadMaskAt(pads[i], wx, wz, out m);
-            if (m > bestMask)
+            if (m <= 0.0001f)
+                continue;
+            // The larger mask normally wins, but a higher-priority pad (the University)
+            // takes over the overlap band so its core stays authoritative.
+            if (m > bestMask || (best != null && pads[i].priority > best.priority && m > 0.25f))
             {
                 bestMask = m;
                 best = pads[i];
@@ -846,6 +906,23 @@ public class IslandTerrainGenerator : EditorWindow
     {
         float d = Vector2.Distance(new Vector2(wx, wz), new Vector2(1700f, 1250f));
         return 1f - SmoothRange(radius, radius + 90f, d);
+    }
+
+    /// <summary>
+    /// Signed distance to the procedural shoreline: negative inland, positive seaward.
+    /// Used to keep Sand/WetSand in the beach band instead of painting low inland basins.
+    /// </summary>
+    float CoastDistance(float wx, float wz)
+    {
+        if (maskLoaded)
+        {
+            // The mask replaces the procedural coast; approximate its waterline by sampling.
+            float land = SampleMask(wx, wz);
+            return (land - 0.5f) * -160f;
+        }
+        float half = terrainSize * 0.5f;
+        float d = Vector2.Distance(new Vector2(wx, wz), new Vector2(half, half));
+        return d - CoastRadius(wx, wz);
     }
 
     // ------------------------------------------------------------------
@@ -911,7 +988,12 @@ public class IslandTerrainGenerator : EditorWindow
         counts.Clear();
         Array.Clear(layerWeightedCells, 0, layerWeightedCells.Length);
         Array.Clear(layerDominantCells, 0, layerDominantCells.Length);
+        Array.Clear(layerLandDominantCells, 0, layerLandDominantCells.Length);
         layerCellTotal = 0;
+        landCellTotal = 0;
+        landCellsBeyondWetBand = 0;
+        wetSandFarViolations = 0;
+        acceptanceFailed = false;
         usedTobyAsset = false;
         maskLoaded = false;
 
@@ -936,16 +1018,21 @@ public class IslandTerrainGenerator : EditorWindow
         EditorUtility.DisplayProgressBar("Island", "Flattening zone pads", 0.22f);
         ApplyPads();
 
-        EditorUtility.DisplayProgressBar("Island", "Flattening paths", 0.28f);
-        BuildPaths();
-
         EditorUtility.DisplayProgressBar("Island", "Carving river and ford", 0.32f);
         CarveRiver();
 
         EditorUtility.DisplayProgressBar("Island", "Carving lagoon", 0.35f);
         CarveLagoon();
 
-        EditorUtility.DisplayProgressBar("Island", "Writing terrain assets", 0.38f);
+        // River and lagoon carving can bleed into a pad rim. Re-flatten the pads before
+        // the final path profile, which is the last terrain edit.
+        EditorUtility.DisplayProgressBar("Island", "Re-flattening zone pads", 0.36f);
+        ApplyPads();
+
+        EditorUtility.DisplayProgressBar("Island", "Grading paths (final pass)", 0.38f);
+        BuildPaths();
+
+        EditorUtility.DisplayProgressBar("Island", "Writing terrain assets", 0.42f);
         CreateTerrainAssets();
 
         EditorUtility.DisplayProgressBar("Island", "Painting terrain layers", 0.46f);
@@ -1042,9 +1129,11 @@ public class IslandTerrainGenerator : EditorWindow
         swampFernDensity = Mathf.Clamp(swampFernDensity, 0f, 2f);
         if (string.IsNullOrEmpty(scenePath))
             scenePath = DefaultScenePath;
-        if (!scenePath.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase))
+        scenePath = scenePath.Replace('\\', '/');
+        if (!scenePath.StartsWith(SceneFolder, StringComparison.OrdinalIgnoreCase) ||
+            !scenePath.EndsWith(".unity", StringComparison.OrdinalIgnoreCase))
         {
-            warnings.Add("Scene path must live under Assets/. Using " + DefaultScenePath + ".");
+            warnings.Add("Scene path must live under " + SceneFolder + ". Using " + DefaultScenePath + ".");
             scenePath = DefaultScenePath;
         }
     }
@@ -1080,6 +1169,8 @@ public class IslandTerrainGenerator : EditorWindow
         Scene scene = SceneManager.GetSceneByPath(scenePath);
         if (scene.IsValid() && scene.isLoaded)
         {
+            if (!SceneHasGeneratorMarker(scene))
+                RefuseForeignScene();
             EditorSceneManager.SetActiveScene(scene);
             return scene;
         }
@@ -1087,6 +1178,8 @@ public class IslandTerrainGenerator : EditorWindow
         if (AssetDatabase.LoadAssetAtPath<SceneAsset>(scenePath) != null)
         {
             scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
+            if (!SceneHasGeneratorMarker(scene))
+                RefuseForeignScene();
             return scene;
         }
 
@@ -1096,11 +1189,32 @@ public class IslandTerrainGenerator : EditorWindow
         return scene;
     }
 
+    static bool SceneHasGeneratorMarker(Scene scene)
+    {
+        if (!scene.IsValid())
+            return false;
+        foreach (var go in scene.GetRootGameObjects())
+        {
+            if (go != null && (go.name == RootName || go.name == SceneMarkerName))
+                return true;
+        }
+        return false;
+    }
+
+    void RefuseForeignScene()
+    {
+        string message = "[Island] Refusing to overwrite '" + scenePath +
+                         "': it is not a scene created by this generator. Choose a path under " +
+                         SceneFolder + " that is new or carries the " + SceneMarkerName + " marker.";
+        Debug.LogError(message);
+        throw new InvalidOperationException(message);
+    }
+
     void DeletePreviousRoot()
     {
         foreach (var go in targetScene.GetRootGameObjects())
         {
-            if (go != null && go.name == RootName)
+            if (go != null && (go.name == RootName || go.name == SceneMarkerName))
                 UnityEngine.Object.DestroyImmediate(go);
         }
     }
@@ -1331,24 +1445,110 @@ public class IslandTerrainGenerator : EditorWindow
             pathHalf[i] = 0f;
         }
 
+        // Paths are the final terrain edit: build each grade-clamped profile from the
+        // current heights (after pads, river and lagoon), write it into the corridor,
+        // then polish the written surface until the as-built grade is inside the limit.
         for (int p = 0; p < paths.Count; p++)
         {
             var path = paths[p];
             List<Vector2> pts;
             List<float> hs;
-            ResamplePath(path.points, 4f, out pts, out hs);
+            ResamplePath(path.points, 5f, out pts, out hs);
+            if (pts.Count < 2)
+                continue;
 
             for (int i = 0; i < hs.Count; i++)
                 hs[i] = HeightAt(pts[i].x, pts[i].y);
 
-            ClampGrades(pts, hs, path.maxGrade);
+            hs[0] = EndpointHeight(path.points[0], hs[0]);
+            hs[hs.Count - 1] = EndpointHeight(path.points[path.points.Length - 1], hs[hs.Count - 1]);
 
+            var pinned = new bool[pts.Count];
+            SmoothProfile(hs, 2);
+            SnapPathToPads(pts, hs, pinned);
+            // Design to 85% of the limit so the as-built surface, bilinear sampling and
+            // corridor blending keep a margin. Pinned pad samples stay at their pad height.
+            float designGrade = path.maxGrade * 0.85f;
+            ClampGrades(pts, hs, designGrade, pinned);
+
+            for (int iter = 0; iter < 4; iter++)
+            {
+                for (int i = 0; i < pts.Count - 1; i++)
+                    StampPathSegment(pts[i], hs[i], pts[i + 1], hs[i + 1], path.width);
+
+                ApplyPathTargets();
+
+                for (int i = 0; i < hs.Count; i++)
+                    hs[i] = HeightAt(pts[i].x, pts[i].y);
+                SmoothProfile(hs, 1);
+                SnapPathToPads(pts, hs, pinned);
+                ClampGrades(pts, hs, designGrade, pinned);
+            }
+
+            // Leave the final nearest-segment targets in place for alphamap painting.
             for (int i = 0; i < pts.Count - 1; i++)
                 StampPathSegment(pts[i], hs[i], pts[i + 1], hs[i + 1], path.width);
 
-            EditorUtility.DisplayProgressBar("Island", "Flattening " + path.name, 0.22f + 0.06f * (p + 1) / paths.Count);
+            EditorUtility.DisplayProgressBar("Island", "Grading " + path.name, 0.38f + 0.03f * (p + 1) / paths.Count);
         }
 
+        ApplyPathTargets();
+    }
+
+    float EndpointHeight(Vector2 point, float fallback)
+    {
+        for (int i = 0; i < pads.Count; i++)
+        {
+            var pad = pads[i];
+            float m;
+            PadMaskAt(pad, point.x, point.y, out m);
+            if (m > 0.9f)
+                return pad.height;
+        }
+        return fallback;
+    }
+
+    void SnapPathToPads(List<Vector2> pts, List<float> hs, bool[] pinned)
+    {
+        for (int i = 0; i < pts.Count; i++)
+        {
+            for (int p = 0; p < pads.Count; p++)
+            {
+                float m;
+                PadMaskAt(pads[p], pts[i].x, pts[i].y, out m);
+                if (m > 0.9f)
+                {
+                    hs[i] = pads[p].height;
+                    pinned[i] = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    void SmoothProfile(List<float> values, int radius)
+    {
+        if (values.Count < 3 || radius <= 0)
+            return;
+        var copy = new float[values.Count];
+        for (int i = 0; i < values.Count; i++)
+        {
+            float sum = 0f;
+            int n = 0;
+            for (int k = -radius; k <= radius; k++)
+            {
+                int idx = Mathf.Clamp(i + k, 0, values.Count - 1);
+                sum += values[idx];
+                n++;
+            }
+            copy[i] = sum / n;
+        }
+        for (int i = 0; i < values.Count; i++)
+            values[i] = copy[i];
+    }
+
+    void ApplyPathTargets()
+    {
         for (int z = 0; z < res; z++)
         {
             float wz = z * cellSize;
@@ -1363,14 +1563,13 @@ public class IslandTerrainGenerator : EditorWindow
                 if (m <= 0.0001f)
                     continue;
 
-                // Pads are already dead flat; never cut a trench through them.
+                // Keep pad cores dead flat. They are already at their target height.
                 float wx = x * cellSize;
-                m *= 1f - Smooth01(PadInfluence(wx, wz));
+                m *= 1f - PadCoreMask(wx, wz, 1.5f);
                 if (m <= 0.0001f)
                     continue;
 
-                float target = pathTarget[i];
-                SetHeight(x, z, Mathf.Lerp(heights[z, x], target, m));
+                SetHeight(x, z, Mathf.Lerp(heights[z, x], pathTarget[i], m));
             }
         }
     }
@@ -1399,7 +1598,7 @@ public class IslandTerrainGenerator : EditorWindow
         }
     }
 
-    void ClampGrades(List<Vector2> pts, List<float> hs, float maxGradeDeg)
+    void ClampGrades(List<Vector2> pts, List<float> hs, float maxGradeDeg, bool[] pinned)
     {
         if (pts.Count < 2)
             return;
@@ -1407,16 +1606,20 @@ public class IslandTerrainGenerator : EditorWindow
         float maxTan = Mathf.Tan(Mathf.Clamp(maxGradeDeg, 1f, 60f) * Mathf.Deg2Rad);
         int n = pts.Count;
 
-        for (int iter = 0; iter < 48; iter++)
+        for (int iter = 0; iter < 200; iter++)
         {
             for (int i = 1; i < n; i++)
             {
-                float maxDrop = maxTan * Vector2.Distance(pts[i - 1], pts[i]) + 0.002f;
+                if (pinned != null && pinned[i])
+                    continue;
+                float maxDrop = maxTan * Vector2.Distance(pts[i - 1], pts[i]) + 0.001f;
                 hs[i] = Mathf.Clamp(hs[i], hs[i - 1] - maxDrop, hs[i - 1] + maxDrop);
             }
             for (int i = n - 2; i >= 0; i--)
             {
-                float maxDrop = maxTan * Vector2.Distance(pts[i], pts[i + 1]) + 0.002f;
+                if (pinned != null && pinned[i])
+                    continue;
+                float maxDrop = maxTan * Vector2.Distance(pts[i], pts[i + 1]) + 0.001f;
                 hs[i] = Mathf.Clamp(hs[i], hs[i + 1] - maxDrop, hs[i + 1] + maxDrop);
             }
         }
@@ -1543,11 +1746,15 @@ public class IslandTerrainGenerator : EditorWindow
             for (int x = 0; x < res; x++)
             {
                 int i = z * res + x;
+                float wx = x * cellSize;
+                float wz = z * cellSize;
                 float d = riverDist[i];
                 if (d > 40f)
                     continue;
                 float hw = riverHalf[i];
                 float m = 1f - SmoothRange(hw * 0.9f, hw + 9f, d);
+                // Never cut the river channel through a pad core (the ford pad in particular).
+                m *= 1f - PadCoreMask(wx, wz, 4f);
                 if (m <= 0.0001f)
                     continue;
                 SetHeight(x, z, Mathf.Lerp(heights[z, x], riverBed[i], m));
@@ -1602,6 +1809,15 @@ public class IslandTerrainGenerator : EditorWindow
                 if (m <= 0.001f)
                     continue;
 
+                // Keep the lagoon out of every pad core and give SecondCrashField an
+                // extra 30 m buffer so its approach and pad never get carved.
+                float exclude = PadCoreMask(wx, wz, 12f);
+                float secondCrash = Vector2.Distance(new Vector2(wx, wz), new Vector2(1650f, 1050f)) - 40f;
+                exclude = Mathf.Max(exclude, 1f - SmoothRange(0f, 30f, secondCrash));
+                m *= 1f - exclude;
+                if (m <= 0.001f)
+                    continue;
+
                 float target = Mathf.Lerp(12f, lagoonFloor, Smooth01(basin));
                 if (channel > basin)
                     target = Mathf.Lerp(12f, lagoonFloor, Smooth01(channel));
@@ -1647,6 +1863,10 @@ public class IslandTerrainGenerator : EditorWindow
         AssetDatabase.CreateAsset(terrainData, TerrainDataPath);
 
         root = new GameObject(RootName).transform;
+
+        // Scene ownership marker. A later Generate refuses any existing scene that lacks it.
+        var sceneMarker = new GameObject(SceneMarkerName);
+        sceneMarker.hideFlags = HideFlags.HideInHierarchy;
 
         var terrainGo = Terrain.CreateTerrainGameObject(terrainData);
         terrainGo.name = "IslandTerrain";
@@ -1784,6 +2004,10 @@ public class IslandTerrainGenerator : EditorWindow
         int h = terrainData.alphamapHeight;
         var map = new float[h, w, LayerDefs.Length];
         layerCellTotal = (long)w * h;
+        landCellTotal = 0;
+        landCellsBeyondWetBand = 0;
+        wetSandFarViolations = 0;
+        Array.Clear(layerLandDominantCells, 0, layerLandDominantCells.Length);
 
         for (int z = 0; z < h; z++)
         {
@@ -1791,6 +2015,7 @@ public class IslandTerrainGenerator : EditorWindow
             for (int x = 0; x < w; x++)
             {
                 float wx = (x + 0.5f) / w * terrainSize;
+                float cellHeight = HeightAt(wx, wz);
                 LayerWeights(wx, wz);
                 float sum = 0f;
                 int dominant = 0;
@@ -1809,6 +2034,18 @@ public class IslandTerrainGenerator : EditorWindow
                 if (Mathf.Abs(sum - 1f) > 0.001f)
                     throw new InvalidOperationException("Alphamap weights do not sum to 1 at cell (" + x + ", " + z + "): " + sum.ToString("0.0000", CultureInfo.InvariantCulture));
                 layerDominantCells[dominant]++;
+
+                if (cellHeight > seaLevel)
+                {
+                    landCellTotal++;
+                    layerLandDominantCells[dominant]++;
+                    if (-CoastDistance(wx, wz) > 30f)
+                    {
+                        landCellsBeyondWetBand++;
+                        if (weights[1] > 0.1f)
+                            wetSandFarViolations++;
+                    }
+                }
             }
 
             if ((z & 63) == 0)
@@ -1841,8 +2078,17 @@ public class IslandTerrainGenerator : EditorWindow
         float mud = Mathf.Max(swamp * 0.95f, mudRiver);
         mud *= 1f - rock * 0.6f;
 
-        float sand = 1f - SmoothRange(19.5f, 23.5f, height);
-        float wet = (1f - SmoothRange(16.8f, 18.8f, height)) * 0.95f;
+        // Beach layers are coast-masked, not just height-masked, so low inland basins
+        // do not turn into sand. Underwater cells are allowed to remain sand.
+        float coast = CoastDistance(wx, wz);
+        float inland = -coast;
+        bool underwater = height < seaLevel;
+        float sandBand = underwater ? 1f : 1f - SmoothRange(beachWidth * 0.55f, beachWidth * 0.95f, inland);
+        float wetBand = 1f - SmoothRange(24f, 30f, Mathf.Max(0f, inland));
+        float sand = sandBand;
+        // 1.25 makes WetSand win the dominant test right at the waterline without letting
+        // it leak inland; underwater cells stay Sand and never WetSand.
+        float wet = underwater ? 0f : wetBand * 1.25f;
 
         float jungle = (1f - sand) * (1f - rock) * SmoothRange(0.32f, 0.78f, moisture * 0.75f + swamp * 0.35f);
         float grass = Mathf.Max(0.04f, (1f - sand) * (1f - rock) * (1f - jungle));
@@ -2063,7 +2309,7 @@ public class IslandTerrainGenerator : EditorWindow
         AddMarker(markers.transform, "BlockedRoadGate", 738f, 796f);
         AddMarker(markers.transform, "RiverFord_FoodBunker", 900f, 880f);
         AddMarker(markers.transform, "Valley_ArmyCamp", 1200f, 900f);
-        AddMarker(markers.transform, "BearClearing", 950f, 1250f);
+        AddMarker(markers.transform, "BearClearing", 930f, 1185f);
         AddMarker(markers.transform, "UniversityAnchor", 1000f, 1350f);
         AddMarker(markers.transform, "MountainPeak", 700f, 1500f);
         AddMarker(markers.transform, "SecondCrashField", 1650f, 1050f);
@@ -2096,6 +2342,7 @@ public class IslandTerrainGenerator : EditorWindow
         float cz = terrainSize * 0.5f;
         float height = 90f;
         float thickness = 12f;
+        boundaryMinRadius = float.MaxValue;
 
         for (int i = 0; i < segments; i++)
         {
@@ -2104,6 +2351,7 @@ public class IslandTerrainGenerator : EditorWindow
             float probeX = cx + dir.x * islandRadius;
             float probeZ = cz + dir.z * islandRadius;
             float radius = CoastRadius(probeX, probeZ) + 8f;
+            boundaryMinRadius = Mathf.Min(boundaryMinRadius, radius);
             float segWidth = (2f * Mathf.PI * radius / segments) * 1.6f;
 
             var wall = new GameObject("Wall_" + i.ToString("00"));
@@ -2116,7 +2364,25 @@ public class IslandTerrainGenerator : EditorWindow
             box.center = Vector3.zero;
         }
 
-        log.Add("OceanBoundary: " + segments + " invisible box colliders at the waterline (solid, no renderer).");
+        float playerDistance = Vector2.Distance(new Vector2(400f, 350f), new Vector2(cx, cz));
+        float playerAngle = Mathf.Atan2(350f - cz, 400f - cx);
+        float playerWallRadius = CoastRadius(cx + Mathf.Cos(playerAngle) * islandRadius,
+                                             cz + Mathf.Sin(playerAngle) * islandRadius) + 8f;
+        float wallBottom = seaLevel - height + 6f;
+        float wallTop = seaLevel + 6f;
+
+        log.Add(string.Format(CultureInfo.InvariantCulture,
+            "OceanBoundary: {0} invisible walls on a ring at shoreline + 8 m (12 m thick, so the inner face is " +
+            "about 2 m seaward of the waterline; the beach stays walkable). Wall world Y band {1:0.0} to {2:0.0} m " +
+            "(sea level {3:0.0} m), player start {4:0.0} m from centre vs {5:0.0} m local wall. " +
+            "No water-surface colliders are added or changed.",
+            segments, wallBottom, wallTop, seaLevel, playerDistance, playerWallRadius));
+
+        if (playerWallRadius <= playerDistance + 5f)
+            AcceptanceError("OceanBoundary local wall radius " + playerWallRadius.ToString("0.0", CultureInfo.InvariantCulture) +
+                            " m is too close to the CrashSite player start (" + playerDistance.ToString("0.0", CultureInfo.InvariantCulture) + " m from centre).");
+        if (boundaryMinRadius <= 0f)
+            AcceptanceError("OceanBoundary did not produce a valid radius.");
     }
 
     // ------------------------------------------------------------------
@@ -2179,7 +2445,7 @@ public class IslandTerrainGenerator : EditorWindow
         LogMarkerHeight("BlockedRoadGate", 738f, 796f);
         LogMarkerHeight("RiverFord_FoodBunker", 900f, 880f);
         LogMarkerHeight("Valley_ArmyCamp", 1200f, 900f);
-        LogMarkerHeight("BearClearing", 950f, 1250f);
+        LogMarkerHeight("BearClearing", 930f, 1185f);
         LogMarkerHeight("UniversityAnchor", 1000f, 1350f);
         LogMarkerHeight("MountainPeak", 700f, 1500f);
         LogMarkerHeight("SecondCrashField", 1650f, 1050f);
@@ -2234,6 +2500,215 @@ public class IslandTerrainGenerator : EditorWindow
                 ", pixelError=" + terrain.heightmapPixelError.ToString("0.0", CultureInfo.InvariantCulture) +
                 ", basemapDistance=" + terrain.basemapDistance.ToString("0", CultureInfo.InvariantCulture) +
                 ", drawTreesAndFoliage=" + terrain.drawTreesAndFoliage + ".");
+
+        ValidatePathGrades();
+        ValidatePads();
+        ValidateRiverCrossings();
+        ValidateLayerCoverage();
+        LogMarkerTargets();
+
+        if (acceptanceFailed)
+            Debug.LogError("[Island] One or more terrain acceptance criteria failed. See the ACCEPTANCE lines above.");
+    }
+
+    void AcceptanceError(string message)
+    {
+        acceptanceFailed = true;
+        warnings.Add("ACCEPTANCE: " + message);
+        Debug.LogError("[Island] ACCEPTANCE FAIL: " + message);
+    }
+
+    void ValidatePathGrades()
+    {
+        foreach (var path in paths)
+        {
+            List<Vector2> pts;
+            List<float> hs;
+            ResamplePath(path.points, 5f, out pts, out hs);
+            if (pts.Count < 2)
+                continue;
+
+            float maxSlope = 0f;
+            double slopeSum = 0d;
+            int overLimit = 0;
+            int samples = 0;
+            for (int i = 1; i < pts.Count; i++)
+            {
+                float run = Vector2.Distance(pts[i - 1], pts[i]);
+                if (run < 0.5f)
+                    continue;
+                float rise = HeightAt(pts[i].x, pts[i].y) - HeightAt(pts[i - 1].x, pts[i - 1].y);
+                float slope = Mathf.Atan2(Mathf.Abs(rise), run) * Mathf.Rad2Deg;
+                maxSlope = Mathf.Max(maxSlope, slope);
+                slopeSum += slope;
+                samples++;
+                if (slope > path.maxGrade + 0.05f)
+                    overLimit++;
+            }
+            float meanSlope = samples > 0 ? (float)(slopeSum / samples) : 0f;
+            log.Add(string.Format(CultureInfo.InvariantCulture,
+                "Route {0}: max {1:0.00} deg, mean {2:0.00} deg, samples over {3:0} deg = {4} (of {5}).",
+                path.name, maxSlope, meanSlope, path.maxGrade, overLimit, samples));
+
+            if (overLimit > 0)
+                AcceptanceError("Route " + path.name + " has " + overLimit + " samples over " +
+                                path.maxGrade.ToString("0", CultureInfo.InvariantCulture) + " deg (max " +
+                                maxSlope.ToString("0.00", CultureInfo.InvariantCulture) + " deg).");
+        }
+    }
+
+    void ValidatePads()
+    {
+        foreach (var pad in pads)
+        {
+            float min = float.MaxValue;
+            float max = float.MinValue;
+            float step = 2f;
+            if (pad.radius > 0f)
+            {
+                float r = pad.radius * 0.98f;
+                for (float dz = -r; dz <= r; dz += step)
+                for (float dx = -r; dx <= r; dx += step)
+                {
+                    if (dx * dx + dz * dz > r * r)
+                        continue;
+                    float h = HeightAt(pad.x + dx, pad.z + dz);
+                    min = Mathf.Min(min, h);
+                    max = Mathf.Max(max, h);
+                }
+            }
+            else
+            {
+                for (float dz = -pad.halfZ * 0.98f; dz <= pad.halfZ * 0.98f; dz += step)
+                for (float dx = -pad.halfX * 0.98f; dx <= pad.halfX * 0.98f; dx += step)
+                {
+                    float h = HeightAt(pad.x + dx, pad.z + dz);
+                    min = Mathf.Min(min, h);
+                    max = Mathf.Max(max, h);
+                }
+            }
+            if (min == float.MaxValue)
+            {
+                min = HeightAt(pad.x, pad.z);
+                max = min;
+            }
+
+            float range = max - min;
+            float centre = HeightAt(pad.x, pad.z);
+            float error = Mathf.Abs(centre - pad.height);
+            log.Add(string.Format(CultureInfo.InvariantCulture,
+                "Pad {0}: target {1:0.00} m, final {2:0.00} m, centre error {3:0.00} m, core range {4:0.00} m.",
+                pad.name, pad.height, centre, error, range));
+
+            if (range >= 0.5f)
+                AcceptanceError("Pad " + pad.name + " core is not flat (range " + range.ToString("0.00", CultureInfo.InvariantCulture) + " m).");
+            if (error > 1f)
+                AcceptanceError("Pad " + pad.name + " centre is " + error.ToString("0.00", CultureInfo.InvariantCulture) + " m from its target.");
+        }
+    }
+
+    void ValidateRiverCrossings()
+    {
+        Vector2 ford = new Vector2(900f, 880f);
+        const float fordRadius = 60f;
+        foreach (var path in paths)
+        {
+            int crossings = 0;
+            for (int i = 0; i < path.points.Length - 1; i++)
+            {
+                Vector2 a = path.points[i];
+                Vector2 b = path.points[i + 1];
+                for (int j = 0; j < river.Count - 1; j++)
+                {
+                    Vector2 c = river[j].p;
+                    Vector2 d = river[j + 1].p;
+                    Vector2 hit;
+                    if (!SegmentsIntersect(a, b, c, d, out hit))
+                        continue;
+                    if (Vector2.Distance(hit, ford) > fordRadius)
+                        crossings++;
+                }
+            }
+            log.Add("River crossings outside the ford for " + path.name + ": " + crossings + ".");
+            if (crossings > 0)
+                AcceptanceError("Route " + path.name + " crosses the river " + crossings + " time(s) outside the ford.");
+        }
+    }
+
+    static bool SegmentsIntersect(Vector2 a, Vector2 b, Vector2 c, Vector2 d, out Vector2 hit)
+    {
+        hit = Vector2.zero;
+        Vector2 r = b - a;
+        Vector2 s = d - c;
+        float denom = r.x * s.y - r.y * s.x;
+        if (Mathf.Abs(denom) < 0.00001f)
+            return false;
+        Vector2 ca = c - a;
+        float t = (ca.x * s.y - ca.y * s.x) / denom;
+        float u = (ca.x * r.y - ca.y * r.x) / denom;
+        if (t < 0f || t > 1f || u < 0f || u > 1f)
+            return false;
+        hit = a + r * t;
+        return true;
+    }
+
+    void ValidateLayerCoverage()
+    {
+        if (landCellTotal <= 0)
+        {
+            AcceptanceError("Alphamap has no land cells above sea level.");
+            return;
+        }
+        for (int i = 0; i < LayerDefs.Length; i++)
+        {
+            double landPercent = 100d * layerLandDominantCells[i] / landCellTotal;
+            log.Add(string.Format(CultureInfo.InvariantCulture,
+                "Land dominant {0}: {1:0.00}% ({2} cells of {3}).",
+                LayerDefs[i].name, landPercent, layerLandDominantCells[i], landCellTotal));
+            if (layerWeightedCells[i] == 0)
+                warnings.Add("Terrain layer '" + LayerDefs[i].name + "' has zero alphamap coverage.");
+        }
+
+        double wetFarPercent = landCellsBeyondWetBand > 0
+            ? 100d * wetSandFarViolations / landCellsBeyondWetBand
+            : 0d;
+        log.Add(string.Format(CultureInfo.InvariantCulture,
+            "WetSand > 0.1 beyond 30 m of shoreline on land: {0} of {1} cells ({2:0.000}%), limit 1%.",
+            wetSandFarViolations, landCellsBeyondWetBand, wetFarPercent));
+        if (wetFarPercent >= 1d)
+            AcceptanceError("WetSand covers " + wetFarPercent.ToString("0.000", CultureInfo.InvariantCulture) +
+                            "% of land beyond 30 m from the shoreline (limit 1%).");
+    }
+
+    void LogMarkerTargets()
+    {
+        log.Add("Marker targets (12 gameplay markers, target vs final):");
+        LogMarkerTarget("CrashSite", 400f, 350f, 27f);
+        LogMarkerTarget("Swamp_GuardPost2", 650f, 620f, 24f);
+        LogMarkerTarget("BlockedRoad", 720f, 780f, 35f);
+        LogMarkerTarget("RiverFord_FoodBunker", 900f, 880f, 35f);
+        LogMarkerTarget("Valley_ArmyCamp", 1200f, 900f, 40f);
+        LogMarkerTarget("BearClearing", 930f, 1185f, 70f);
+        LogMarkerTarget("UniversityAnchor", 1000f, 1350f, 110f);
+        LogMarkerTarget("SecondCrashField", 1650f, 1050f, 22f);
+        LogMarkerTarget("CannibalCamp_Cave", 1500f, 1500f, 65f);
+        LogMarkerTarget("CaveEntrance", 1566f, 1560f, float.NaN);
+        LogMarkerTarget("WeaponCenter", 1050f, 1700f, 60f);
+        LogMarkerTarget("MountainPeak", 700f, 1500f, mountainHeight);
+    }
+
+    void LogMarkerTarget(string name, float x, float z, float target)
+    {
+        float final = HeightAt(x, z);
+        if (float.IsNaN(target))
+        {
+            log.Add(string.Format(CultureInfo.InvariantCulture,
+                "  {0}: final {1:0.00} m (no design pad target).", name, final));
+            return;
+        }
+        log.Add(string.Format(CultureInfo.InvariantCulture,
+            "  {0}: target {1:0.0} m, final {2:0.00} m, delta {3:+0.00;-0.00;0.00} m.",
+            name, target, final, final - target));
     }
 
     void LogMarkerHeight(string name, float x, float z)
@@ -2821,7 +3296,7 @@ public class IslandTerrainGenerator : EditorWindow
         if (selector < 0.45)
             return new Vector2(1200f + (float)(rng.NextDouble() * 440f - 220f), 900f + (float)(rng.NextDouble() * 400f - 200f));
         if (selector < 0.75)
-            return new Vector2(950f + (float)(rng.NextDouble() * 260f - 130f), 1250f + (float)(rng.NextDouble() * 260f - 130f));
+            return new Vector2(930f + (float)(rng.NextDouble() * 260f - 130f), 1185f + (float)(rng.NextDouble() * 260f - 130f));
         if (selector < 0.88)
             return new Vector2(1650f + (float)(rng.NextDouble() * 180f - 90f), 1050f + (float)(rng.NextDouble() * 180f - 90f));
 
@@ -2857,7 +3332,7 @@ public class IslandTerrainGenerator : EditorWindow
             return false;
         bool pathEdge = pathDistance < pathHalfWidth + 10f;
         bool clearing = ValleyMask(wx, wz) > 0.12f ||
-                        Vector2.Distance(new Vector2(wx, wz), new Vector2(950f, 1250f)) < 150f ||
+                        Vector2.Distance(new Vector2(wx, wz), new Vector2(930f, 1185f)) < 150f ||
                         Vector2.Distance(new Vector2(wx, wz), new Vector2(1650f, 1050f)) < 120f ||
                         Vector2.Distance(new Vector2(wx, wz), new Vector2(1500f, 1500f)) < 100f;
         if (!pathEdge && !clearing)

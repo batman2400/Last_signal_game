@@ -41,10 +41,14 @@ Tools > Island > Generate Terrain
 ## Before you run it
 
 - **Exit Play Mode.** The buttons are disabled while Unity is in Play Mode.
-- Unity will ask to save the current scene(s). The tool never edits an existing scene:
-  it creates/opens the target scene (`Assets/_Project/Scenes/IslandTerrain_Generated.unity`
-  by default) and rebuilds only its own root object and its own generated assets.
+- Scene paths are restricted to `Assets/_Project/Scenes/`. The tool creates the target
+  scene when it does not exist. If the target already exists, it is rebuilt **only** when
+  it carries this tool's ownership marker (`IslandGeneratedSceneMarker`, or the
+  `IslandTerrainGenerated` root). Any other scene at that path is refused with a Console
+  error, so a hand-made scene can never be overwritten.
 - Generation is CPU-heavy (roughly 15-40 seconds). A progress bar is shown.
+- Unity prompts to save modified scenes before it switches to the target scene; cancelling
+  that prompt aborts the run.
 
 ---
 
@@ -68,7 +72,9 @@ Buttons:
 
 Running Generate again deletes and rebuilds the `IslandTerrainGenerated` root and
 overwrites the generated files under `Assets/_Project/Terrain/` and
-`Assets/_Project/Textures/`. Nothing else in the scene is touched.
+`Assets/_Project/Textures/`. Nothing else in the scene is touched. An existing scene at
+the target path is only rebuilt when it carries the generator marker; otherwise Generate
+stops with a Console error.
 
 ---
 
@@ -77,6 +83,7 @@ overwrites the generated files under `Assets/_Project/Terrain/` and
 ### Scene hierarchy
 
 ```
+IslandGeneratedSceneMarker   hidden ownership marker (rebuilt-scene guard)
 IslandTerrainGenerated
   IslandTerrain              Terrain + TerrainCollider
   Ocean                      large transparent water plane at sea level (no collider)
@@ -144,7 +151,7 @@ all zone-marker heights in both metres and normalized units.
 
 | Field | Default | Notes |
 |---|---|---|
-| Scene Path | `Assets/_Project/Scenes/IslandTerrain_Generated.unity` | created/opened, never an existing scene |
+| Scene Path | `Assets/_Project/Scenes/IslandTerrain_Generated.unity` | must stay under `Assets/_Project/Scenes/`; existing scenes are rebuilt only if they carry the generator marker |
 | Open Scene When Done | on | |
 | Render Map After Generate | on | writes the PNG at the end |
 | Add Sun Light | on | skipped if a directional light already exists |
@@ -231,8 +238,8 @@ surrounding terrain.
 | `BlockedRoadGate` | 738, 796 | marker only | - |
 | `RiverFord_FoodBunker` | 900, 880 | circle r 21 m | 35 m |
 | `Valley_ArmyCamp` | 1200, 900 | rect 120 x 120 m | 40 m |
-| `BearClearing` | 950, 1250 | circle r 30 m | 70 m |
-| `UniversityAnchor` | 1000, 1350 | rect 150 x 150 m | 110 m |
+| `BearClearing` | 930, 1185 | circle r 24 m (blend 34 m, priority 4) | 70 m |
+| `UniversityAnchor` | 1000, 1350 | rect 150 x 150 m (blend 55 m, priority 10) | 110 m |
 | `MountainPeak` | 700, 1500 | marker only | ~170 m |
 | `SecondCrashField` | 1650, 1050 | circle r 40 m | 22 m |
 | `Lagoon` | 1700, 1250 | basin, no pad | water at 15 m |
@@ -243,19 +250,37 @@ surrounding terrain.
 `UniversityAnchor` is deliberately **empty**. No building, geometry or collider is
 created for the university.
 
+Pad overlaps are resolved by priority. `UniversityAnchor` (priority 10) owns the overlap
+band, while `BearClearing` (priority 4) is pulled to `(930, 1185)` and shrunk so its core
+and 34 m blend stay clear of the University's 150 x 150 m core. River and lagoon carving
+exclude every pad core, and the lagoon gets an extra 30 m buffer around
+`SecondCrashField`, so the ford pad and the second-crash approach are never carved. Pad
+cores are re-flattened after the river/lagoon pass and again protected during the final
+path grading.
+
 ---
 
 ## Paths
 
 - **Main trail** (5 m): crash site -> swamp / guard post 2 -> blocked road -> river ford
-  -> valley / army camp -> bear clearing.
-- **University road** (6 m): bear clearing -> switchbacks -> university pad. The
-  switchbacks keep the road under the 15 degree grade limit.
+  -> valley / army camp, then back through the ford and south to bear clearing.
+- **University road** (6 m): bear clearing -> switchbacks -> university pad.
 - **Secondary trails** (4.5 m): valley -> second crash field, valley -> cannibal camp,
-  university -> weapon centre.
+  university -> weapon centre. The cannibal-camp trail and the main trail return to the
+  ford instead of cutting the river further east.
 
-Each path is grade-limited (30 degrees trails, 15 degrees road), flattened into the
-terrain, and painted with the Dirt layer. Pads are never trenched by a path.
+Paths are the **final terrain edit**, applied after pads, river and lagoon:
+
+1. Each route is resampled at 5 m.
+2. Samples inside a pad core are pinned to that pad's exact height.
+3. The profile is smoothed and clamped to **85 % of the route limit** (25.5 deg for
+   trails, 12.75 deg for the road) to leave an as-built margin.
+4. The corridor is written, read back, re-smoothed, re-snapped and re-clamped four times,
+   so the final sampled surface - not just the design line - is inside the limit.
+
+The river may only be crossed at the ford `(900, 880)`. Every route is checked for
+river-segment intersections outside a 60 m ford radius; the count must be zero. Every
+corridor is painted with the Dirt layer, and a path never trenches a pad core.
 `BlockedRoadGate` marks the blocked road start.
 
 ---
@@ -275,9 +300,15 @@ textures of the (URP-safe) `TerrainDemoScene_URP` layer assets:
 | Rock | `Cliff_Mossy_E` |
 | Mud | `Tidal_Pools_B` |
 
-Weights come from height, slope, distance to paths, distance to the river, swamp mask
-and a moisture noise. If a source texture is missing, a flat colour texture is written
-to `Assets/_Project/Textures/` and a warning is added to the generation report.
+Weights come from height, slope, distance to paths, distance to the river, the swamp
+mask, a moisture noise and **coast distance**. Sand and WetSand are only painted inside
+the beach band measured from the shoreline (about 55-95 % of the beach shelf for Sand,
+and the first 24-30 m inland for WetSand). Low inland basins therefore stay grass or
+jungle instead of turning into sand, and underwater cells are Sand, never WetSand.
+Generation reports land-only dominant coverage per layer and the share of land cells
+beyond 30 m from the shoreline whose WetSand weight exceeds 0.1 (limit 1 %, and zero by
+construction). If a source texture is missing, a flat colour texture is written to
+`Assets/_Project/Textures/` and a warning is added to the generation report.
 
 ---
 
@@ -333,14 +364,24 @@ Rules:
 
 ---
 
-## Containment
+## Containment and the ocean boundary
 
 Two layers of protection:
 
-1. The submerged coast drops at roughly 48-70 degrees, above the CharacterController
-   slope limit.
-2. `OceanBoundary` is a ring of 72 invisible box colliders at the waterline (solid, no
-   renderer), so the player cannot leave the playable island even at the lagoon outlet.
+1. The submerged coast drops steeply (roughly 48-70 degrees), above the
+   CharacterController slope limit.
+2. `OceanBoundary` is a ring of 72 invisible box colliders (solid, no renderer) placed on
+   the procedural shoreline at **radius + 8 m**. Each wall is 12 m thick and 90 m tall,
+   so its inner face sits about 2 m **seaward** of the waterline. The barrier is in the
+   water, not on the sand, so the beach stays walkable; the wall's world Y band is about
+   -69 m to +21 m (sea level 15 m), covering the shallow shelf and the drop.
+
+The ocean, lagoon, river and swamp water surfaces keep **no colliders**. `CreateWater()`
+does not add one and the tool does not modify any existing water collider. At generate
+time the tool logs the wall count, shoreline offset, world Y band, local wall radius and
+the CrashSite player-start distance, and raises an acceptance error if the boundary would
+sit inside the island or too close to the start. Update this section if you change
+`islandRadius`, `coastlineNoise`, `beachWidth` or the coastal sectors.
 
 ---
 
@@ -395,30 +436,70 @@ terrain size/position/render settings.
 
 ---
 
+## Acceptance validation (Console + report)
+
+Every Generate run writes the following acceptance lines to the Console and to
+`GENERATION_REPORT.md`. Any failed check logs `[Island] ACCEPTANCE FAIL: ...` with
+`Debug.LogError`, and the run ends with
+`[Island] One or more terrain acceptance criteria failed.`
+
+- **Route grades** - per route: maximum, mean and number of 5 m samples over the limit.
+  Limits: `UniversityRoad` 15 deg; `MainTrail`, `Valley_SecondCrash`,
+  `Valley_CannibalCamp` and `University_WeaponShortcut` 30 deg. Required: **0** samples
+  over the limit. The road climbs from BearClearing to the University within 15 deg.
+- **Pads** - per pad: target height, final centre height, centre error and core
+  max-min. Required: core range < 0.5 m and centre error <= 1 m. The 12 gameplay markers
+  are also logged with target vs final.
+- **River crossings** - per route: intersections with the river outside the ford.
+  Required: **0**.
+- **Layers** - land-only dominant percentage per layer, plus the number of land cells
+  more than 30 m from the shoreline whose WetSand weight exceeds 0.1 (limit 1 %).
+- **Ocean boundary** - wall count, shoreline offset, world Y band and the CrashSite
+  player-start distance.
+- **Vegetation** - tree count (limit 60,000), detail prototype count (limit 16) and
+  detail/flower instance totals.
+
+The standalone replica in `%TEMP%\opencode\islandcheck` mirrors this pipeline with the
+same default seed (20261201). It is a development check only; the in-Editor values are
+the source of truth.
+
+---
+
 ## Verification checklist (Editor)
 
-1. **Console**: no errors from `LastSignal.IslandTools`. The DBK `CS0619` error is
-   pre-existing and unrelated; it only disables `Assembly-CSharp-Editor`.
+The standalone replica has been run; the items below are **Editor-only** and were not
+executed in this change.
+
+1. **Console**: no errors from `LastSignal.IslandTools`, and no
+   `[Island] ACCEPTANCE FAIL` lines. The DBK `CS0619` error is pre-existing and unrelated;
+   it only disables `Assembly-CSharp-Editor`.
 2. **Menu**: `Tools > Island > Generate Terrain` is present.
-3. **Terrain diagnostics**: Console/report heights should range from sea/coast height
-   through hills to about 170 m (normalized maximum about 0.85); the mean must be between
-   the min and max. Every marker reports a finite height in metres and normalized units.
-4. **Layer diagnostics**: confirm all seven layers have nonzero weighted coverage and
-   each alphamap cell's weights sum to 1. The report lists weighted and dominant cells.
-5. **Scene view**: confirm `IslandTerrain` is at `(0,0,0)`, size is `2000 x 200 x 2000`,
+3. **Scene guard**: set Scene Path to a scene under `Assets/_Project/Scenes/` that this
+   tool did not create and press Generate. It must refuse with a Console error and leave
+   the scene untouched. A second Generate on the generated scene must succeed.
+4. **Route grades**: in the Console/report, every route must show 0 samples over its
+   limit, with `UniversityRoad` max < 15 deg and every trail max < 30 deg.
+5. **Pads**: every pad reports core range < 0.5 m and centre error <= 1 m. Check the
+   University core is 150 x 150 m at `(1000, 1350)` and that BearClearing is at
+   `(930, 1185)`.
+6. **Layer diagnostics**: confirm all seven layers have nonzero weighted coverage and
+   each alphamap cell's weights sum to 1. Confirm Sand/WetSand appear only near the
+   coast and WetSand beyond 30 m is under 1 %.
+7. **Scene view**: confirm `IslandTerrain` is at `(0,0,0)`, size is `2000 x 200 x 2000`,
    it is not hidden by Scene Visibility, Draw Heightmap / Draw Instanced / Draw Trees and
    Foliage are enabled, pixel error is 8, and Base Map Distance is at least 1000 m (default 1400).
-6. **Pink materials**: check trees, grass, flowers, rocks and cliffs in Scene/Game view.
+8. **Pink materials**: check trees, grass, flowers, rocks and cliffs in Scene/Game view.
    The tool skips known Built-in materials; report anything magenta.
-7. **Zone heights**: select each marker under `IslandMarkers` and compare Y with the
+9. **Zone heights**: select each marker under `IslandMarkers` and compare Y with the
    zone table. The pads should be flat to within a few centimetres.
-8. **Vegetation**: tree count must not exceed 60,000; inspect the 16 detail prototypes,
-   totals and named flower instances in the report. Keep paths, pads, wet sand, rock,
-   mud and water clear.
-9. **Water**: confirm Ocean, SwampWater, RiverWater and LagoonWater exist and have no
-   colliders; walking into the sea is blocked by `OceanBoundary`.
-10. **Map**: open `Assets/_Project/Textures/IslandMap.png`; north is up.
-11. **URP**: SRP Batcher stays enabled (project setting, not changed by the tool); GPU
+10. **Vegetation**: tree count must not exceed 60,000; inspect the 16 detail prototypes,
+    totals and named flower instances in the report. Keep paths, pads, wet sand, rock,
+    mud and water clear.
+11. **Water and boundary**: confirm Ocean, SwampWater, RiverWater and LagoonWater exist
+    with **no colliders**; confirm `OceanBoundary` has 72 walls and that walking into the
+    sea is blocked while the beach is still walkable.
+12. **Map**: open `Assets/_Project/Textures/IslandMap.png`; north is up.
+13. **URP**: SRP Batcher stays enabled (project setting, not changed by the tool); GPU
     instancing is off on the copied Toby detail materials.
 
 ---

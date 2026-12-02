@@ -95,13 +95,15 @@ public partial class IslandTerrainGenerator : EditorWindow
     // ------------------------------------------------------------------
     // Water
     // ------------------------------------------------------------------
-    [SerializeField] float riverWidth = 6f;
+    [SerializeField] float riverWidth = 8f;
     [SerializeField] float riverDepth = 1.4f;
     [SerializeField] float fordWidth = 20f;
     [SerializeField] float fordDepth = 0.35f;
     [SerializeField, Range(0.2f, 0.55f)] float riverWadingDepth = 0.38f;
-    [SerializeField, Range(0.85f, 1f)] float riverSurfaceWidthScale = 1f;
+    [SerializeField, Range(1f, 1.6f)] float riverSurfaceWidthScale = 1.2f;
     [SerializeField, Range(0.02f, 0.2f)] float riverSurfaceOffset = 0.08f;
+    [SerializeField, Range(3f, 10f)] float deepPoolDepth = 6f;
+    [SerializeField, Range(1.5f, 6f)] float waterfallDrop = 3f;
     [SerializeField] float lagoonFloor = 7.5f;
 
     // ------------------------------------------------------------------
@@ -194,6 +196,8 @@ public partial class IslandTerrainGenerator : EditorWindow
     List<Vector2> riverSurfacePoints;
     List<float> riverSurfaceWater;
     List<float> riverSurfaceWidth;
+    int riverWaterfallIndex = -1;
+    int riverDeepPoolIndex = -1;
 
     System.Random rng;
     Texture2D maskTex;
@@ -785,13 +789,15 @@ public partial class IslandTerrainGenerator : EditorWindow
         if (showWater)
         {
             EditorGUI.indentLevel++;
-            riverWidth = EditorGUILayout.Slider("River Width (m)", riverWidth, 3f, 14f);
+            riverWidth = EditorGUILayout.Slider("River Width (m)", riverWidth, 4f, 20f);
             riverDepth = EditorGUILayout.Slider("River Depth (m)", riverDepth, 0.6f, 3f);
             fordWidth = EditorGUILayout.Slider("Ford Width (m)", fordWidth, 10f, 40f);
             fordDepth = EditorGUILayout.Slider("Ford Depth (m)", fordDepth, 0.1f, 1f);
             riverWadingDepth = EditorGUILayout.Slider("Wading Sections Depth (m)", riverWadingDepth, 0.2f, 0.55f);
-            riverSurfaceWidthScale = EditorGUILayout.Slider("River Surface Width", riverSurfaceWidthScale, 0.85f, 1f);
+            riverSurfaceWidthScale = EditorGUILayout.Slider("River Surface Width", riverSurfaceWidthScale, 1f, 1.6f);
             riverSurfaceOffset = EditorGUILayout.Slider("River Surface Offset (m)", riverSurfaceOffset, 0.02f, 0.2f);
+            deepPoolDepth = EditorGUILayout.Slider("Deep Pool Depth (m)", deepPoolDepth, 3f, 10f);
+            waterfallDrop = EditorGUILayout.Slider("Waterfall Drop (m)", waterfallDrop, 1.5f, 6f);
             lagoonFloor = EditorGUILayout.Slider("Lagoon Floor (m)", lagoonFloor, 2f, 14f);
             EditorGUI.indentLevel--;
         }
@@ -1179,7 +1185,7 @@ public partial class IslandTerrainGenerator : EditorWindow
 
             float widthMod = 1f + 0.26f * Mathf.Sin(t * Mathf.PI * 2f * 1.05f + phaseWidth) +
                              0.10f * Mathf.Sin(t * Mathf.PI * 2f * 2.90f + phaseWidth2);
-            float width = Mathf.Clamp(baseWidth[i] * widthMod, 4f, 10f);
+            float width = Mathf.Clamp(baseWidth[i] * widthMod, 4f, 16f);
             float depth = Mathf.Max(0.5f, baseDepth[i] *
                 (0.86f + 0.24f * Mathf.Sin(t * Mathf.PI * 2f * 0.90f + phaseDepth)));
 
@@ -2329,6 +2335,20 @@ public partial class IslandTerrainGenerator : EditorWindow
         width.Add(river[river.Count - 1].width);
         depth.Add(river[river.Count - 1].depth);
 
+        var cumulativeDistance = new float[pts.Count];        for (int i = 1; i < pts.Count; i++)
+            cumulativeDistance[i] = cumulativeDistance[i - 1] + Vector2.Distance(pts[i - 1], pts[i]);
+        float totalRiverLength = cumulativeDistance[cumulativeDistance.Length - 1];
+        float waterfallDistance = totalRiverLength * 0.60f;
+        float deepPoolDistance = totalRiverLength * 0.68f;
+        riverWaterfallIndex = FindNearestDistanceIndex(cumulativeDistance, waterfallDistance);
+        riverDeepPoolIndex = FindNearestDistanceIndex(cumulativeDistance, deepPoolDistance);
+        for (int i = 0; i < pts.Count; i++)
+        {
+            float poolBlend = 1f - SmoothRange(28f, 82f, Mathf.Abs(cumulativeDistance[i] - deepPoolDistance));
+            width[i] *= 1f + 0.55f * poolBlend;
+            depth[i] = Mathf.Lerp(depth[i], deepPoolDepth, poolBlend);
+        }
+
         // Water surface follows the ground, then is forced downhill.
         var water = new List<float>(pts.Count);
         for (int i = 0; i < pts.Count; i++)
@@ -2394,6 +2414,16 @@ public partial class IslandTerrainGenerator : EditorWindow
             }
         }
 
+        riverWaterfallIndex = Mathf.Clamp(riverWaterfallIndex, 1, water.Count - 2);
+        float waterfallTop = water[riverWaterfallIndex - 1];
+        float waterfallFloor = seaLevel + 0.12f;
+        float waterfallBottom = Mathf.Max(waterfallFloor,
+            Mathf.Min(water[riverWaterfallIndex], waterfallTop - waterfallDrop));
+        float downstreamOffset = waterfallBottom - water[riverWaterfallIndex];
+        for (int i = riverWaterfallIndex; i < water.Count; i++)
+            water[i] = Mathf.Max(waterfallFloor, water[i] + downstreamOffset);
+        water[water.Count - 1] = seaLevel + 0.05f;
+
         for (int i = 0; i < pts.Count - 1; i++)
         {
             float hw = width[i] * 0.5f;
@@ -2439,9 +2469,10 @@ public partial class IslandTerrainGenerator : EditorWindow
         riverSurfaceWater = water;
         riverSurfaceWidth = width;
 
+        float actualWaterfallDrop = water[riverWaterfallIndex - 1] - water[riverWaterfallIndex];
         log.Add(string.Format(CultureInfo.InvariantCulture,
-            "River: {0} samples, mouth water {1:0.00} m (sea level + {2:0.00} m), ford width {3:0} m / depth {4:0.00} m, two wading reaches at {5:0.00} m depth",
-            pts.Count, water[water.Count - 1], water[water.Count - 1] - seaLevel, fordWidth, fordDepth, riverWadingDepth));
+            "River: {0} samples, mouth water {1:0.00} m (sea level + {2:0.00} m), ford width {3:0} m / depth {4:0.00} m, two wading reaches at {5:0.00} m depth, waterfall drop {6:0.00} m, deep pool depth {7:0.00} m.",
+            pts.Count, water[water.Count - 1], water[water.Count - 1] - seaLevel, fordWidth, fordDepth, riverWadingDepth, actualWaterfallDrop, deepPoolDepth));
     }
 
     void SmoothList(List<float> values, int radius)
@@ -2822,6 +2853,17 @@ public partial class IslandTerrainGenerator : EditorWindow
         weights[6] = mud * rest;
         weights[7] = grass * (1f - grassAShare) * rest;
 
+        float riverBankPaint = greenRiverBank * (1f - SmoothRange(0.25f, 0.85f, pathPaint)) *
+                               (1f - sand) * (1f - rock);
+        if (riverBankPaint > 0f)
+        {
+            for (int i = 0; i < weights.Length; i++)
+                weights[i] *= 1f - riverBankPaint;
+            weights[2] += riverBankPaint * 0.16f;
+            weights[3] += riverBankPaint * 0.52f;
+            weights[7] += riverBankPaint * 0.32f;
+        }
+
         float sum = 0f;
         for (int i = 0; i < weights.Length; i++)
         {
@@ -2888,22 +2930,22 @@ public partial class IslandTerrainGenerator : EditorWindow
             materialPath = LagoonWaterMatPath,
             shallow = new Color(0.13f, 0.30f, 0.23f, 1f),
             deep = new Color(0.018f, 0.065f, 0.05f, 1f),
-            depthDistance = 5f,
-            flowSpeed = 0.025f,
-            flowDirection = new Vector2(0.30f, 0.95f),
-            rippleScale = 18f,
-            normalStrength = 0.32f,
-            waveHeight = 0.020f,
-            foamAmount = 0.18f,
-            shoreDistance = 1.0f,
-            transparency = 0.92f,
-            normalTiling = 34f,
-            refraction = 0.16f,
-            fallbackDepth = 2.2f,
+            depthDistance = 7f,
+            flowSpeed = 0.008f,
+            flowDirection = new Vector2(0.16f, 1f),
+            rippleScale = 12f,
+            normalStrength = 0.18f,
+            waveHeight = 0.008f,
+            foamAmount = 0.08f,
+            shoreDistance = 1.2f,
+            transparency = 0.94f,
+            normalTiling = 24f,
+            refraction = 0.08f,
+            fallbackDepth = 4f,
             bankFoam = 0f,
-            specularStrength = 0.50f,
-            reflectionStrength = 0.65f,
-            reflectionRoughness = 0.22f,
+            specularStrength = 0.60f,
+            reflectionStrength = 0.78f,
+            reflectionRoughness = 0.30f,
             renderQueue = (int)RenderQueue.Transparent + 5,
         };
 
@@ -2958,19 +3000,11 @@ public partial class IslandTerrainGenerator : EditorWindow
         SetupWaterRenderer(swamp, swampMaterial);
 
         BuildRiverSurface(riverMaterial);
-
-        var lagoon = GameObject.CreatePrimitive(PrimitiveType.Plane);
-        lagoon.name = "LagoonWater";
-        lagoon.transform.SetParent(root, false);
-        lagoon.transform.position = new Vector3(1700f, seaLevel + 0.03f, 1250f);
-        lagoon.transform.localScale = new Vector3(30f, 1f, 30f);
-        var lagoonCollider = lagoon.GetComponent<Collider>();
-        if (lagoonCollider != null)
-            UnityEngine.Object.DestroyImmediate(lagoonCollider);
-        SetupWaterRenderer(lagoon, lagoonMaterial);
+        BuildLagoonSurface(lagoonMaterial);
+        PlaceRiverBridgeBoulders();
 
         log.Add("Water: ocean plane at " + seaLevel.ToString("0.0", CultureInfo.InvariantCulture) +
-                " m, swamp pond, river surface and LagoonWater at (1700, 1250). No colliders.");
+                " m, swamp pond, widened river with waterfall and deep pool, irregular LagoonWater shoreline. No water colliders.");
     }
 
     void SetupWaterRenderer(GameObject go, Material material)
@@ -3264,10 +3298,246 @@ public partial class IslandTerrainGenerator : EditorWindow
         filter.sharedMesh = mesh;
         go.AddComponent<MeshRenderer>();
         SetupWaterRenderer(go, material);
+        BuildRiverWaterfall(material, pts, water, width);
 
         log.Add(string.Format(CultureInfo.InvariantCulture,
             "River surface: {0} cross sections, {1} triangles, water {2:0.00}-{3:0.00} m.",
             pts.Count, tris.Count / 3, minWater, maxWater));
+    }
+
+    void BuildRiverWaterfall(Material material, List<Vector2> points, List<float> water, List<float> widths)
+    {
+        if (riverWaterfallIndex <= 0 || riverWaterfallIndex >= points.Count ||
+            riverWaterfallIndex >= water.Count || riverWaterfallIndex >= widths.Count)
+            return;
+
+        float top = water[riverWaterfallIndex - 1] + riverSurfaceOffset;
+        float bottom = water[riverWaterfallIndex] + riverSurfaceOffset;
+        if (top - bottom < 0.35f)
+        {
+            warnings.Add("River waterfall was omitted because the generated drop is below 0.35 m.");
+            return;
+        }
+
+        Vector2 previous = points[riverWaterfallIndex - 1];
+        Vector2 next = points[Mathf.Min(points.Count - 1, riverWaterfallIndex + 1)];
+        Vector2 direction = (next - previous).normalized;
+        if (direction.sqrMagnitude < 0.0001f)
+            return;
+        Vector2 side = new Vector2(-direction.y, direction.x) *
+                       (widths[riverWaterfallIndex] * 0.5f * riverSurfaceWidthScale);
+        Vector2 center = points[riverWaterfallIndex];
+
+        var mesh = new Mesh { name = "RiverWaterfallSurface" };
+        mesh.vertices = new[]
+        {
+            new Vector3(center.x + side.x, top, center.y + side.y),
+            new Vector3(center.x - side.x, top, center.y - side.y),
+            new Vector3(center.x + side.x, bottom, center.y + side.y),
+            new Vector3(center.x - side.x, bottom, center.y - side.y),
+        };
+        mesh.uv = new[] { Vector2.zero, Vector2.right, Vector2.up, Vector2.one };
+        float depth = top - bottom;
+        mesh.SetUVs(1, new List<Vector2>
+        {
+            new Vector2(depth, 0f), new Vector2(depth, 0f),
+            new Vector2(depth, 0f), new Vector2(depth, 0f),
+        });
+        mesh.triangles = new[] { 0, 2, 1, 1, 2, 3 };
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+
+        Transform old = root.Find("RiverWaterfall");
+        if (old != null)
+            UnityEngine.Object.DestroyImmediate(old.gameObject);
+        var waterfall = new GameObject("RiverWaterfall");
+        waterfall.transform.SetParent(root, false);
+        var filter = waterfall.AddComponent<MeshFilter>();
+        filter.sharedMesh = mesh;
+        waterfall.AddComponent<MeshRenderer>();
+        SetupWaterRenderer(waterfall, material);
+        log.Add(string.Format(CultureInfo.InvariantCulture,
+            "River waterfall: {0:0.00} m drop at ({1:0.0}, {2:0.0}), channel width {3:0.0} m.",
+            depth, center.x, center.y, side.magnitude * 2f));
+    }
+
+    void BuildLagoonSurface(Material material)
+    {
+        const int segments = 96;
+        const int radialRings = 8;
+        const float centerX = 1700f;
+        const float centerZ = 1250f;
+        float surfaceHeight = seaLevel + 0.03f;
+        var shoreline = new float[segments];
+        for (int i = 0; i < segments; i++)
+        {
+            float angle = i * Mathf.PI * 2f / segments;
+            Vector2 direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+            float radius = 240f;
+            for (float distance = 30f; distance <= 240f; distance += 2f)
+            {
+                float height = FinalHeight(centerX + direction.x * distance,
+                                           centerZ + direction.y * distance);
+                if (height >= surfaceHeight)
+                {
+                    radius = Mathf.Max(25f, distance - 1.5f);
+                    break;
+                }
+            }
+            shoreline[i] = radius;
+        }
+
+        var vertices = new List<Vector3>(1 + segments * radialRings);
+        var uvs = new List<Vector2>(1 + segments * radialRings);
+        var depthUvs = new List<Vector2>(1 + segments * radialRings);
+        vertices.Add(new Vector3(centerX, surfaceHeight, centerZ));
+        uvs.Add(new Vector2(0.5f, 0.5f));
+        depthUvs.Add(new Vector2(Mathf.Max(0.02f, surfaceHeight - FinalHeight(centerX, centerZ)), 0f));
+
+        for (int ring = 1; ring <= radialRings; ring++)
+        {
+            float ringFraction = ring / (float)radialRings;
+            for (int i = 0; i < segments; i++)
+            {
+                float angle = i * Mathf.PI * 2f / segments;
+                float radius = shoreline[i] * ringFraction;
+                float x = centerX + Mathf.Cos(angle) * radius;
+                float z = centerZ + Mathf.Sin(angle) * radius;
+                vertices.Add(new Vector3(x, surfaceHeight, z));
+                uvs.Add(new Vector2(0.5f + (x - centerX) / 500f, 0.5f + (z - centerZ) / 500f));
+                depthUvs.Add(new Vector2(Mathf.Max(0.02f, surfaceHeight - FinalHeight(x, z)), 0f));
+            }
+        }
+
+        var triangles = new List<int>(segments * radialRings * 6);
+        for (int i = 0; i < segments; i++)
+        {
+            int next = (i + 1) % segments;
+            triangles.Add(0);
+            triangles.Add(1 + next);
+            triangles.Add(1 + i);
+        }
+        for (int ring = 1; ring < radialRings; ring++)
+        {
+            int innerStart = 1 + (ring - 1) * segments;
+            int outerStart = 1 + ring * segments;
+            for (int i = 0; i < segments; i++)
+            {
+                int next = (i + 1) % segments;
+                int inner = innerStart + i;
+                int innerNext = innerStart + next;
+                int outer = outerStart + i;
+                int outerNext = outerStart + next;
+                triangles.Add(inner);
+                triangles.Add(outerNext);
+                triangles.Add(outer);
+                triangles.Add(inner);
+                triangles.Add(innerNext);
+                triangles.Add(outerNext);
+            }
+        }
+
+        var mesh = new Mesh { name = "LagoonWaterSurface" };
+        mesh.SetVertices(vertices);
+        mesh.SetUVs(0, uvs);
+        mesh.SetUVs(1, depthUvs);
+        mesh.SetTriangles(triangles, 0);
+        var normals = new Vector3[vertices.Count];
+        for (int i = 0; i < normals.Length; i++)
+            normals[i] = Vector3.up;
+        mesh.normals = normals;
+        mesh.RecalculateBounds();
+
+        string meshPath = MeshFolder + "/LagoonWaterSurface.asset";
+        AssetDatabase.DeleteAsset(meshPath);
+        AssetDatabase.CreateAsset(mesh, meshPath);
+        var lagoon = new GameObject("LagoonWater");
+        lagoon.transform.SetParent(root, false);
+        var filter = lagoon.AddComponent<MeshFilter>();
+        filter.sharedMesh = mesh;
+        lagoon.AddComponent<MeshRenderer>();
+        SetupWaterRenderer(lagoon, material);
+        log.Add("Lagoon shoreline: irregular 96-point waterline follows the carved basin; surface level " +
+                surfaceHeight.ToString("0.00", CultureInfo.InvariantCulture) + " m.");
+    }
+
+    void PlaceRiverBridgeBoulders()
+    {
+        if (riverDeepPoolIndex < 0 || riverSurfacePoints == null || riverSurfaceWidth == null ||
+            riverDeepPoolIndex >= riverSurfacePoints.Count || riverDeepPoolIndex >= riverSurfaceWidth.Count)
+        {
+            warnings.Add("Bridge boulders were not placed because the deep-pool center is unavailable.");
+            return;
+        }
+
+        List<GameObject> prefabs = LoadPrefabList(RockPaths);
+        if (prefabs.Count == 0)
+        {
+            warnings.Add("Bridge-pool boulders were not placed because no URP-safe rock prefab was available.");
+            return;
+        }
+
+        var group = new GameObject("RiverBridgeBoulders");
+        group.transform.SetParent(root, false);
+        int placed = 0;
+        for (int sideSign = -1; sideSign <= 1; sideSign += 2)
+        {
+            for (int bankIndex = -1; bankIndex <= 1; bankIndex += 2)
+            {
+                int sample = Mathf.Clamp(riverDeepPoolIndex + bankIndex * 4, 1, riverSurfacePoints.Count - 2);
+                Vector2 before = riverSurfacePoints[sample - 1];
+                Vector2 after = riverSurfacePoints[sample + 1];
+                Vector2 direction = (after - before).normalized;
+                if (direction.sqrMagnitude < 0.0001f)
+                    continue;
+                Vector2 side = new Vector2(-direction.y, direction.x);
+                float halfWidth = riverSurfaceWidth[sample] * 0.5f * riverSurfaceWidthScale;
+                Vector2 position = riverSurfacePoints[sample] + side * (sideSign * (halfWidth + 3f));
+                float x = position.x;
+                float z = position.y;
+                if (x < 0f || z < 0f || x >= terrainSize || z >= terrainSize)
+                    continue;
+
+                int seedIndex = placed + 1;
+                int prefabIndex = Mathf.Min(prefabs.Count - 1,
+                    Mathf.FloorToInt(Rand01(seedIndex, sideSign, seed + 1703) * prefabs.Count));
+                GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(prefabs[prefabIndex], group.transform);
+                if (instance == null)
+                    continue;
+                float scale = 2.2f + Rand01(seedIndex, bankIndex, seed + 1709) * 0.9f;
+                instance.transform.position = new Vector3(x, FinalHeight(x, z) - 0.25f * scale, z);
+                instance.transform.rotation = Quaternion.Euler(0f,
+                    Rand01(seedIndex, sideSign, seed + 1721) * 360f, 0f);
+                instance.transform.localScale = Vector3.one * scale;
+                instance.name = "BridgeBankBoulder_" + (sideSign < 0 ? "Left_" : "Right_") +
+                                (bankIndex < 0 ? "Upstream" : "Downstream");
+                EnsureCollider(instance);
+                placed++;
+            }
+        }
+
+        counts["riverBridgeBoulders"] = placed;
+        log.Add("Deep-pool bridge boulders: " + placed + " placed (two on each bank requested) around the deep pool.");
+        if (placed != 4)
+            warnings.Add("Only " + placed + " of 4 requested deep-pool bridge boulders could be placed.");
+    }
+
+    static int FindNearestDistanceIndex(float[] distances, float target)
+    {
+        if (distances == null || distances.Length == 0)
+            return -1;
+        int nearest = 0;
+        float closest = Mathf.Abs(distances[0] - target);
+        for (int i = 1; i < distances.Length; i++)
+        {
+            float delta = Mathf.Abs(distances[i] - target);
+            if (delta < closest)
+            {
+                closest = delta;
+                nearest = i;
+            }
+        }
+        return nearest;
     }
 
     // ------------------------------------------------------------------
@@ -4734,7 +5004,7 @@ public partial class IslandTerrainGenerator : EditorWindow
                 float riverBankOffset = riverDist != null && riverHalf[cellIndex] > 0f
                     ? riverDist[cellIndex] - riverHalf[cellIndex]
                     : float.MaxValue;
-                bool nearRiverBank = riverBankOffset >= 0.8f && riverBankOffset <= 8.5f;
+                bool nearRiverBank = riverBankOffset >= 0.8f && riverBankOffset <= 18f;
                 bool nearWadingBank = nearRiverBank && IsNearWadingReach(wx, wz, 55f);
                 for (int k = 0; k < count && total < budget; k++)
                 {
@@ -4750,7 +5020,7 @@ public partial class IslandTerrainGenerator : EditorWindow
                         layer = shortGrassPrototypes[(int)(hash % (uint)shortGrassPrototypes.Count)];
                         wadingReachGrassInstances++;
                     }
-                    else if (nearRiverBank && shortGrassPrototypes.Count > 0 && hash % 100u < 55u)
+                    else if (nearRiverBank && shortGrassPrototypes.Count > 0 && hash % 100u < 82u)
                     {
                         layer = shortGrassPrototypes[(int)(hash % (uint)shortGrassPrototypes.Count)];
                         riverBankGrassInstances++;
@@ -4868,7 +5138,7 @@ public partial class IslandTerrainGenerator : EditorWindow
         float riverBankOffset = riverDist != null && riverHalf[idx] > 0f
             ? riverDist[idx] - riverHalf[idx]
             : float.MaxValue;
-        bool nearRiverBank = riverBankOffset >= 0.8f && riverBankOffset <= 8.5f;
+        bool nearRiverBank = riverBankOffset >= 0.8f && riverBankOffset <= 18f;
         bool nearWadingBank = nearRiverBank && IsNearWadingReach(wx, wz, 55f);
         LayerWeights(wx, wz);
         if (weights[0] > 0.05f || weights[1] > 0.02f || weights[5] > 0.05f ||

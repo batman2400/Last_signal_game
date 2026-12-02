@@ -3159,6 +3159,13 @@ public partial class IslandTerrainGenerator : EditorWindow
     {
         if (riverSurfacePoints == null || riverSurfacePoints.Count < 2)
             return;
+        if (riverSurfaceWater == null || riverSurfaceWidth == null ||
+            riverSurfacePoints.Count != riverSurfaceWater.Count ||
+            riverSurfacePoints.Count != riverSurfaceWidth.Count)
+        {
+            AcceptanceError("River water surface data is incomplete before the lagoon mouth.");
+            return;
+        }
 
         var pts = new List<Vector2>();
         var water = new List<float>();
@@ -3173,12 +3180,6 @@ public partial class IslandTerrainGenerator : EditorWindow
 
         if (pts.Count < 2)
             return;
-        if (riverSurfacePoints.Count != riverSurfaceWater.Count ||
-            riverSurfacePoints.Count != riverSurfaceWidth.Count)
-        {
-            AcceptanceError("River water surface data is incomplete before the lagoon mouth.");
-            return;
-        }
 
         var verts = new List<Vector3>(pts.Count * 2);
         var uvs = new List<Vector2>(pts.Count * 2);

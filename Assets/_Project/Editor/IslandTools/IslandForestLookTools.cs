@@ -54,6 +54,15 @@ public partial class IslandTerrainGenerator
 
         WeatherSceneInstaller.AddToGeneratedScene(DefaultScenePath, ForestDayHour, WeatherState.Clear);
 
+        Transform weatherRoot = generatedRoot.transform.Find("IslandWeatherSystem");
+        WeatherController controller = weatherRoot != null ? weatherRoot.GetComponent<WeatherController>() : null;
+        Renderer skyRenderer = weatherRoot != null ? FindNamedRenderer(weatherRoot, "WeatherSkyDome") : null;
+        if (controller == null || skyRenderer == null)
+        {
+            Debug.LogError("[Island] The weather installer did not provide its controller and sky dome; no Forest Day lighting changes were applied.");
+            return;
+        }
+
         Light sun = FindIslandSun(generatedRoot.transform);
         if (sun == null)
         {
@@ -98,18 +107,9 @@ public partial class IslandTerrainGenerator
         volume.priority = 10f;
         volume.sharedProfile = profile;
 
-        Transform weatherRoot = generatedRoot.transform.Find("IslandWeatherSystem");
-        WeatherController controller = weatherRoot != null ? weatherRoot.GetComponent<WeatherController>() : null;
-        Renderer skyRenderer = weatherRoot != null ? FindNamedRenderer(weatherRoot, "WeatherSkyDome") : null;
-        Light moon = weatherRoot != null ? FindNamedLight(weatherRoot, "IslandMoonLight") : null;
-        ParticleSystem rain = weatherRoot != null ? FindNamedParticleSystem(weatherRoot, "IslandRain") : null;
+        Light moon = FindNamedLight(weatherRoot, "IslandMoonLight");
+        ParticleSystem rain = FindNamedParticleSystem(weatherRoot, "IslandRain");
         Transform tobyWind = FindTobyWindTransform(generatedRoot.transform);
-        if (controller == null || skyRenderer == null)
-        {
-            Debug.LogError("[Island] The weather installer did not provide its controller and sky dome; check its reported errors.");
-            return;
-        }
-
         controller.ConfigureReferences(sun, moon, skyRenderer, rain, volume, tobyWind, ForestDayHour, WeatherState.Clear);
         SetForestDaySkyPreview(skyRenderer, sun);
         UpdateExistingTreePrototypes(sceneTerrain.terrainData);
@@ -309,12 +309,9 @@ public partial class IslandTerrainGenerator
         string fileName = treeIndex == 6 ? "ShrubTree_C_ForestDay.prefab" : "ShrubTree_NR_D_ForestDay.prefab";
         string overridePath = TreeOverrideFolder + "/" + fileName;
         EnsureFolder(TreeOverrideFolder);
-        GameObject sourcePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(sourcePath);
+        GameObject sourcePrefab = LoadPrefab(sourcePath);
         if (sourcePrefab == null)
-        {
-            Debug.LogError("[Island] Toby tree prefab was not found: " + sourcePath);
             return null;
-        }
         if (AssetDatabase.LoadAssetAtPath<GameObject>(overridePath) == null && !AssetDatabase.CopyAsset(sourcePath, overridePath))
         {
             Debug.LogError("[Island] Could not create project-owned tree prefab at " + overridePath + ".");
@@ -557,19 +554,27 @@ public partial class IslandTerrainGenerator
             ApplyPads();
             BuildPaths();
 
-            Transform generatedTransform = generatedRoot.transform;
-            Transform existing = generatedTransform.Find("RiverWater");
-            if (existing != null)
-                Undo.DestroyObjectImmediate(existing.gameObject);
+            if (riverSurfacePoints == null || riverSurfaceWater == null || riverSurfaceWidth == null ||
+                riverSurfacePoints.Count < 2 || riverSurfacePoints.Count != riverSurfaceWater.Count ||
+                riverSurfacePoints.Count != riverSurfaceWidth.Count)
+            {
+                Debug.LogError("[Island] Cannot rebuild RiverWater: the reconstructed river surface profile is missing or inconsistent. The existing river was left unchanged.");
+                return;
+            }
 
+            Transform generatedTransform = generatedRoot.transform;
             Texture2D normal = EnsureWaterNormal();
             Material material = EnsureWaterMaterial(CreateRiverWaterProfile(), normal,
                 SupportsWaterSceneTexture(true), SupportsWaterSceneTexture(false));
             if (material == null)
             {
-                Debug.LogError("[Island] Could not build RiverWater because its material could not be created.");
+                Debug.LogError("[Island] Could not build RiverWater because its material could not be created. The existing river was left unchanged.");
                 return;
             }
+
+            Transform existing = generatedTransform.Find("RiverWater");
+            if (existing != null)
+                Undo.DestroyObjectImmediate(existing.gameObject);
 
             root = generatedTransform;
             BuildRiverSurface(material);

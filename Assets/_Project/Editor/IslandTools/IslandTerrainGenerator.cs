@@ -762,6 +762,19 @@ public class IslandTerrainGenerator : EditorWindow
     // ------------------------------------------------------------------
     // Height sampling
     // ------------------------------------------------------------------
+    /// <summary>
+    /// Height sampled from the final TerrainData after SetHeights(). Use this for anything
+    /// placed as a world object (trees, markers, flowers, props) so it matches the rendered
+    /// terrain exactly, including the 16-bit heightmap quantisation.
+    /// </summary>
+    float FinalHeight(float wx, float wz)
+    {
+        if (terrainData != null && terrainData.size.y > 0f)
+            return terrainData.GetInterpolatedHeight(
+                Mathf.Clamp01(wx / terrainSize), Mathf.Clamp01(wz / terrainSize));
+        return HeightAt(wx, wz);
+    }
+
     float HeightAt(float wx, float wz)
     {
         if (heights == null)
@@ -2325,7 +2338,7 @@ public class IslandTerrainGenerator : EditorWindow
     {
         var go = new GameObject(name);
         go.transform.SetParent(parent, false);
-        go.transform.position = new Vector3(x, HeightAt(x, z), z);
+        go.transform.position = new Vector3(x, FinalHeight(x, z), z);
     }
 
     // ------------------------------------------------------------------
@@ -2477,6 +2490,9 @@ public class IslandTerrainGenerator : EditorWindow
             warnings.Add("Tree instance count exceeds the 60000 PC budget.");
         if (terrainData.detailPrototypes.Length > 16)
             warnings.Add("Detail prototype count exceeds Unity's 16-prototype limit.");
+
+        ValidateTreeGrounding();
+        LogTreeRegions();
 
         Vector3 expectedSize = new Vector3(terrainSize, terrainHeight, terrainSize);
         if ((terrainData.size - expectedSize).sqrMagnitude > 0.0001f ||
@@ -2680,6 +2696,93 @@ public class IslandTerrainGenerator : EditorWindow
                             "% of land beyond 30 m from the shoreline (limit 1%).");
     }
 
+    void ValidateTreeGrounding()
+    {
+        var instances = terrainData.treeInstances;
+        if (instances == null || instances.Length == 0)
+        {
+            log.Add("Tree grounding: no tree instances to validate.");
+            return;
+        }
+
+        float min = float.MaxValue;
+        float max = float.MinValue;
+        double sum = 0d;
+        double sumAbs = 0d;
+        int below = 0;
+        int above = 0;
+
+        for (int i = 0; i < instances.Length; i++)
+        {
+            var instance = instances[i];
+            float planted = instance.position.y * terrainData.size.y;
+            float ground = terrainData.GetInterpolatedHeight(instance.position.x, instance.position.z);
+            float error = planted - ground;
+
+            min = Mathf.Min(min, error);
+            max = Mathf.Max(max, error);
+            sum += error;
+            sumAbs += Mathf.Abs(error);
+            if (error < -0.5f)
+                below++;
+            else if (error > 0.5f)
+                above++;
+        }
+
+        float mean = (float)(sum / instances.Length);
+        float meanAbs = (float)(sumAbs / instances.Length);
+        log.Add(string.Format(CultureInfo.InvariantCulture,
+            "Tree grounding: {0} instances, error min {1:+0.00;-0.00;0.00} m, max {2:+0.00;-0.00;0.00} m, " +
+            "mean {3:+0.00;-0.00;0.00} m, mean |error| {4:0.00} m, more than 0.5 m below ground {5}, above ground {6}.",
+            instances.Length, min, max, mean, meanAbs, below, above));
+
+        if (below > 0 || above > 0)
+            AcceptanceError("Tree grounding: " + below + " tree(s) more than 0.5 m below ground and " +
+                            above + " more than 0.5 m above ground (max |error| " +
+                            Mathf.Max(Mathf.Abs(min), Mathf.Abs(max)).ToString("0.00", CultureInfo.InvariantCulture) + " m).");
+    }
+
+    void LogTreeRegions()
+    {
+        var instances = terrainData.treeInstances;
+        int jungle = 0, valley = 0, mountain = 0, swamp = 0, beach = 0;
+        if (instances != null)
+        {
+            for (int i = 0; i < instances.Length; i++)
+            {
+                float wx = instances[i].position.x * terrainSize;
+                float wz = instances[i].position.z * terrainSize;
+                switch (TreeRegionName(wx, wz))
+                {
+                    case "swamp": swamp++; break;
+                    case "beach": beach++; break;
+                    case "mountain": mountain++; break;
+                    case "valley": valley++; break;
+                    default: jungle++; break;
+                }
+            }
+        }
+
+        int total = jungle + valley + mountain + swamp + beach;
+        log.Add(string.Format(CultureInfo.InvariantCulture,
+            "Tree regions: jungle {0}, valley {1}, mountain {2}, swamp {3}, beach {4} (total {5}).",
+            jungle, valley, mountain, swamp, beach, total));
+    }
+
+    string TreeRegionName(float wx, float wz)
+    {
+        if (SwampMask(wx, wz) > 0.3f)
+            return "swamp";
+        float h = FinalHeight(wx, wz);
+        if (h < seaLevel + 8f)
+            return "beach";
+        if (h >= 95f)
+            return "mountain";
+        if (ValleyMask(wx, wz) > 0.5f)
+            return "valley";
+        return "jungle";
+    }
+
     void LogMarkerTargets()
     {
         log.Add("Marker targets (12 gameplay markers, target vs final):");
@@ -2699,7 +2802,7 @@ public class IslandTerrainGenerator : EditorWindow
 
     void LogMarkerTarget(string name, float x, float z, float target)
     {
-        float final = HeightAt(x, z);
+        float final = FinalHeight(x, z);
         if (float.IsNaN(target))
         {
             log.Add(string.Format(CultureInfo.InvariantCulture,
@@ -2715,7 +2818,7 @@ public class IslandTerrainGenerator : EditorWindow
     {
         log.Add(string.Format(CultureInfo.InvariantCulture,
             "Marker {0} at ({1:0}, {2:0}) height {3:0.00} m (normalized {4:0.0000}).",
-            name, x, z, HeightAt(x, z), HeightAt(x, z) / terrainHeight));
+            name, x, z, FinalHeight(x, z), FinalHeight(x, z) / terrainHeight));
     }
 
     // ------------------------------------------------------------------
@@ -2933,9 +3036,14 @@ public class IslandTerrainGenerator : EditorWindow
                 continue;
 
             float scale = 0.85f + (float)rng.NextDouble() * 0.55f;
+            // TreeInstance.position is normalised 0..1 on every axis. Sample the final
+            // TerrainData surface and convert metres back to the 0..1 height axis.
+            float nx = wx / terrainSize;
+            float nz = wz / terrainSize;
+            float ny = terrainData.GetInterpolatedHeight(nx, nz) / terrainData.size.y;
             var instance = new TreeInstance
             {
-                position = new Vector3(wx / terrainSize, 0f, wz / terrainSize),
+                position = new Vector3(nx, ny, nz),
                 widthScale = scale,
                 heightScale = scale * (0.9f + (float)rng.NextDouble() * 0.3f),
                 rotation = (float)rng.NextDouble() * Mathf.PI * 2f,
@@ -3271,7 +3379,7 @@ public class IslandTerrainGenerator : EditorWindow
                     continue;
 
                 float scale = 0.8f + (float)rng.NextDouble() * 0.45f;
-                instance.transform.position = new Vector3(wx, HeightAt(wx, wz), wz);
+                instance.transform.position = new Vector3(wx, FinalHeight(wx, wz), wz);
                 instance.transform.rotation = Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
                 instance.transform.localScale = Vector3.one * scale;
                 instance.name = prefab.name + "_" + placed.ToString("0000");
@@ -3498,7 +3606,7 @@ public class IslandTerrainGenerator : EditorWindow
             attempts++;
             float wx = 30f + (float)rng.NextDouble() * (terrainSize - 60f);
             float wz = 30f + (float)rng.NextDouble() * (terrainSize - 60f);
-            float h = HeightAt(wx, wz);
+            float h = FinalHeight(wx, wz);
             if (h < seaLevel - 1f)
                 continue;
 
@@ -3555,7 +3663,7 @@ public class IslandTerrainGenerator : EditorWindow
                            ((float)rng.NextDouble() * 34f - 16f);
             float wx = cx + dir.x * radius;
             float wz = cz + dir.z * radius;
-            float h = HeightAt(wx, wz);
+            float h = FinalHeight(wx, wz);
             if (h < seaLevel - 6f)
                 continue;
             if (PadInfluence(wx, wz) > 0.02f)

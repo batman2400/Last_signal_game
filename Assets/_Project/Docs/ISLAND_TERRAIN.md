@@ -1,17 +1,21 @@
-# Island vertical slice — terrain, vegetation, rocks and zone markers
+# Archived island vertical slice builder notes
+
+> **Archived, not current:** this page describes the removed `IslandVerticalSlice.unity` scene and its
+> legacy builder. Its build and tree-count menu commands are disabled. The only island scene is
+> `Assets/_Project/Scenes/IslandTerrain_Generated.unity`; use `IslandTerrain_README.md` for the
+> current generator and the **Tools > Island > Re-apply Grass and Meadow** workflow.
 
 Builder: `Assets/_Project/Editor/IslandTools/IslandSceneBuilder.cs`
 Assembly: `LastSignal.IslandTools` (isolated `Editor` asmdef, so it keeps compiling even if a
 third-party pack in the project fails to compile).
 
-## Menu path
+## Retired menu commands
 
-```
-LastSignal ▸ Build Island Terrain, Vegetation & Zone Markers
-LastSignal ▸ Report Island Tree Counts
-```
+The former `Build Island Terrain, Vegetation & Zone Markers` and `Report Island Tree Counts`
+commands are no longer available. This legacy builder must not be used to create or inspect the
+current generated island.
 
-## What it does
+## Historical behavior (not current)
 
 Opening the menu builds the island dressing **into the existing scene**
 `Assets/_Project/Scenes/IslandVerticalSlice.unity`.
@@ -120,14 +124,12 @@ the builder if your zone list differs.
 and `Build Act 2` menu items and blocks Play Mode. The island builder is isolated in its own
 asmdef, so it is unaffected. Resolution is a separate decision (exclude or remove the DBK pack).
 
-## How to run
+## Current island workflow
 
-1. Save any unsaved scene edits (`Ctrl+S`).
-2. `LastSignal ▸ Build Island Terrain, Vegetation & Zone Markers`.
-3. Wait for the progress bar (tree splat + 800 scene props ≈ 1–3 min).
-4. Open `Assets/_Project/Island/REPORT.md` for the real counts.
+Do not run this archived builder. Open `Assets/_Project/Scenes/IslandTerrain_Generated.unity`
+and follow the generation or grass-only re-apply instructions in `IslandTerrain_README.md`.
 
-## What to check in the Editor
+## Historical Editor checks (not applicable to the current scene)
 
 1. **Terrain** — `World/IslandGenerated/IslandTerrain` exists, has `Island_TerrainLit` material and
    paints grass / moss / dirt / sand with no pink.

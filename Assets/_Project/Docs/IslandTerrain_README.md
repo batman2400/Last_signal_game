@@ -147,6 +147,44 @@ stops with a Console error.
 
 ---
 
+## Scene cleanup and grass-only re-apply
+
+`Assets/_Project/Scenes/IslandTerrain_Generated.unity` is the only island scene. The old
+`IslandVerticalSlice.unity` scene and its exclusive legacy TerrainData, baked detail prefabs,
+placeholder materials, and scene-only materials were removed because the current generated
+island uses a separate TerrainData and generator output. The legacy `IslandSceneBuilder` code
+remains for reference, but its build and tree-count menu commands are disabled so it cannot
+recreate or inspect the obsolete scene. Shared materials used by other scenes were retained.
+
+To refresh grass without regenerating the island:
+
+1. Open `IslandTerrain_Generated.unity` and make it the active scene.
+2. Choose **Tools > Island > Re-apply Grass and Meadow**.
+3. The command checks the scene path, generator marker, Terrain, TerrainData asset, and the
+   saved generation report before proceeding. It reuses the report seed and the generator's
+   current settings to rebuild only the terrain detail prototypes and detail maps. It does not
+   write heights, alphamaps, trees, water, paths, pads, or markers.
+4. Before modifying TerrainData it copies the asset to
+   `Assets/_Project/Terrain/Backups/IslandTerrainData_<timestamp>.asset`, registers Undo, then
+   saves the TerrainData and scene. It enables `drawTreesAndFoliage`, sets detail distance to
+   150 m and density to 1, and ignores Quality settings for terrain details.
+5. Check the Console for counts per detail prototype and region, the GrassBig/tall meadow and
+   valley totals, river-bank and wading-reach grass totals, and the exclusion validation. The
+   command reports `[Island] ACCEPTANCE FAIL` if fewer than 100,000 detail instances are
+   generated or if any occupied detail cell overlaps a path, pad, river/water exclusion, or
+   slope above 35 degrees. All 16 grass/fern detail prototypes are required.
+
+The project currently stores the seed and basic terrain dimensions in its older generation
+report. For exact parity after a custom generation, keep the generator's geometry and detail
+settings at the values used for that generation; the grass-only command does not regenerate or
+infer missing custom parameters from the TerrainData.
+
+In the Editor, confirm the valley still has tall GrassBig meadow, short grass is visible along
+the river banks and shallow reaches, paths/pads/water remain clear, and details render out to
+150 m with Quality overrides ignored. Unity visual validation is still required.
+
+---
+
 ## What gets created
 
 ### Scene hierarchy

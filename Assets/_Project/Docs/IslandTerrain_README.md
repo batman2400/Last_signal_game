@@ -275,8 +275,10 @@ path grading.
 
 ## River
 
-The river runs from the mountain spring at `(760, 1452)` through the only ford at
-`(900, 880)` to the lagoon mouth at `(1700, 1250)`. Coarse anchors describe that route;
+The river runs from the mountain spring at `(760, 1452)` through the ford at `(900, 880)`
+to the lagoon mouth at `(1700, 1250)`. In addition to the ford, two designated shallow
+wading reaches are blended into the upstream and downstream course for optional player
+crossings; authored trails still cross only at the ford. Coarse anchors describe the route;
 `BuildRiverCourse()` turns them into a dense (~3 m) course:
 
 - The anchors are rounded (`SmoothPointList`) and then offset sideways by a seeded,
@@ -285,25 +287,34 @@ The river runs from the mountain spring at `(760, 1452)` through the only ford a
   ford and lagoon points stay pinned.
 - Width is modulated around the 6 m default and clamped to **4-10 m**, so narrow runs
   alternate with wider pools. Depth uses the same low-frequency variation around 1.4 m.
+- Two smooth wading reaches blend to a configurable **0.38 m** channel depth (slider range
+  0.2-0.55 m). They are broad enough to cross on foot but remain unpaved riverbed; the ford
+  remains the only authored trail crossing.
 - Within 14-46 m of the ford the course blends to the **20 m wide, 0.35 m deep** gravel
   bar, so the ford is a local widening rather than a separate straight section.
 
 `CarveRiver()` resamples the course at 4 m and stamps it as a channel:
 
 - Water follows the ground, is forced downhill (max 3 cm per step, then 6 mm per step),
-  and is smoothed. The mouth is capped at `seaLevel + 0.05 m`.
+  and is smoothed. The final eight samples blend into the lagoon/ocean join; the entire
+  surface is kept at least `seaLevel + 0.03 m` and meets the mouth at `seaLevel + 0.05 m`.
+  This prevents the ribbon from ending below sea level or being cut short before the mouth.
 - The ford pad is **not** carved. Instead the water is raised to a thin sheet about
   2.5 cm over the flat pad and blended back into the upstream/downstream channel over
   8 m, so the crossing stays shallow and walkable.
 - The cross-section is deeper in the centre and shallow at the edges (edge depth is 32 %
   of centre depth), with the flat bed occupying the inner 20-95 % of the half-width and a
-  smooth 9 m bank blend. The carve only ever lowers terrain (`target >= existing` is
-  skipped), and every pad core is excluded.
+  smooth 9 m bank blend. The two wading reaches and ford use their configured shallow
+  depths. The carve only ever lowers terrain (`target >= existing` is skipped), and every
+  pad core is excluded.
+- The terrain layers make a green grass/moss band along the banks; patchy gravel, dirt and
+  rock are confined to the immediate water edge rather than painting the whole bank bare.
 
-The water ribbon mesh is generated from the final carved heights: it stops inside the
-carved bed (92 % of the half-width), clamps itself just under a higher real bank, and
-keeps the thin sheet on the flat ford pad. UV.y is distance along the flow and UV.x is
-across the width; UV1.x stores the local water depth in metres for the shader fallback.
+The water ribbon mesh follows the final carved heights from the source all the way to the
+lagoon mouth, remains inside the carved bed (92 % of the half-width), clamps itself just
+under a higher real bank, and keeps the thin sheet on the flat ford pad. UV.y is distance
+along the flow and UV.x is across the width; UV1.x stores local water depth in metres for
+the shader fallback.
 
 ---
 
@@ -325,9 +336,10 @@ Paths are the **final terrain edit**, applied after pads, river and lagoon:
 4. The corridor is written, read back, re-smoothed, re-snapped and re-clamped four times,
    so the final sampled surface - not just the design line - is inside the limit.
 
-The river may only be crossed at the ford `(900, 880)`. Every route is checked for
-river-segment intersections outside a 60 m ford radius; the count must be zero. Every
-corridor is painted with the Dirt layer, and a path never trenches a pad core.
+The authored trails cross the river only at the ford `(900, 880)`. Two additional
+shallow reaches (one upstream and one downstream) are available for player wading; routes
+are still checked for accidental river-segment intersections outside the 60 m ford radius.
+Every corridor is painted with the Dirt layer, and a path never trenches a pad core.
 `BlockedRoadGate` marks the blocked road start.
 
 ---
@@ -401,9 +413,11 @@ Rules:
   biased toward mature-tree canopy and valley edges, sparse in the Army Camp meadow interior,
   and excluded from paths, pads, beaches, rock, water and steep slopes.
 - Grass and fern detail density uses seeded clump/bare-gap noise. Dry grass is selected in
-  seeded patches; valley meadows prefer taller field grass and path verges prefer shorter
-  grass. The 16-prototype budget is 9 Toby grasses + 2 green field grasses + 2 dry grasses +
-  3 ferns. Flowers remain clustered prefab instances in the valley, clearings and path verges.
+  seeded patches; valley meadows strongly favor the Toby `GrassBig_A/B` prototypes, now
+  scaled to 1.8-2.7 height, while path verges prefer shorter grass. Generation reports the
+  resulting tall-grass instance count. The 16-prototype budget is 7 Toby short/medium grasses
+  + 2 tall Toby grasses + 2 green field grasses + 2 dry grasses + 3 ferns. Flowers remain
+  clustered prefab instances in the valley, clearings and path verges.
 - Ferns are selected on jungle-floor and swamp-edge cells. Flower clusters use prefab
   instances in the valley, clearings and path verges; they avoid paths, pads, beach,
   swamp, rock, mud and water.
@@ -716,10 +730,11 @@ executed in this change.
       prototypes, sapling clusters and understory layers; inspect prototype/region/age and
       species counts. In Terrain Inspector > Paint Details, confirm the expected detail
       prototypes are listed (at most 16), then inspect the terrain close-up for dense but
-      patchy green/dry grass, taller meadow grass, shorter path-edge grass, ferns and flower
-      clusters. Confirm exclusion violations are zero, tree-grounding error is zero (or within
-      the reported tolerance), and no trees/details appear on paths, pads, river, water or
-      slopes above 35 degrees. Check no vegetation is pink and check frame rate.
+      patchy green/dry grass, clearly tall GrassBig meadow clumps, shorter path-edge grass,
+      ferns and flower clusters. Confirm the generation report has a non-zero tall-grass
+      count in the valley. Confirm exclusion violations are zero, tree-grounding error is zero
+      (or within the reported tolerance), and no trees/details appear on paths, pads, river,
+      water or slopes above 35 degrees. Check no vegetation is pink and check frame rate.
 11. **Water and boundary**: confirm Ocean, SwampWater, RiverWater and LagoonWater exist
     with **no colliders**; confirm `OceanBoundary` has 72 walls and that walking into the
     sea is blocked while the beach is still walkable.
@@ -727,9 +742,11 @@ executed in this change.
     `LastSignal/Island Water` (not URP Lit). Play/Scene view should show moving ripples,
     turquoise shallow to dark green deep river water, bank foam along the river, slow
     broad ocean waves, calm lagoon ripples and an almost still dark swamp. Check the river
-    is not flat/blue, does not extend past its banks and steps down with the channel. On
-    the PC quality level the depth texture gives shoreline foam; on mobile the shader
-    uses the UV1 depth fallback.
+    is not flat/blue, is continuous from spring to lagoon/ocean, and meets sea level without
+    a dry gap. Check both designated 0.38 m wading reaches and the ford are visibly shallow
+    enough to wade, and the river banks read green rather than bare dirt/rock. On the PC
+    quality level the depth texture gives shoreline foam; on mobile the shader uses the UV1
+    depth fallback.
 13. **Map**: open `Assets/_Project/Textures/IslandMap.png`; north is up.
 14. **URP**: SRP Batcher stays enabled (project setting, not changed by the tool). Inspect
      `Assets/_Project/Terrain/Materials/Details/` and confirm each generated detail material

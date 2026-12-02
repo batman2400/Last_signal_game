@@ -99,6 +99,7 @@ public class IslandTerrainGenerator : EditorWindow
     [SerializeField] float riverDepth = 1.4f;
     [SerializeField] float fordWidth = 20f;
     [SerializeField] float fordDepth = 0.35f;
+    [SerializeField, Range(0.2f, 0.55f)] float riverWadingDepth = 0.38f;
     [SerializeField] float lagoonFloor = 7.5f;
 
     // ------------------------------------------------------------------
@@ -315,8 +316,8 @@ public class IslandTerrainGenerator : EditorWindow
     const string TobyFlowerFolder =
         "Assets/Toby Fredson/The Toby Foliage Engine/(TTFE)_Demo/Prefabs/Prefabs_Vegetation/Vegetation_Plants/VP_Flowers/";
 
-    // Detail prototype order: Toby grass (0-8), TDRP grass and dry grass (9-12), ferns (13-15).
-    // That is exactly Unity's 16-prototype budget, so flowers are scene prefabs.
+    // Detail prototype order: 7 Toby short/medium grasses, 2 explicitly tall Toby grasses,
+    // 2 TDRP field grasses, 2 dry grasses and 3 ferns (Unity's 16-prototype limit).
     static readonly string[] DetailGrassPaths =
     {
         TobyGrassFolder + "GrassMedium_A.prefab",
@@ -326,6 +327,10 @@ public class IslandTerrainGenerator : EditorWindow
         TobyGrassFolder + "GrassShort_B.prefab",
         TobyGrassFolder + "GrassShort_C.prefab",
         TobyGrassFolder + "GrassShort_D.prefab",
+    };
+
+    static readonly string[] DetailTallGrassPaths =
+    {
         TobyGrassFolder + "GrassBig_A.prefab",
         TobyGrassFolder + "GrassBig_B.prefab",
     };
@@ -500,6 +505,7 @@ public class IslandTerrainGenerator : EditorWindow
             riverDepth = EditorGUILayout.Slider("River Depth (m)", riverDepth, 0.6f, 3f);
             fordWidth = EditorGUILayout.Slider("Ford Width (m)", fordWidth, 10f, 40f);
             fordDepth = EditorGUILayout.Slider("Ford Depth (m)", fordDepth, 0.1f, 1f);
+            riverWadingDepth = EditorGUILayout.Slider("Wading Sections Depth (m)", riverWadingDepth, 0.2f, 0.55f);
             lagoonFloor = EditorGUILayout.Slider("Lagoon Floor (m)", lagoonFloor, 2f, 14f);
             EditorGUI.indentLevel--;
         }
@@ -805,11 +811,12 @@ public class IslandTerrainGenerator : EditorWindow
             new RiverPoint { p = new Vector2(1700f, 1250f), width = riverWidth * 1.70f, depth = riverDepth * 0.90f },
         };
 
-        AppendRiverCourse(upper, 11, false, 19f, 8f);
-        AppendRiverCourse(lower, 23, true, 25f, 10f);
+        AppendRiverCourse(upper, 11, false, 19f, 8f, 0.63f);
+        AppendRiverCourse(lower, 23, true, 25f, 10f, 0.57f);
     }
 
-    void AppendRiverCourse(RiverPoint[] anchors, int salt, bool skipFirst, float bendA, float bendB)
+    void AppendRiverCourse(RiverPoint[] anchors, int salt, bool skipFirst, float bendA, float bendB,
+        float wadingCenterT)
     {
         if (anchors == null || anchors.Length < 2)
             return;
@@ -880,6 +887,10 @@ public class IslandTerrainGenerator : EditorWindow
             float width = Mathf.Clamp(baseWidth[i] * widthMod, 4f, 10f);
             float depth = Mathf.Max(0.5f, baseDepth[i] *
                 (0.86f + 0.24f * Mathf.Sin(t * Mathf.PI * 2f * 0.90f + phaseDepth)));
+
+            // Blend two broad, marked wading reaches into the otherwise deeper channel.
+            float wadingBlend = 1f - SmoothRange(0.018f, 0.055f, Mathf.Abs(t - wadingCenterT));
+            depth = Mathf.Lerp(depth, riverWadingDepth, wadingBlend);
 
             // The ford is a locally widened, shallow gravel bar.
             float fordBlend = 1f - SmoothRange(14f, 46f, Vector2.Distance(point, ford));
@@ -2028,9 +2039,11 @@ public class IslandTerrainGenerator : EditorWindow
             water[i] = Mathf.Min(water[i], water[i - 1] - 0.006f);
 
         int last = water.Count - 1;
-        water[last] = Mathf.Min(water[last], seaLevel + 0.05f);
+        water[last] = seaLevel + 0.05f;
         for (int i = last - 1; i >= Mathf.Max(0, last - 8); i--)
             water[i] = Mathf.Lerp(water[i], water[last], (last - i) / 9f);
+        for (int i = 0; i < water.Count; i++)
+            water[i] = Mathf.Max(water[i], seaLevel + 0.03f);
 
         // The ford pad is deliberately not carved, so a water surface that follows the
         // pre-carve ground would be buried under the flat pad. Raise the water to a thin
@@ -2122,8 +2135,8 @@ public class IslandTerrainGenerator : EditorWindow
         riverSurfaceWidth = width;
 
         log.Add(string.Format(CultureInfo.InvariantCulture,
-            "River: {0} samples, mouth water {1:0.0} m, ford width {2:0} m / depth {3:0.00} m",
-            pts.Count, water[water.Count - 1], fordWidth, fordDepth));
+            "River: {0} samples, mouth water {1:0.00} m (sea level + {2:0.00} m), ford width {3:0} m / depth {4:0.00} m, two wading reaches at {5:0.00} m depth",
+            pts.Count, water[water.Count - 1], water[water.Count - 1] - seaLevel, fordWidth, fordDepth, riverWadingDepth));
     }
 
     void SmoothList(List<float> values, int radius)
@@ -2451,10 +2464,17 @@ public class IslandTerrainGenerator : EditorWindow
             riverBankRock = edgeBand * rocky * 0.65f;
         }
 
+        float greenRiverBank = riverHalfWidth > 0.01f
+            ? SmoothRange(riverHalfWidth + 1f, riverHalfWidth + 5f, riverDistance) *
+              (1f - SmoothRange(riverHalfWidth + 18f, riverHalfWidth + 36f, riverDistance))
+            : 0f;
+        riverBankDirt *= 1f - greenRiverBank * 0.85f;
+        riverBankRock *= 1f - greenRiverBank * 0.65f;
         float rock = Mathf.Max(
             Mathf.Max(SmoothRange(31f, 44f, slope), SmoothRange(138f, 168f, height)),
             riverBankRock);
         float mudRiver = (1f - SmoothRange(riverHalfWidth, riverHalfWidth + 6f, riverDistance)) * 0.55f;
+        mudRiver *= 1f - greenRiverBank * 0.7f;
         float mud = Mathf.Max(swamp * 0.95f, mudRiver);
         mud *= 1f - rock * 0.6f;
 
@@ -2854,8 +2874,6 @@ public class IslandTerrainGenerator : EditorWindow
 
         for (int i = 0; i < riverSurfacePoints.Count; i++)
         {
-            if (riverSurfaceWater[i] < seaLevel - 0.1f)
-                break;
             pts.Add(riverSurfacePoints[i]);
             water.Add(riverSurfaceWater[i]);
             width.Add(riverSurfaceWidth[i]);
@@ -2863,6 +2881,12 @@ public class IslandTerrainGenerator : EditorWindow
 
         if (pts.Count < 2)
             return;
+        if (riverSurfacePoints.Count != riverSurfaceWater.Count ||
+            riverSurfacePoints.Count != riverSurfaceWidth.Count)
+        {
+            AcceptanceError("River water surface data is incomplete before the lagoon mouth.");
+            return;
+        }
 
         var verts = new List<Vector3>(pts.Count * 2);
         var uvs = new List<Vector2>(pts.Count * 2);
@@ -4318,6 +4342,7 @@ public class IslandTerrainGenerator : EditorWindow
         var protoNames = new List<string>();
 
         AddDetailPrototypes(DetailGrassPaths, "toby-grass", 0.55f, 1.05f, 0.55f, 1.15f, protos, protoNames);
+        AddDetailPrototypes(DetailTallGrassPaths, "tall-grass", 0.9f, 1.25f, 1.8f, 2.7f, protos, protoNames);
         int fieldGrassStart = protos.Count;
         AddDetailPrototypes(DetailFieldGrassPaths, "field-grass", 0.8f, 1.2f, 1.15f, 1.75f, protos, protoNames);
         int dryGrassStart = protos.Count;
@@ -4356,6 +4381,7 @@ public class IslandTerrainGenerator : EditorWindow
         var occupiedCells = new bool[dres, dres];
         var regionNames = new[] { "jungle", "valley", "mountain", "swamp", "beach" };
         var regionInstanceCounts = new long[regionNames.Length];
+        var tallGrassRegionCounts = new long[regionNames.Length];
         long nonZeroCells = 0;
         for (int i = 0; i < protos.Count; i++)
             layers[i] = new int[dres, dres];
@@ -4365,12 +4391,19 @@ public class IslandTerrainGenerator : EditorWindow
         int greenGrassCount = grassCount - dryGrassCount;
         var shortGrassPrototypes = new List<int>();
         var tallGrassPrototypes = new List<int>();
+        var prominentGrassPrototypes = new List<int>();
+        var isProminentGrass = new bool[protos.Count];
         for (int i = 0; i < greenGrassCount; i++)
         {
             if (protoNames[i].IndexOf("GrassShort", StringComparison.OrdinalIgnoreCase) >= 0)
                 shortGrassPrototypes.Add(i);
-            if (protoNames[i].IndexOf("GrassBig", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                i >= fieldGrassStart && i < fieldGrassStart + DetailFieldGrassPaths.Length)
+            if (protoNames[i].IndexOf("GrassBig", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                tallGrassPrototypes.Add(i);
+                prominentGrassPrototypes.Add(i);
+                isProminentGrass[i] = true;
+            }
+            else if (i >= fieldGrassStart && i < fieldGrassStart + DetailFieldGrassPaths.Length)
                 tallGrassPrototypes.Add(i);
         }
 
@@ -4415,6 +4448,8 @@ public class IslandTerrainGenerator : EditorWindow
                         layer = dryGrassStart + (int)(hash % (uint)dryGrassCount);
                     else if (nearPath && shortGrassPrototypes.Count > 0)
                         layer = shortGrassPrototypes[(int)(hash % (uint)shortGrassPrototypes.Count)];
+                    else if (valleyMeadow && prominentGrassPrototypes.Count > 0 && hash % 100u < 78u)
+                        layer = prominentGrassPrototypes[(int)(hash % (uint)prominentGrassPrototypes.Count)];
                     else if (valleyMeadow && tallGrassPrototypes.Count > 0)
                         layer = tallGrassPrototypes[(int)(hash % (uint)tallGrassPrototypes.Count)];
                     else
@@ -4429,11 +4464,27 @@ public class IslandTerrainGenerator : EditorWindow
                     layers[layer][z, x]++;
                     prototypeCounts[layer]++;
                     if (regionIndex >= 0)
+                    {
                         regionInstanceCounts[regionIndex]++;
+                        if (isProminentGrass[layer])
+                            tallGrassRegionCounts[regionIndex]++;
+                    }
                     total++;
                 }
             }
         }
+
+        long prominentGrassInstances = 0;
+        for (int i = 0; i < prominentGrassPrototypes.Count; i++)
+            prominentGrassInstances += prototypeCounts[prominentGrassPrototypes[i]];
+        counts["detailTallGrassInstances"] = (int)Math.Min(prominentGrassInstances, int.MaxValue);
+        int valleyRegionIndex = Array.IndexOf(regionNames, "valley");
+        long valleyTallGrassInstances = valleyRegionIndex >= 0 ? tallGrassRegionCounts[valleyRegionIndex] : 0;
+        counts["detailTallGrassValleyInstances"] = (int)Math.Min(valleyTallGrassInstances, int.MaxValue);
+        log.Add("Tall meadow grass: " + prominentGrassInstances + " GrassBig instances total, " +
+                valleyTallGrassInstances + " in valley; prototype height 1.8-2.7 and meadow selection weight 78%.");
+        if (prominentGrassPrototypes.Count == 0 || valleyTallGrassInstances == 0)
+            AcceptanceError("Tall GrassBig detail prototypes are missing or have no instances in the valley meadow.");
 
         for (int i = 0; i < protos.Count; i++)
         {
@@ -4452,7 +4503,10 @@ public class IslandTerrainGenerator : EditorWindow
                 " instances at density " + detailDensity + "; detail distance " + terrain.detailObjectDistance +
                 " m, terrain detail density " + terrain.detailObjectDensity + ".");
         for (int r = 0; r < regionNames.Length; r++)
+        {
             log.Add("Detail region=" + regionNames[r] + " instances=" + regionInstanceCounts[r] + ".");
+            log.Add("Tall grass region=" + regionNames[r] + " instances=" + tallGrassRegionCounts[r] + ".");
+        }
         if (total < 100000)
             AcceptanceError("Terrain detail vegetation total " + total + " is below the minimum 100000-instance threshold.");
     }

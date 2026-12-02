@@ -44,7 +44,14 @@ public class IslandTerrainGenerator : EditorWindow
     const string MeshFolder = "Assets/_Project/Terrain/Meshes";
     const string TexFolder = "Assets/_Project/Textures";
     const string TerrainDataPath = TerrainFolder + "/IslandTerrainData.asset";
-    const string WaterMatPath = MatFolder + "/IslandWater.mat";
+    const string WaterShaderName = "LastSignal/Island Water";
+    const string LegacyWaterMatPath = MatFolder + "/IslandWater.mat";
+    const string OceanWaterMatPath = MatFolder + "/IslandWater_Ocean.mat";
+    const string RiverWaterMatPath = MatFolder + "/IslandWater_River.mat";
+    const string LagoonWaterMatPath = MatFolder + "/IslandWater_Lagoon.mat";
+    const string SwampWaterMatPath = MatFolder + "/IslandWater_Swamp.mat";
+    const string PackWaterNormalPath = "Assets/TerrainDemoScene_URP/Prefabs/Water/Textures/Water_Normal.png";
+    const string WaterNormalPath = TexFolder + "/IslandWaterNormal.png";
     const string MapPath = TexFolder + "/IslandMap.png";
     const string ReportPath = TerrainFolder + "/GENERATION_REPORT.md";
 
@@ -183,7 +190,6 @@ public class IslandTerrainGenerator : EditorWindow
     Terrain terrain;
     TerrainData terrainData;
     Scene targetScene;
-    Material waterMaterial;
     bool usedTobyAsset;
 
     // ------------------------------------------------------------------
@@ -217,6 +223,29 @@ public class IslandTerrainGenerator : EditorWindow
         public Vector2 p;
         public float width;
         public float depth;
+    }
+
+    sealed class WaterProfile
+    {
+        public string materialName;
+        public string materialPath;
+        public Color shallow;
+        public Color deep;
+        public float depthDistance;
+        public float flowSpeed;
+        public Vector2 flowDirection;
+        public float rippleScale;
+        public float normalStrength;
+        public float waveHeight;
+        public float foamAmount;
+        public float shoreDistance;
+        public float transparency;
+        public float normalTiling;
+        public float refraction;
+        public float fallbackDepth;
+        public float bankFoam;
+        public float specularStrength;
+        public int renderQueue;
     }
 
     sealed class LayerDef
@@ -628,19 +657,10 @@ public class IslandTerrainGenerator : EditorWindow
             }
         });
 
-        // River: mountain spring -> ford -> east -> lagoon.
-        river.Add(new RiverPoint { p = new Vector2(760f, 1452f), width = riverWidth * 0.8f, depth = riverDepth * 0.7f });
-        river.Add(new RiverPoint { p = new Vector2(802f, 1330f), width = riverWidth * 0.9f, depth = riverDepth * 0.8f });
-        river.Add(new RiverPoint { p = new Vector2(830f, 1200f), width = riverWidth, depth = riverDepth });
-        river.Add(new RiverPoint { p = new Vector2(852f, 1072f), width = riverWidth, depth = riverDepth });
-        river.Add(new RiverPoint { p = new Vector2(872f, 960f), width = riverWidth, depth = riverDepth });
-        river.Add(new RiverPoint { p = new Vector2(900f, 880f), width = fordWidth, depth = fordDepth });
-        river.Add(new RiverPoint { p = new Vector2(980f, 900f), width = riverWidth, depth = riverDepth });
-        river.Add(new RiverPoint { p = new Vector2(1080f, 980f), width = riverWidth * 1.1f, depth = riverDepth });
-        river.Add(new RiverPoint { p = new Vector2(1220f, 1060f), width = riverWidth * 1.2f, depth = riverDepth });
-        river.Add(new RiverPoint { p = new Vector2(1380f, 1130f), width = riverWidth * 1.3f, depth = riverDepth });
-        river.Add(new RiverPoint { p = new Vector2(1545f, 1192f), width = riverWidth * 1.5f, depth = riverDepth });
-        river.Add(new RiverPoint { p = new Vector2(1660f, 1235f), width = riverWidth * 1.8f, depth = riverDepth });
+        // River: mountain spring -> ford -> east -> lagoon. The coarse anchors below
+        // describe the overall route; BuildRiverCourse() adds a seeded, low-frequency
+        // meander, varied width/depth and a local widening at the ford.
+        BuildRiverCourse();
 
         // Macro control points: gaussian-weighted blend of the gameplay heights.
         macro.Add(new MacroPoint { x = 400f, z = 350f, height = 27f, sigma = 190f, weight = 1f });
@@ -663,6 +683,159 @@ public class IslandTerrainGenerator : EditorWindow
         macro.Add(new MacroPoint { x = 560f, z = 1060f, height = 34f, sigma = 230f, weight = 0.9f });
         macro.Add(new MacroPoint { x = 1260f, z = 1660f, height = 70f, sigma = 200f, weight = 0.7f });
         macro.Add(new MacroPoint { x = 500f, z = 1700f, height = 60f, sigma = 220f, weight = 0.8f });
+    }
+
+    /// <summary>
+    /// Builds the dense river course. The coarse anchors only describe the overall
+    /// route; a seeded low-frequency lateral offset makes the channel meander, and
+    /// width/depth are varied so slow pools alternate with narrow runs. The source,
+    /// ford and lagoon end points are pinned so the gameplay route stays valid.
+    /// </summary>
+    void BuildRiverCourse()
+    {
+        var upper = new[]
+        {
+            new RiverPoint { p = new Vector2(760f, 1452f), width = riverWidth * 0.72f, depth = riverDepth * 0.55f },
+            new RiverPoint { p = new Vector2(796f, 1340f), width = riverWidth * 0.88f, depth = riverDepth * 0.72f },
+            new RiverPoint { p = new Vector2(826f, 1215f), width = riverWidth * 1.00f, depth = riverDepth * 0.95f },
+            new RiverPoint { p = new Vector2(846f, 1090f), width = riverWidth * 0.92f, depth = riverDepth * 0.82f },
+            new RiverPoint { p = new Vector2(868f, 985f), width = riverWidth * 1.04f, depth = riverDepth * 0.98f },
+            new RiverPoint { p = new Vector2(900f, 880f), width = fordWidth, depth = fordDepth },
+        };
+
+        var lower = new[]
+        {
+            new RiverPoint { p = new Vector2(900f, 880f), width = fordWidth, depth = fordDepth },
+            new RiverPoint { p = new Vector2(975f, 905f), width = riverWidth * 0.94f, depth = riverDepth * 0.88f },
+            new RiverPoint { p = new Vector2(1065f, 975f), width = riverWidth * 1.14f, depth = riverDepth * 1.04f },
+            new RiverPoint { p = new Vector2(1200f, 1055f), width = riverWidth * 1.30f, depth = riverDepth * 1.10f },
+            new RiverPoint { p = new Vector2(1360f, 1125f), width = riverWidth * 1.12f, depth = riverDepth * 0.96f },
+            new RiverPoint { p = new Vector2(1530f, 1190f), width = riverWidth * 1.48f, depth = riverDepth * 1.16f },
+            new RiverPoint { p = new Vector2(1700f, 1250f), width = riverWidth * 1.70f, depth = riverDepth * 0.90f },
+        };
+
+        AppendRiverCourse(upper, 11, false, 19f, 8f);
+        AppendRiverCourse(lower, 23, true, 25f, 10f);
+    }
+
+    void AppendRiverCourse(RiverPoint[] anchors, int salt, bool skipFirst, float bendA, float bendB)
+    {
+        if (anchors == null || anchors.Length < 2)
+            return;
+
+        const float step = 3f;
+        var basePts = new List<Vector2>();
+        var baseWidth = new List<float>();
+        var baseDepth = new List<float>();
+
+        for (int i = 0; i < anchors.Length - 1; i++)
+        {
+            Vector2 a = anchors[i].p;
+            Vector2 b = anchors[i + 1].p;
+            float len = Vector2.Distance(a, b);
+            int steps = Mathf.Max(2, Mathf.CeilToInt(len / step));
+            for (int s = 0; s < steps; s++)
+            {
+                float t = s / (float)steps;
+                basePts.Add(Vector2.Lerp(a, b, t));
+                baseWidth.Add(Mathf.Lerp(anchors[i].width, anchors[i + 1].width, t));
+                baseDepth.Add(Mathf.Lerp(anchors[i].depth, anchors[i + 1].depth, t));
+            }
+        }
+
+        basePts.Add(anchors[anchors.Length - 1].p);
+        baseWidth.Add(anchors[anchors.Length - 1].width);
+        baseDepth.Add(anchors[anchors.Length - 1].depth);
+
+        // Round the coarse anchor corners before displacing sideways.
+        SmoothPointList(basePts, 2, 4);
+
+        var cumulative = new float[basePts.Count];
+        for (int i = 1; i < basePts.Count; i++)
+            cumulative[i] = cumulative[i - 1] + Vector2.Distance(basePts[i - 1], basePts[i]);
+        float total = Mathf.Max(0.001f, cumulative[cumulative.Length - 1]);
+
+        float phaseA = Rand01(salt, 3, 503) * Mathf.PI * 2f;
+        float phaseB = Rand01(salt, 7, 509) * Mathf.PI * 2f;
+        float phaseFine = Rand01(salt, 11, 521) * Mathf.PI * 2f;
+        float phaseWidth = Rand01(salt, 17, 541) * Mathf.PI * 2f;
+        float phaseWidth2 = Rand01(salt, 19, 547) * Mathf.PI * 2f;
+        float phaseDepth = Rand01(salt, 29, 557) * Mathf.PI * 2f;
+
+        Vector2 ford = new Vector2(900f, 880f);
+        int last = basePts.Count - 1;
+
+        for (int i = 0; i < basePts.Count; i++)
+        {
+            Vector2 prev = basePts[Mathf.Max(0, i - 1)];
+            Vector2 next = basePts[Mathf.Min(last, i + 1)];
+            Vector2 dir = next - prev;
+            if (dir.sqrMagnitude < 0.0001f)
+                dir = Vector2.up;
+            dir.Normalize();
+            Vector2 side = new Vector2(-dir.y, dir.x);
+
+            float t = cumulative[i] / total;
+            float envelope = Smooth01(Mathf.Min(t / 0.14f, (1f - t) / 0.14f));
+            float offset = envelope * (
+                bendA * Mathf.Sin(t * Mathf.PI * 2f * 1.25f + phaseA) +
+                bendB * Mathf.Sin(t * Mathf.PI * 2f * 2.60f + phaseB) +
+                1.6f * Mathf.Sin(t * Mathf.PI * 2f * 5.30f + phaseFine));
+
+            Vector2 point = basePts[i] + side * offset;
+
+            float widthMod = 1f + 0.26f * Mathf.Sin(t * Mathf.PI * 2f * 1.05f + phaseWidth) +
+                             0.10f * Mathf.Sin(t * Mathf.PI * 2f * 2.90f + phaseWidth2);
+            float width = Mathf.Clamp(baseWidth[i] * widthMod, 4f, 10f);
+            float depth = Mathf.Max(0.5f, baseDepth[i] *
+                (0.86f + 0.24f * Mathf.Sin(t * Mathf.PI * 2f * 0.90f + phaseDepth)));
+
+            // The ford is a locally widened, shallow gravel bar.
+            float fordBlend = 1f - SmoothRange(14f, 46f, Vector2.Distance(point, ford));
+            width = Mathf.Lerp(width, fordWidth, fordBlend);
+            depth = Mathf.Lerp(depth, fordDepth, fordBlend);
+
+            // Keep the exact anchors stable: source, ford and lagoon.
+            if (i == 0 || i == last)
+                point = basePts[i];
+
+            if (skipFirst && i == 0)
+                continue;
+
+            river.Add(new RiverPoint { p = point, width = width, depth = depth });
+        }
+    }
+
+    void SmoothPointList(List<Vector2> points, int passes, int radius)
+    {
+        if (points.Count < 3)
+            return;
+
+        for (int pass = 0; pass < passes; pass++)
+        {
+            var copy = new Vector2[points.Count];
+            for (int i = 0; i < points.Count; i++)
+            {
+                if (i == 0 || i == points.Count - 1)
+                {
+                    copy[i] = points[i];
+                    continue;
+                }
+
+                Vector2 sum = Vector2.zero;
+                int count = 0;
+                for (int k = -radius; k <= radius; k++)
+                {
+                    int j = Mathf.Clamp(i + k, 0, points.Count - 1);
+                    sum += points[j];
+                    count++;
+                }
+                copy[i] = sum / count;
+            }
+
+            for (int i = 0; i < points.Count; i++)
+                points[i] = copy[i];
+        }
     }
 
     // ------------------------------------------------------------------
@@ -1644,7 +1817,8 @@ public class IslandTerrainGenerator : EditorWindow
     }
 
     void StampSegment(Vector2 a, float ha, Vector2 b, float hb, float halfWidth, float influenceExtra,
-                      float[] dist, float[] target, float[] half, float[] extra)
+                      float[] dist, float[] target, float[] half, float[] extra,
+                      float[] waterTarget = null, float wa = 0f, float wb = 0f)
     {
         Vector2 ab = b - a;
         float lenSq = ab.sqrMagnitude;
@@ -1680,6 +1854,8 @@ public class IslandTerrainGenerator : EditorWindow
                 dist[i] = d;
                 target[i] = Mathf.Lerp(ha, hb, t);
                 half[i] = halfWidth;
+                if (waterTarget != null)
+                    waterTarget[i] = Mathf.Lerp(wa, wb, t);
                 if (extra != null)
                     extra[i] = t;
             }
@@ -1733,25 +1909,67 @@ public class IslandTerrainGenerator : EditorWindow
 
         for (int i = 1; i < water.Count; i++)
         {
-            float maxDrop = 0.02f;
+            float maxDrop = 0.03f;
             water[i] = Mathf.Min(water[i], water[i - 1] - maxDrop);
         }
         SmoothList(water, 3);
         for (int i = 1; i < water.Count; i++)
-            water[i] = Mathf.Min(water[i], water[i - 1] - 0.004f);
+            water[i] = Mathf.Min(water[i], water[i - 1] - 0.006f);
 
         int last = water.Count - 1;
-        water[last] = Mathf.Min(water[last], seaLevel + 0.25f);
-        for (int i = last - 1; i >= Mathf.Max(0, last - 6); i--)
-            water[i] = Mathf.Lerp(water[i], water[last], (last - i) / 7f);
+        water[last] = Mathf.Min(water[last], seaLevel + 0.05f);
+        for (int i = last - 1; i >= Mathf.Max(0, last - 8); i--)
+            water[i] = Mathf.Lerp(water[i], water[last], (last - i) / 9f);
+
+        // The ford pad is deliberately not carved, so a water surface that follows the
+        // pre-carve ground would be buried under the flat pad. Raise the water to a thin
+        // film over the pad and slope it into the upstream/downstream channel.
+        PadSpec fordPad = null;
+        for (int p = 0; p < pads.Count; p++)
+        {
+            if (pads[p].name == "RiverFord_FoodBunker")
+            {
+                fordPad = pads[p];
+                break;
+            }
+        }
+
+        int fordIndex = 0;
+        if (fordPad != null)
+        {
+            Vector2 ford = new Vector2(fordPad.x, fordPad.z);
+            float best = float.MaxValue;
+            for (int i = 0; i < pts.Count; i++)
+            {
+                float dd = Vector2.Distance(pts[i], ford);
+                if (dd < best)
+                {
+                    best = dd;
+                    fordIndex = i;
+                }
+            }
+
+            var cumulative = new float[pts.Count];
+            for (int i = 1; i < pts.Count; i++)
+                cumulative[i] = cumulative[i - 1] + Vector2.Distance(pts[i - 1], pts[i]);
+
+            // A thin sheet over the uncarved pad core. The pad is only 2.5 cm above
+            // the water, so the ford stays shallow and does not float above its banks.
+            float fordWater = fordPad.height + 0.025f;
+            float coreEnd = fordPad.radius + 2f;
+            for (int i = 0; i < pts.Count; i++)
+            {
+                float along = Mathf.Abs(cumulative[i] - cumulative[fordIndex]);
+                float fordPool = 1f - SmoothRange(coreEnd, coreEnd + 8f, along);
+                water[i] = Mathf.Lerp(water[i], Mathf.Max(water[i], fordWater), fordPool);
+            }
+        }
 
         for (int i = 0; i < pts.Count - 1; i++)
         {
             float hw = width[i] * 0.5f;
             StampSegment(pts[i], water[i] - depth[i], pts[i + 1], water[i + 1] - depth[i + 1],
-                hw, 9f, riverDist, riverBed, riverHalf, null);
-            riverWater[(int)(Mathf.Clamp(pts[i].y / cellSize, 0, res - 1)) * res +
-                       (int)(Mathf.Clamp(pts[i].x / cellSize, 0, res - 1))] = water[i];
+                hw, 9f, riverDist, riverBed, riverHalf, null, riverWater, water[i], water[i + 1]);
         }
 
         for (int z = 0; z < res; z++)
@@ -1759,18 +1977,32 @@ public class IslandTerrainGenerator : EditorWindow
             for (int x = 0; x < res; x++)
             {
                 int i = z * res + x;
+                float d = riverDist[i];
+                float hw = Mathf.Max(0.5f, riverHalf[i]);
+                if (d > hw + 9f)
+                    continue;
+
                 float wx = x * cellSize;
                 float wz = z * cellSize;
-                float d = riverDist[i];
-                if (d > 40f)
-                    continue;
-                float hw = riverHalf[i];
-                float m = 1f - SmoothRange(hw * 0.9f, hw + 9f, d);
+                float waterLevel = riverWater[i];
+                float bed = riverBed[i];
+                float centerDepth = Mathf.Max(0.08f, waterLevel - bed);
+                float edgeDepth = Mathf.Max(0.06f, centerDepth * 0.32f);
+
+                // Deeper centre, shallow gravel edge, then a smooth 9 m bank blend.
+                float nd = Mathf.Clamp01(d / hw);
+                float inner = 1f - SmoothRange(0.20f, 0.95f, nd);
+                float target = Mathf.Lerp(waterLevel - edgeDepth, bed, inner);
+                float bank = 1f - SmoothRange(hw * 0.92f, hw + 9f, d);
                 // Never cut the river channel through a pad core (the ford pad in particular).
-                m *= 1f - PadCoreMask(wx, wz, 4f);
+                float m = bank * (1f - PadCoreMask(wx, wz, 4f));
                 if (m <= 0.0001f)
                     continue;
-                SetHeight(x, z, Mathf.Lerp(heights[z, x], riverBed[i], m));
+
+                float existing = heights[z, x];
+                if (target >= existing)
+                    continue;
+                SetHeight(x, z, Mathf.Lerp(existing, target, m));
             }
         }
 
@@ -2086,7 +2318,24 @@ public class IslandTerrainGenerator : EditorWindow
         float swamp = SwampMask(wx, wz);
         float moisture = 0.5f + 0.5f * Fbm(wx * 0.006f, wz * 0.006f, 3, 77);
 
-        float rock = Mathf.Max(SmoothRange(31f, 44f, slope), SmoothRange(138f, 168f, height));
+        // Occasional gravel/rock shelves just above the waterline. The noise masks keep
+        // them patchy instead of painting a uniform strip along the whole river.
+        float riverBankDirt = 0f;
+        float riverBankRock = 0f;
+        if (riverHalfWidth > 0.01f)
+        {
+            float hw = riverHalfWidth;
+            float edgeBand = SmoothRange(hw * 0.55f, hw * 0.92f, riverDistance) *
+                             (1f - SmoothRange(hw + 1.5f, hw + 6.5f, riverDistance));
+            float gravel = SmoothRange(0.42f, 0.72f, Fbm(wx * 0.085f, wz * 0.085f, 2, 913));
+            float rocky = SmoothRange(0.50f, 0.80f, Fbm(wx * 0.110f + 17f, wz * 0.110f - 9f, 2, 929));
+            riverBankDirt = edgeBand * (0.30f + 0.55f * gravel);
+            riverBankRock = edgeBand * rocky * 0.65f;
+        }
+
+        float rock = Mathf.Max(
+            Mathf.Max(SmoothRange(31f, 44f, slope), SmoothRange(138f, 168f, height)),
+            riverBankRock);
         float mudRiver = (1f - SmoothRange(riverHalfWidth, riverHalfWidth + 6f, riverDistance)) * 0.55f;
         float mud = Mathf.Max(swamp * 0.95f, mudRiver);
         mud *= 1f - rock * 0.6f;
@@ -2107,7 +2356,7 @@ public class IslandTerrainGenerator : EditorWindow
         float grass = Mathf.Max(0.04f, (1f - sand) * (1f - rock) * (1f - jungle));
 
         float pathPaint = 1f - SmoothRange(pathHalfWidth * 0.95f, pathHalfWidth + 2.5f, pathDistance);
-        float dirt = Mathf.Clamp01(pathPaint * 1.45f);
+        float dirt = Mathf.Clamp01(pathPaint * 1.45f + riverBankDirt * (1f - riverBankRock));
         float rest = 1f - dirt;
 
         weights[0] = sand * rest;
@@ -2143,7 +2392,111 @@ public class IslandTerrainGenerator : EditorWindow
     // ------------------------------------------------------------------
     void CreateWater()
     {
-        waterMaterial = EnsureWaterMaterial();
+        // Remove the old single flat water material from earlier generator versions.
+        if (AssetDatabase.LoadAssetAtPath<Material>(LegacyWaterMatPath) != null)
+            AssetDatabase.DeleteAsset(LegacyWaterMatPath);
+
+        var normal = EnsureWaterNormal();
+        bool sceneTextures = SupportsWaterSceneTexture(true);
+        bool opaqueTexture = SupportsWaterSceneTexture(false);
+
+        var oceanProfile = new WaterProfile
+        {
+            materialName = "IslandWater_Ocean",
+            materialPath = OceanWaterMatPath,
+            shallow = new Color(0.28f, 0.74f, 0.70f, 1f),
+            deep = new Color(0.015f, 0.12f, 0.22f, 1f),
+            depthDistance = 14f,
+            flowSpeed = 0.035f,
+            flowDirection = new Vector2(0.18f, 1f),
+            rippleScale = 2.0f,
+            normalStrength = 0.50f,
+            waveHeight = 0.18f,
+            foamAmount = 0.90f,
+            shoreDistance = 1.8f,
+            transparency = 0.86f,
+            normalTiling = 240f,
+            refraction = 0.16f,
+            fallbackDepth = 8f,
+            bankFoam = 0f,
+            specularStrength = 0.85f,
+            renderQueue = (int)RenderQueue.Transparent,
+        };
+
+        var riverProfile = new WaterProfile
+        {
+            materialName = "IslandWater_River",
+            materialPath = RiverWaterMatPath,
+            shallow = new Color(0.20f, 0.82f, 0.74f, 1f),
+            deep = new Color(0.012f, 0.17f, 0.12f, 1f),
+            depthDistance = 1.6f,
+            flowSpeed = 0.55f,
+            flowDirection = new Vector2(0f, 1f),
+            rippleScale = 3.2f,
+            normalStrength = 0.80f,
+            waveHeight = 0.025f,
+            foamAmount = 0.80f,
+            shoreDistance = 0.55f,
+            transparency = 0.72f,
+            normalTiling = 1.6f,
+            refraction = 0.28f,
+            fallbackDepth = 0.8f,
+            bankFoam = 1f,
+            specularStrength = 0.70f,
+            // River and lagoon sit a few centimetres above the ocean, so draw them after it.
+            renderQueue = (int)RenderQueue.Transparent + 10,
+        };
+
+        var lagoonProfile = new WaterProfile
+        {
+            materialName = "IslandWater_Lagoon",
+            materialPath = LagoonWaterMatPath,
+            shallow = new Color(0.24f, 0.78f, 0.76f, 1f),
+            deep = new Color(0.015f, 0.19f, 0.24f, 1f),
+            depthDistance = 5f,
+            flowSpeed = 0.025f,
+            flowDirection = new Vector2(0.30f, 0.95f),
+            rippleScale = 18f,
+            normalStrength = 0.32f,
+            waveHeight = 0.020f,
+            foamAmount = 0.40f,
+            shoreDistance = 1.4f,
+            transparency = 0.72f,
+            normalTiling = 34f,
+            refraction = 0.16f,
+            fallbackDepth = 2.2f,
+            bankFoam = 0f,
+            specularStrength = 0.50f,
+            renderQueue = (int)RenderQueue.Transparent + 5,
+        };
+
+        var swampProfile = new WaterProfile
+        {
+            materialName = "IslandWater_Swamp",
+            materialPath = SwampWaterMatPath,
+            shallow = new Color(0.16f, 0.21f, 0.13f, 1f),
+            deep = new Color(0.025f, 0.055f, 0.040f, 1f),
+            depthDistance = 1.4f,
+            flowSpeed = 0.008f,
+            flowDirection = new Vector2(0.20f, 1f),
+            rippleScale = 9f,
+            normalStrength = 0.12f,
+            waveHeight = 0.006f,
+            foamAmount = 0.12f,
+            shoreDistance = 0.7f,
+            transparency = 0.90f,
+            normalTiling = 22f,
+            refraction = 0.05f,
+            fallbackDepth = 0.6f,
+            bankFoam = 0f,
+            specularStrength = 0.20f,
+            renderQueue = (int)RenderQueue.Transparent,
+        };
+
+        Material oceanMaterial = EnsureWaterMaterial(oceanProfile, normal, sceneTextures, opaqueTexture);
+        Material riverMaterial = EnsureWaterMaterial(riverProfile, normal, sceneTextures, opaqueTexture);
+        Material lagoonMaterial = EnsureWaterMaterial(lagoonProfile, normal, sceneTextures, opaqueTexture);
+        Material swampMaterial = EnsureWaterMaterial(swampProfile, normal, sceneTextures, opaqueTexture);
 
         var ocean = GameObject.CreatePrimitive(PrimitiveType.Plane);
         ocean.name = "Ocean";
@@ -2153,7 +2506,7 @@ public class IslandTerrainGenerator : EditorWindow
         var oceanCollider = ocean.GetComponent<Collider>();
         if (oceanCollider != null)
             UnityEngine.Object.DestroyImmediate(oceanCollider);
-        SetupWaterRenderer(ocean);
+        SetupWaterRenderer(ocean, oceanMaterial);
 
         var swamp = GameObject.CreatePrimitive(PrimitiveType.Plane);
         swamp.name = "SwampWater";
@@ -2163,9 +2516,9 @@ public class IslandTerrainGenerator : EditorWindow
         var swampCollider = swamp.GetComponent<Collider>();
         if (swampCollider != null)
             UnityEngine.Object.DestroyImmediate(swampCollider);
-        SetupWaterRenderer(swamp);
+        SetupWaterRenderer(swamp, swampMaterial);
 
-        BuildRiverSurface();
+        BuildRiverSurface(riverMaterial);
 
         var lagoon = GameObject.CreatePrimitive(PrimitiveType.Plane);
         lagoon.name = "LagoonWater";
@@ -2175,64 +2528,193 @@ public class IslandTerrainGenerator : EditorWindow
         var lagoonCollider = lagoon.GetComponent<Collider>();
         if (lagoonCollider != null)
             UnityEngine.Object.DestroyImmediate(lagoonCollider);
-        SetupWaterRenderer(lagoon);
+        SetupWaterRenderer(lagoon, lagoonMaterial);
 
         log.Add("Water: ocean plane at " + seaLevel.ToString("0.0", CultureInfo.InvariantCulture) +
                 " m, swamp pond, river surface and LagoonWater at (1700, 1250). No colliders.");
     }
 
-    void SetupWaterRenderer(GameObject go)
+    void SetupWaterRenderer(GameObject go, Material material)
     {
         var renderer = go.GetComponent<MeshRenderer>();
         if (renderer == null)
             return;
-        renderer.sharedMaterial = waterMaterial;
+        renderer.sharedMaterial = material;
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = false;
     }
 
-    Material EnsureWaterMaterial()
+    /// <summary>
+    /// Reads the active URP asset's scene-texture support through reflection so this
+    /// editor assembly does not need a compile-time URP reference (the project's
+    /// LastSignal.IslandTools asmdef intentionally has no package references).
+    /// </summary>
+    static bool SupportsWaterSceneTexture(bool depth)
     {
-        var shader = Shader.Find("Universal Render Pipeline/Lit");
+        var pipeline = GraphicsSettings.currentRenderPipeline;
+        if (pipeline == null)
+            return false;
+        string propertyName = depth ? "supportsCameraDepthTexture" : "supportsCameraOpaqueTexture";
+        var property = pipeline.GetType().GetProperty(propertyName);
+        if (property == null)
+            return false;
+        object value = property.GetValue(pipeline, null);
+        return value is bool supported && supported;
+    }
+
+    Texture2D EnsureWaterNormal()
+    {
+        var packNormal = AssetDatabase.LoadAssetAtPath<Texture2D>(PackWaterNormalPath);
+        if (packNormal != null)
+            return packNormal;
+
+        var existing = AssetDatabase.LoadAssetAtPath<Texture2D>(WaterNormalPath);
+        if (existing != null)
+            return existing;
+
+        EnsureFolder(TexFolder);
+        const int size = 256;
+        var texture = new Texture2D(size, size, TextureFormat.RGBA32, true, true);
+        var pixels = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+        {
+            float v = y / (float)size;
+            for (int x = 0; x < size; x++)
+            {
+                float u = x / (float)size;
+                float du = Mathf.Cos((u * 8f + v * 5f) * Mathf.PI * 2f) * 8f +
+                           Mathf.Cos((u * -13f + v * 9f) * Mathf.PI * 2f) * 5f;
+                float dv = Mathf.Cos((u * 8f + v * 5f) * Mathf.PI * 2f) * 5f +
+                           Mathf.Cos((u * -13f + v * 9f) * Mathf.PI * 2f) * 9f;
+                Vector3 n = new Vector3(-du * 0.035f, -dv * 0.035f, 1f).normalized;
+                pixels[y * size + x] = new Color32(
+                    (byte)Mathf.RoundToInt((n.x * 0.5f + 0.5f) * 255f),
+                    (byte)Mathf.RoundToInt((n.y * 0.5f + 0.5f) * 255f),
+                    (byte)Mathf.RoundToInt((n.z * 0.5f + 0.5f) * 255f),
+                    255);
+            }
+        }
+        texture.SetPixels32(pixels);
+        texture.Apply();
+        File.WriteAllBytes(WaterNormalPath, texture.EncodeToPNG());
+        UnityEngine.Object.DestroyImmediate(texture);
+        AssetDatabase.ImportAsset(WaterNormalPath);
+
+        var importer = AssetImporter.GetAtPath(WaterNormalPath) as TextureImporter;
+        if (importer != null)
+        {
+            importer.textureType = TextureImporterType.NormalMap;
+            importer.sRGBTexture = false;
+            importer.mipmapEnabled = true;
+            importer.wrapMode = TextureWrapMode.Repeat;
+            importer.filterMode = FilterMode.Bilinear;
+            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            importer.SaveAndReimport();
+        }
+
+        return AssetDatabase.LoadAssetAtPath<Texture2D>(WaterNormalPath);
+    }
+
+    Material EnsureWaterMaterial(WaterProfile profile, Texture2D normal, bool sceneTextures, bool opaqueTexture)
+    {
+        var shader = Shader.Find(WaterShaderName);
         if (shader == null)
-            shader = Shader.Find("Universal Render Pipeline/Unlit");
+        {
+            warnings.Add("Water shader '" + WaterShaderName + "' was not found - using URP Lit fallback.");
+            shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null)
+                shader = Shader.Find("Universal Render Pipeline/Unlit");
+        }
+
         if (shader == null)
         {
             warnings.Add("No URP water shader found - water will use the default material.");
             return null;
         }
 
-        var mat = AssetDatabase.LoadAssetAtPath<Material>(WaterMatPath);
+        var mat = AssetDatabase.LoadAssetAtPath<Material>(profile.materialPath);
         if (mat == null || mat.shader != shader)
         {
-            AssetDatabase.DeleteAsset(WaterMatPath);
-            mat = new Material(shader) { name = "IslandWater" };
-            AssetDatabase.CreateAsset(mat, WaterMatPath);
+            AssetDatabase.DeleteAsset(profile.materialPath);
+            mat = new Material(shader) { name = profile.materialName };
+            AssetDatabase.CreateAsset(mat, profile.materialPath);
         }
 
-        mat.SetColor("_BaseColor", new Color(0.12f, 0.34f, 0.42f, 0.66f));
-        mat.SetFloat("_Metallic", 0f);
-        mat.SetFloat("_Smoothness", 0.9f);
-
-        if (shader.name == "Universal Render Pipeline/Lit")
+        if (shader.name == WaterShaderName)
         {
-            mat.SetFloat("_Surface", 1f);
-            mat.SetFloat("_Blend", 0f);
-            mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-            mat.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
-            mat.SetFloat("_ZWrite", 0f);
-            mat.SetFloat("_AlphaClip", 0f);
-            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            mat.DisableKeyword("_ALPHATEST_ON");
-            mat.renderQueue = (int)RenderQueue.Transparent;
+            mat.SetColor("_ShallowColor", profile.shallow);
+            mat.SetColor("_DeepColor", profile.deep);
+            mat.SetFloat("_DepthDistance", profile.depthDistance);
+            mat.SetFloat("_FlowSpeed", profile.flowSpeed);
+            mat.SetVector("_FlowDirection", new Vector4(profile.flowDirection.x, profile.flowDirection.y, 0f, 0f));
+            mat.SetFloat("_RippleScale", profile.rippleScale);
+            mat.SetFloat("_NormalStrength", profile.normalStrength);
+            mat.SetFloat("_WaveHeight", profile.waveHeight);
+            mat.SetFloat("_FoamAmount", profile.foamAmount);
+            mat.SetFloat("_ShoreDistance", profile.shoreDistance);
+            mat.SetFloat("_Transparency", profile.transparency);
+            mat.SetFloat("_NormalTiling", profile.normalTiling);
+            mat.SetFloat("_RefractionStrength", profile.refraction);
+            mat.SetFloat("_FallbackDepth", profile.fallbackDepth);
+            mat.SetFloat("_BankFoam", profile.bankFoam);
+            mat.SetFloat("_SpecularStrength", profile.specularStrength);
+            if (normal != null)
+            {
+                mat.SetTexture("_NormalMap", normal);
+                mat.SetTexture("_NormalMap2", normal);
+            }
+
+            mat.renderQueue = profile.renderQueue;
             mat.SetShaderPassEnabled("ShadowCaster", false);
+
+            if (sceneTextures)
+            {
+                mat.EnableKeyword("_ISLAND_SCENE_TEXTURES");
+                mat.SetFloat("_UseSceneDepth", 1f);
+            }
+            else
+            {
+                mat.DisableKeyword("_ISLAND_SCENE_TEXTURES");
+                mat.SetFloat("_UseSceneDepth", 0f);
+            }
+
+            if (sceneTextures && opaqueTexture && profile.refraction > 0.0001f)
+            {
+                mat.EnableKeyword("_ISLAND_REFRACTION");
+                mat.SetFloat("_UseRefraction", 1f);
+            }
+            else
+            {
+                mat.DisableKeyword("_ISLAND_REFRACTION");
+                mat.SetFloat("_UseRefraction", 0f);
+            }
+        }
+        else
+        {
+            // URP Lit fallback: still transparent, but without flow/depth effects.
+            mat.SetColor("_BaseColor", new Color(profile.shallow.r, profile.shallow.g, profile.shallow.b, profile.transparency));
+            mat.SetFloat("_Metallic", 0f);
+            mat.SetFloat("_Smoothness", 0.9f);
+            if (shader.name == "Universal Render Pipeline/Lit")
+            {
+                mat.SetFloat("_Surface", 1f);
+                mat.SetFloat("_Blend", 0f);
+                mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+                mat.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+                mat.SetFloat("_ZWrite", 0f);
+                mat.SetFloat("_AlphaClip", 0f);
+                mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                mat.DisableKeyword("_ALPHATEST_ON");
+                mat.renderQueue = (int)RenderQueue.Transparent;
+                mat.SetShaderPassEnabled("ShadowCaster", false);
+            }
         }
 
         EditorUtility.SetDirty(mat);
         return mat;
     }
 
-    void BuildRiverSurface()
+    void BuildRiverSurface(Material material)
     {
         if (riverSurfacePoints == null || riverSurfacePoints.Count < 2)
             return;
@@ -2243,7 +2725,7 @@ public class IslandTerrainGenerator : EditorWindow
 
         for (int i = 0; i < riverSurfacePoints.Count; i++)
         {
-            if (riverSurfaceWater[i] <= seaLevel + 0.3f)
+            if (riverSurfaceWater[i] < seaLevel - 0.1f)
                 break;
             pts.Add(riverSurfacePoints[i]);
             water.Add(riverSurfaceWater[i]);
@@ -2255,8 +2737,11 @@ public class IslandTerrainGenerator : EditorWindow
 
         var verts = new List<Vector3>(pts.Count * 2);
         var uvs = new List<Vector2>(pts.Count * 2);
+        var uvs1 = new List<Vector2>(pts.Count * 2);
         var tris = new List<int>((pts.Count - 1) * 6);
         float vCoord = 0f;
+        float minWater = float.MaxValue;
+        float maxWater = float.MinValue;
 
         for (int i = 0; i < pts.Count; i++)
         {
@@ -2265,8 +2750,31 @@ public class IslandTerrainGenerator : EditorWindow
             Vector2 dir = (next - prev).normalized;
             if (dir.sqrMagnitude < 0.0001f)
                 dir = Vector2.up;
-            Vector2 side = new Vector2(-dir.y, dir.x) * (width[i] * 0.5f);
+            Vector2 unitSide = new Vector2(-dir.y, dir.x);
+
+            // Keep the ribbon inside the carved bottom. The outer 8% of the channel is
+            // gravel bank, so the water edge stops just inside the flat bed.
+            float halfWidth = Mathf.Max(0.5f, width[i] * 0.46f);
+            Vector2 side = unitSide * halfWidth;
+
+            float centerHeight = FinalHeight(pts[i].x, pts[i].y);
             float y = water[i] + 0.02f;
+
+            // If a lower real bank exists, keep the water just under it. Flat pad
+            // areas (the ford) have no higher bank, so the thin sheet is preserved.
+            float bankA = FinalHeight(pts[i].x + unitSide.x * (halfWidth + 1.6f),
+                                      pts[i].y + unitSide.y * (halfWidth + 1.6f));
+            float bankB = FinalHeight(pts[i].x - unitSide.x * (halfWidth + 1.6f),
+                                      pts[i].y - unitSide.y * (halfWidth + 1.6f));
+            float bankMin = Mathf.Min(bankA, bankB);
+            if (bankMin > centerHeight + 0.25f && y > bankMin - 0.03f)
+                y = bankMin - 0.03f;
+            if (y < centerHeight + 0.03f)
+                y = centerHeight + 0.03f;
+
+            minWater = Mathf.Min(minWater, y);
+            maxWater = Mathf.Max(maxWater, y);
+
             verts.Add(new Vector3(pts[i].x + side.x, y, pts[i].y + side.y));
             verts.Add(new Vector3(pts[i].x - side.x, y, pts[i].y - side.y));
 
@@ -2274,6 +2782,12 @@ public class IslandTerrainGenerator : EditorWindow
                 vCoord += Vector2.Distance(pts[i - 1], pts[i]) / 8f;
             uvs.Add(new Vector2(0f, vCoord));
             uvs.Add(new Vector2(1f, vCoord));
+
+            // UV1.x is the local water depth in metres. It lets the shader keep
+            // shallow/deep colouring even when the depth texture is unavailable.
+            float depth = Mathf.Max(0.02f, y - centerHeight);
+            uvs1.Add(new Vector2(depth, 0f));
+            uvs1.Add(new Vector2(depth, 0f));
 
             if (i > 0)
             {
@@ -2290,6 +2804,7 @@ public class IslandTerrainGenerator : EditorWindow
         var mesh = new Mesh { name = "RiverSurface" };
         mesh.SetVertices(verts);
         mesh.SetUVs(0, uvs);
+        mesh.SetUVs(1, uvs1);
         mesh.SetTriangles(tris, 0);
         mesh.RecalculateNormals();
         mesh.RecalculateBounds();
@@ -2303,9 +2818,11 @@ public class IslandTerrainGenerator : EditorWindow
         var filter = go.AddComponent<MeshFilter>();
         filter.sharedMesh = mesh;
         go.AddComponent<MeshRenderer>();
-        SetupWaterRenderer(go);
+        SetupWaterRenderer(go, material);
 
-        log.Add("River surface: " + pts.Count + " cross sections, " + tris.Count / 3 + " triangles.");
+        log.Add(string.Format(CultureInfo.InvariantCulture,
+            "River surface: {0} cross sections, {1} triangles, water {2:0.00}-{3:0.00} m.",
+            pts.Count, tris.Count / 3, minWater, maxWater));
     }
 
     // ------------------------------------------------------------------

@@ -38,6 +38,75 @@ Tools > Island > Generate Terrain
 
 ---
 
+## Team setup: asset packs and matching island view
+
+The project repository contains the generator and project-owned code, but **does not contain
+redistributable copies of the third-party Asset Store packs**. Teammates must download packs
+through their own Unity Asset Store account (with the required team entitlement) and import
+them into the exact paths below. Product IDs and versions are taken from the imported Unity
+`.meta` files in this checkout; search the Asset Store's **My Assets** by the numeric product
+ID if a title is hard to find. Do not download a similarly named replacement: the generator
+uses fixed prefab and TerrainLayer paths, and assets/versions can differ visually.
+
+### Packs required for the generated island
+
+| Priority | Asset Store product | Product ID | Version in this project | Import destination | Used by the generator |
+|---|---|---:|---|---|---|
+| Required | **Unity URP Terrain \| Terrain Sample Project** | `213197` | `1.0.3` | `Assets/TerrainDemoScene_URP/` | Terrain Layers (Grass_A/B, Grass_Moss_A, Grass_Soil_A, Black_Sand_A, Pebbles_B, Cliff_Mossy_E, Tidal_Pools_B); conifer/cypress/pine trees; grass, bush, fern and flower prefabs; rocks; water normal texture. Main source pack for terrain/vegetation. |
+| Required | **The Toby Foliage Engine / Light** | `282901` | `2.0.0` | `Assets/Toby Fredson/The Toby Foliage Engine/` (so the top-level folder is `Assets/Toby Fredson/`) | Broadleaf-like ShrubTree_C and ShrubTree(NR)_D; ShrubBush_B/C; grass and flower prefabs; Toby rocks/cliffs; optional `(TTFE) GLOBAL CONTROLLER`. |
+
+Both required packs must be imported before generation. Keep their root names and the internal
+folder layout intact; do not rename, move, or re-parent the packs. Some missing paths can be
+reported and skipped, producing a different-looking result even if the seed matches.
+
+### Other imported packs used elsewhere in the project
+
+These are present in this checkout but are **not direct inputs to the current island generator**.
+Install them if the scene or gameplay feature using them is part of your task; their presence
+alone does not alter the generated island forest.
+
+| Asset Store product | Product ID | Version in this project | Import destination | Scope / note |
+|---|---:|---|---|---|
+| **Mountain Terrain, Rocks and Tree** | `97905` | `3.0` | `Assets/Mountain Terrain rocks and tree/` | Separate mountain/rock/tree demo pack. Not referenced by the island generator's prefab path lists. |
+| **vrbn Studios Free Buildings URP Bundle 001** | `264015` | `1.0` | `Assets/vrbn_studios/` | Building content used by other project/demo scenes; not an island generator dependency. |
+| **First Person + Third Person \| Character Controllers** | `196526` | `2.0.2` | `Assets/Starter Assets/` | Starter player/controller content for gameplay scenes. Not required to generate terrain. |
+| **Destroyed Building Kit - Demo (DBK)** | `174899` | `1.0.1` | Import under `Assets/DBK/` only if a scene needs it | Optional building kit; not used by the island generator. The current pack script has a known Unity 6000.6 editor compile issue at `Editor/DBK_MeshCombine.cs` (`Object.GetInstanceID()` obsolete error); the Island Tools editor assembly is isolated from it. Avoid importing it when working only on the island unless needed. |
+
+A local folder named `Assets/kauai-island-hawaii-pacific-ocean/` also appears in the current
+working copy. It contains `source/Kauai Hawaii.zip` and `textures/BING_SAT_WM.png`, but its
+Unity metadata has **no Asset Store product ID or version**, and the island generator does
+not reference it. Treat it as optional/source material; the team must obtain it from the same
+approved source separately if another scene needs it. It is not a reproducible Asset Store
+requirement documented by this project.
+
+### Match the generated result on another device
+
+1. Fetch/checkout the team's `islandterrain` branch and open the repository as a Unity project.
+2. In Unity Hub, use **Unity 6000.6.11f1** (`ProjectSettings/ProjectVersion.txt`). Let Unity
+   finish package resolution. The checked-in manifest uses **Universal RP 17.6.0**; do not
+   substitute a different render pipeline or upgrade packs for this comparison.
+3. Obtain and import both required packs above in the listed versions and exact destination
+   paths. Confirm their folders appear in the Project window before running the generator.
+4. Open **Tools > Island > Generate Terrain**. Use Seed `20261201` (the default), leave the
+   remaining settings at defaults for the baseline, and press **Generate**. If comparing a
+   teammate's non-default result, use their seed *and* their saved generator parameter values;
+   a seed alone does not encode every slider.
+5. The generator produces the scene at `Assets/_Project/Scenes/IslandTerrain_Generated.unity`
+   and its TerrainData, materials, layer assets, report and map under `Assets/_Project/`.
+   These are generated outputs and are not included in the repository by this setup guide;
+   regenerate them locally with the matching packs. If comparing the optional sky/weather
+   view, open the generator's **Weather Preview and Setup** foldout and install the weather
+   system into the generated scene, then use its preview controls.
+6. Check the Console for missing-prefab warnings, confirm the expected scene/terrain appears,
+   then compare Game view with the same quality level and lighting settings. Unity import
+   settings, quality tier, hardware and resolution can still make screenshots differ.
+
+Asset Store content is licensed separately and must not be copied into Git or redistributed
+with the project. This guide records names, IDs, versions and import paths so each teammate
+can obtain the same licensed content through the official account workflow.
+
+---
+
 ## Before you run it
 
 - **Exit Play Mode.** The buttons are disabled while Unity is in Play Mode.

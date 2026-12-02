@@ -143,8 +143,11 @@ public class IslandTerrainGenerator : EditorWindow
     [SerializeField] float valleyGrassDensity = 0.35f;
     [SerializeField] float beachGrassDensity = 0.08f;
     [SerializeField] float swampFernDensity = 0.65f;
+    [SerializeField] float valleyMeadowDetailDensity = 1.35f;
+    [SerializeField] float jungleFloorDetailDensity = 1.1f;
+    [SerializeField] float forestEdgeDetailDensity = 0.9f;
     [SerializeField] float grassHeightLimit = 138f;
-    [SerializeField] int flowerClusters = 500;
+    [SerializeField] int flowerClusters = 700;
 
     // ------------------------------------------------------------------
     // Map / optional override
@@ -308,7 +311,7 @@ public class IslandTerrainGenerator : EditorWindow
     const string TobyFlowerFolder =
         "Assets/Toby Fredson/The Toby Foliage Engine/(TTFE)_Demo/Prefabs/Prefabs_Vegetation/Vegetation_Plants/VP_Flowers/";
 
-    // Detail prototype order: Toby grass (0-8), TDRP grass (9-12), ferns (13-15).
+    // Detail prototype order: Toby grass (0-8), TDRP grass and dry grass (9-12), ferns (13-15).
     // That is exactly Unity's 16-prototype budget, so flowers are scene prefabs.
     static readonly string[] DetailGrassPaths =
     {
@@ -346,8 +349,6 @@ public class IslandTerrainGenerator : EditorWindow
     {
         "Assets/Toby Fredson/The Toby Foliage Engine/(TTFE)_Demo/Prefabs/Prefabs_Vegetation/Vegetation_Trees/VTSpecies_Shrub/ShrubBush_B.prefab",
         "Assets/Toby Fredson/The Toby Foliage Engine/(TTFE)_Demo/Prefabs/Prefabs_Vegetation/Vegetation_Trees/VTSpecies_Shrub/ShrubBush_C.prefab",
-        "Assets/Toby Fredson/The Toby Foliage Engine/(TTFE)_Demo/Prefabs/Prefabs_Vegetation/Vegetation_Trees/VTSpecies_Shrub/ShrubTree_C.prefab",
-        "Assets/Toby Fredson/The Toby Foliage Engine/(TTFE)_Demo/Prefabs/Prefabs_Vegetation/Vegetation_Trees/VTSpecies_Shrub/ShrubTree(NR)_D.prefab",
         "Assets/TerrainDemoScene_URP/Prefabs/Details/Bush_A.prefab",
         "Assets/TerrainDemoScene_URP/Prefabs/Details/Bush_B.prefab",
         "Assets/TerrainDemoScene_URP/Prefabs/Details/Bush_Twig.prefab",
@@ -360,8 +361,7 @@ public class IslandTerrainGenerator : EditorWindow
         "Assets/TerrainDemoScene_URP/Prefabs/Details/Fern_C.prefab",
     };
 
-    // Flowers are placed as prefab instances (the detail budget is full).
-    // TerrainDemoScene_URP has Bush_Red, Heather_A and Heather_B; there is no "Red_Bush".
+    // Flowers are prefab instances because the terrain detail-prototype budget is full.
     static readonly string[] FlowerPaths =
     {
         TobyFlowerFolder + "FlowersWTTFE-A.prefab",
@@ -371,6 +371,7 @@ public class IslandTerrainGenerator : EditorWindow
         TobyFlowerFolder + "FlowersWTTFE-E.prefab",
         TobyFlowerFolder + "FlowersWTTFE-F.prefab",
         "Assets/TerrainDemoScene_URP/Prefabs/Details/Bush_Red.prefab",
+        "Assets/TerrainDemoScene_URP/Prefabs/Details/Red_Bush.prefab",
         "Assets/TerrainDemoScene_URP/Prefabs/Details/Heather_A.prefab",
         "Assets/TerrainDemoScene_URP/Prefabs/Details/Heather_B.prefab",
     };
@@ -543,6 +544,9 @@ public class IslandTerrainGenerator : EditorWindow
             valleyGrassDensity = EditorGUILayout.Slider("Valley Grass", valleyGrassDensity, 0f, 1f);
             beachGrassDensity = EditorGUILayout.Slider("Beach Tufts", beachGrassDensity, 0f, 0.5f);
             swampFernDensity = EditorGUILayout.Slider("Swamp Ferns", swampFernDensity, 0f, 2f);
+            valleyMeadowDetailDensity = EditorGUILayout.Slider("Valley Meadow Details", valleyMeadowDetailDensity, 0f, 2f);
+            jungleFloorDetailDensity = EditorGUILayout.Slider("Jungle Floor Details", jungleFloorDetailDensity, 0f, 2f);
+            forestEdgeDetailDensity = EditorGUILayout.Slider("Forest Edge Details", forestEdgeDetailDensity, 0f, 2f);
 
             EditorGUILayout.LabelField("Atmosphere", EditorStyles.miniBoldLabel);
             sunElevation = EditorGUILayout.Slider("Sun Elevation (deg)", sunElevation, 30f, 45f);
@@ -1394,6 +1398,9 @@ public class IslandTerrainGenerator : EditorWindow
         valleyGrassDensity = Mathf.Clamp(valleyGrassDensity, 0f, 1f);
         beachGrassDensity = Mathf.Clamp(beachGrassDensity, 0f, 0.5f);
         swampFernDensity = Mathf.Clamp(swampFernDensity, 0f, 2f);
+        valleyMeadowDetailDensity = Mathf.Clamp(valleyMeadowDetailDensity, 0f, 2f);
+        jungleFloorDetailDensity = Mathf.Clamp(jungleFloorDetailDensity, 0f, 2f);
+        forestEdgeDetailDensity = Mathf.Clamp(forestEdgeDetailDensity, 0f, 2f);
         if (string.IsNullOrEmpty(scenePath))
             scenePath = DefaultScenePath;
         scenePath = scenePath.Replace('\\', '/');
@@ -2210,7 +2217,7 @@ public class IslandTerrainGenerator : EditorWindow
         terrain.treeCrossFadeLength = 20f;
         terrain.treeMaximumFullLODCount = 500;
         terrain.detailObjectDistance = 150f;
-        terrain.detailObjectDensity = 0.8f;
+        terrain.detailObjectDensity = 1f;
 
         var shader = Shader.Find("Universal Render Pipeline/Terrain/Lit");
         if (shader != null)
@@ -3613,11 +3620,16 @@ public class IslandTerrainGenerator : EditorWindow
         int idx = IndexAt(wx, wz);
         if (pathDist != null && pathDist[idx] < pathHalf[idx] + 1.5f)
             return false;
-        if (riverDist != null && riverDist[idx] < riverHalf[idx] + 1f)
+        if (riverDist != null && riverDist[idx] < riverHalf[idx] + 2.5f)
             return false;
         if (SwampMask(wx, wz) > 0.12f && h < 20.9f)
             return false;
-        return LagoonMask(wx, wz, 150f) <= 0.1f || h >= seaLevel + 1.2f;
+        if (LagoonMask(wx, wz, 150f) > 0.1f && h < seaLevel + 1.2f)
+            return false;
+        LayerWeights(wx, wz);
+        return weights[0] <= 0.05f && weights[1] <= 0.02f && weights[5] <= 0.05f &&
+               weights[6] <= 0.05f && weights[4] <= 0.78f &&
+               (weights[2] + weights[3] + weights[7]) >= 0.18f;
     }
 
     string TreeRegionName(float wx, float wz)
@@ -4034,6 +4046,11 @@ public class IslandTerrainGenerator : EditorWindow
         return Mathf.Clamp01(broad * 0.78f + brokenCanopy * 0.22f);
     }
 
+    float ForestEdgeMask(float wx, float wz)
+    {
+        return 1f - SmoothRange(0.08f, 0.32f, Mathf.Abs(ForestDensityMask(wx, wz) - 0.5f));
+    }
+
     float TreeDensity(float wx, float wz)
     {
         float h = HeightAt(wx, wz);
@@ -4168,14 +4185,17 @@ public class IslandTerrainGenerator : EditorWindow
         var group = new GameObject("ForestUnderstory");
         group.transform.SetParent(root, false);
         var speciesCounts = new Dictionary<string, int>();
+        var regionCounts = new Dictionary<string, int>();
+        var regionSpeciesCounts = new Dictionary<string, int>();
         int placed = 0;
         int attempts = 0;
-        int maxAttempts = Mathf.Max(1, understoryTarget) * 24;
+        int maxAttempts = Mathf.Max(1, understoryTarget) * 36;
         while (placed < understoryTarget && attempts++ < maxAttempts)
         {
             float wx;
             float wz;
-            bool underCanopy = anchors.Count > 0 && rng.NextDouble() < 0.68;
+            double locationRoll = rng.NextDouble();
+            bool underCanopy = anchors.Count > 0 && locationRoll < 0.5;
             if (underCanopy)
             {
                 Vector2 anchor = anchors[rng.Next(anchors.Count)];
@@ -4183,6 +4203,13 @@ public class IslandTerrainGenerator : EditorWindow
                 float radius = 2f + (float)rng.NextDouble() * 12f;
                 wx = anchor.x + Mathf.Cos(angle) * radius;
                 wz = anchor.y + Mathf.Sin(angle) * radius;
+            }
+            else if (locationRoll < 0.82)
+            {
+                float angle = (float)rng.NextDouble() * Mathf.PI * 2f;
+                float radius = 220f + (float)rng.NextDouble() * 170f;
+                wx = 1200f + Mathf.Cos(angle) * radius;
+                wz = 900f + Mathf.Sin(angle) * radius;
             }
             else
             {
@@ -4193,7 +4220,10 @@ public class IslandTerrainGenerator : EditorWindow
             if (!UnderstoryLocationAllowed(wx, wz))
                 continue;
             float canopy = ForestDensityMask(wx, wz);
-            if (rng.NextDouble() > Mathf.Lerp(0.10f, 0.88f, canopy))
+            float density = Mathf.Lerp(jungleFloorDetailDensity, forestEdgeDetailDensity, ForestEdgeMask(wx, wz));
+            float meadowInterior = 1f - SmoothRange(100f, 220f, Vector2.Distance(new Vector2(wx, wz), new Vector2(1200f, 900f)));
+            density *= Mathf.Lerp(1f, 0.25f, meadowInterior);
+            if (rng.NextDouble() > Mathf.Clamp01(Mathf.Lerp(0.08f, 0.82f, canopy) * density))
                 continue;
 
             var prefab = prefabs[rng.Next(prefabs.Count)];
@@ -4210,6 +4240,10 @@ public class IslandTerrainGenerator : EditorWindow
             int previous;
             speciesCounts.TryGetValue(prefab.name, out previous);
             speciesCounts[prefab.name] = previous + 1;
+            string region = TreeRegionName(wx, wz);
+            regionCounts[region] = regionCounts.ContainsKey(region) ? regionCounts[region] + 1 : 1;
+            string regionSpecies = region + "_" + prefab.name;
+            regionSpeciesCounts[regionSpecies] = regionSpeciesCounts.ContainsKey(regionSpecies) ? regionSpeciesCounts[regionSpecies] + 1 : 1;
             placed++;
         }
 
@@ -4217,8 +4251,15 @@ public class IslandTerrainGenerator : EditorWindow
         foreach (var species in speciesCounts)
         {
             counts["understory_" + species.Key] = species.Value;
-            log.Add("Understory " + species.Key + ": " + species.Value + " instances.");
+            log.Add("Understory species=" + species.Key + " instances=" + species.Value + ".");
         }
+        foreach (var region in regionCounts)
+        {
+            counts["understoryRegion_" + region.Key] = region.Value;
+            log.Add("Understory region=" + region.Key + " instances=" + region.Value + ".");
+        }
+        foreach (var regionSpecies in regionSpeciesCounts)
+            log.Add("Understory region/species=" + regionSpecies.Key + " instances=" + regionSpecies.Value + ".");
         log.Add("Understory: " + placed + " of " + understoryTarget + " requested prefab instances; " +
                 (anchors.Count > 0 ? "biased toward mature-tree canopy" : "uniform candidate locations") + ".");
         if (placed < understoryTarget)
@@ -4242,8 +4283,8 @@ public class IslandTerrainGenerator : EditorWindow
         if ((SwampMask(wx, wz) > 0.12f && height < 20.9f) || LagoonMask(wx, wz, 150f) > 0.1f && height < 19f)
             return false;
         LayerWeights(wx, wz);
-        return weights[0] < 0.35f && weights[1] < 0.08f && weights[4] < 0.7f &&
-               weights[5] < 0.45f && weights[6] < 0.35f;
+        return weights[0] <= 0.05f && weights[1] <= 0.02f && weights[4] < 0.7f &&
+               weights[5] <= 0.05f && weights[6] <= 0.05f;
     }
 
     void PaintDetails()
@@ -4254,7 +4295,8 @@ public class IslandTerrainGenerator : EditorWindow
         var protoNames = new List<string>();
 
         AddDetailPrototypes(DetailGrassPaths, "toby-grass", 0.55f, 1.05f, 0.55f, 1.15f, protos, protoNames);
-        AddDetailPrototypes(DetailFieldGrassPaths, "field-grass", 0.55f, 1.05f, 0.55f, 1.15f, protos, protoNames);
+        int fieldGrassStart = protos.Count;
+        AddDetailPrototypes(DetailFieldGrassPaths, "field-grass", 0.8f, 1.2f, 1.15f, 1.75f, protos, protoNames);
         int dryGrassStart = protos.Count;
         AddDetailPrototypes(DetailDryGrassPaths, "dry-grass", 0.55f, 1.05f, 0.55f, 1.15f, protos, protoNames);
         int dryGrassCount = protos.Count - dryGrassStart;
@@ -4263,7 +4305,11 @@ public class IslandTerrainGenerator : EditorWindow
 
         if (protos.Count == 0)
         {
+            counts["detailPrototypes"] = 0;
+            counts["detailNonZeroCells"] = 0;
+            counts["detailInstances"] = 0;
             warnings.Add("No detail prototypes could be built - skipping grass/ferns.");
+            AcceptanceError("Terrain detail vegetation total 0 is below the minimum 100000-instance threshold.");
             return;
         }
 
@@ -4283,12 +4329,28 @@ public class IslandTerrainGenerator : EditorWindow
         int dres = terrainData.detailWidth;
         var layers = new int[protos.Count][,];
         var prototypeCounts = new long[protos.Count];
+        var prototypeCellCounts = new long[protos.Count];
+        var occupiedCells = new bool[dres, dres];
+        var regionNames = new[] { "jungle", "valley", "mountain", "swamp", "beach" };
+        var regionInstanceCounts = new long[regionNames.Length];
+        long nonZeroCells = 0;
         for (int i = 0; i < protos.Count; i++)
             layers[i] = new int[dres, dres];
 
         int fernStart = grassCount;
         int fernCount = protos.Count - fernStart;
         int greenGrassCount = grassCount - dryGrassCount;
+        var shortGrassPrototypes = new List<int>();
+        var tallGrassPrototypes = new List<int>();
+        for (int i = 0; i < greenGrassCount; i++)
+        {
+            if (protoNames[i].IndexOf("GrassShort", StringComparison.OrdinalIgnoreCase) >= 0)
+                shortGrassPrototypes.Add(i);
+            if (protoNames[i].IndexOf("GrassBig", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                i >= fieldGrassStart && i < fieldGrassStart + DetailFieldGrassPaths.Length)
+                tallGrassPrototypes.Add(i);
+        }
+
         long total = 0;
         long budget = 2000000;
 
@@ -4315,19 +4377,36 @@ public class IslandTerrainGenerator : EditorWindow
                     continue;
 
                 bool fernRegion = fernCount > 0 && (SwampMask(wx, wz) > 0.12f || weights[2] > 0.32f);
+                int regionIndex = Array.IndexOf(regionNames, TreeRegionName(wx, wz));
                 for (int k = 0; k < count && total < budget; k++)
                 {
                     uint hash = Hash01(hashX + k * 7, hashZ + k * 13, 97);
                     int layer;
                     float dryPatch = 0.5f + 0.5f * Fbm(wx * 0.028f, wz * 0.028f, 2, seed + 653);
+                    int cellIndex = IndexAt(wx, wz);
+                    bool nearPath = pathDist != null && pathDist[cellIndex] < pathHalf[cellIndex] + 12f;
+                    bool valleyMeadow = ValleyMask(wx, wz) > 0.35f;
                     if (fernRegion && hash % 100u < 35u)
                         layer = fernStart + (int)(hash % (uint)fernCount);
                     else if (dryGrassCount > 0 && dryPatch > 0.64f && hash % 100u < 62u)
                         layer = dryGrassStart + (int)(hash % (uint)dryGrassCount);
+                    else if (nearPath && shortGrassPrototypes.Count > 0)
+                        layer = shortGrassPrototypes[(int)(hash % (uint)shortGrassPrototypes.Count)];
+                    else if (valleyMeadow && tallGrassPrototypes.Count > 0)
+                        layer = tallGrassPrototypes[(int)(hash % (uint)tallGrassPrototypes.Count)];
                     else
                         layer = (int)(hash % (uint)Mathf.Max(1, greenGrassCount));
+                    if (layers[layer][z, x] == 0)
+                        prototypeCellCounts[layer]++;
+                    if (!occupiedCells[z, x])
+                    {
+                        occupiedCells[z, x] = true;
+                        nonZeroCells++;
+                    }
                     layers[layer][z, x]++;
                     prototypeCounts[layer]++;
+                    if (regionIndex >= 0)
+                        regionInstanceCounts[regionIndex]++;
                     total++;
                 }
             }
@@ -4337,13 +4416,22 @@ public class IslandTerrainGenerator : EditorWindow
         {
             terrainData.SetDetailLayer(0, 0, i, layers[i]);
             counts["detail_" + protoNames[i]] = (int)Math.Min(prototypeCounts[i], int.MaxValue);
-            log.Add("Detail " + protoNames[i] + ": " + prototypeCounts[i] + " instances.");
+            counts["detailCells_" + protoNames[i]] = (int)Math.Min(prototypeCellCounts[i], int.MaxValue);
+            log.Add("Detail " + protoNames[i] + ": " + prototypeCellCounts[i] + " non-zero cells, " +
+                    prototypeCounts[i] + " instances; mode VertexLit mesh instancing.");
         }
 
         counts["detailPrototypes"] = protos.Count;
+        counts["detailNonZeroCells"] = (int)Math.Min(nonZeroCells, int.MaxValue);
         counts["detailInstances"] = (int)Math.Min(total, int.MaxValue);
         log.Add("Details: " + protos.Count + " prototypes (" + grassCount + " grass, " +
-                fernCount + " fern), " + total + " instances at density " + detailDensity + ".");
+                fernCount + " fern), " + nonZeroCells + " non-zero cells, " + total +
+                " instances at density " + detailDensity + "; detail distance " + terrain.detailObjectDistance +
+                " m, terrain detail density " + terrain.detailObjectDensity + ".");
+        for (int r = 0; r < regionNames.Length; r++)
+            log.Add("Detail region=" + regionNames[r] + " instances=" + regionInstanceCounts[r] + ".");
+        if (total < 100000)
+            AcceptanceError("Terrain detail vegetation total " + total + " is below the minimum 100000-instance threshold.");
     }
 
     void AddDetailPrototypes(string[] paths, string namePrefix, float minWidth, float maxWidth,
@@ -4364,7 +4452,7 @@ public class IslandTerrainGenerator : EditorWindow
         float h = HeightAt(wx, wz);
         if (h < seaLevel + 1.2f || h > grassHeightLimit)
             return 0f;
-        if (SlopeDegrees(wx, wz) > 32f)
+        if (SlopeDegrees(wx, wz) > 35f)
             return 0f;
         if (PadInfluence(wx, wz) > 0.05f)
             return 0f;
@@ -4380,27 +4468,26 @@ public class IslandTerrainGenerator : EditorWindow
             return 0f;
 
         LayerWeights(wx, wz);
-        if (weights[1] > 0.08f || weights[5] > 0.55f || weights[6] > 0.4f || weights[4] > 0.75f)
+        if (weights[0] > 0.05f || weights[1] > 0.02f || weights[5] > 0.05f ||
+            weights[6] > 0.05f || weights[4] > 0.78f ||
+            weights[2] + weights[3] + weights[7] < 0.18f)
             return 0f;
 
         float density;
-        if (weights[0] > 0.45f)
-        {
-            if (h < 19.5f)
-                return 0f;
-            density = beachGrassDensity;
-        }
-        else if (SwampMask(wx, wz) > 0.12f)
+        if (SwampMask(wx, wz) > 0.12f)
             density = swampFernDensity;
         else
         {
-            float jungle = weights[2] > weights[3] ? 1f : 0f;
-            density = Mathf.Lerp(jungleGrassDensity, valleyGrassDensity, ValleyMask(wx, wz) * (1f - jungle));
-            density = Mathf.Lerp(density, 1f, 1f - ClearingMultiplier(wx, wz));
+            float jungleShare = weights[2] / Mathf.Max(0.001f, weights[2] + weights[3] + weights[7]);
+            string region = TreeRegionName(wx, wz);
+            density = region == "valley" ? valleyMeadowDetailDensity :
+                Mathf.Lerp(valleyMeadowDetailDensity, jungleFloorDetailDensity, jungleShare);
+            density = Mathf.Lerp(density, forestEdgeDetailDensity, ForestEdgeMask(wx, wz));
         }
 
-        float patchNoise = 0.5f + 0.5f * Fbm(wx * 0.022f, wz * 0.022f, 2, seed + 659);
-        return Mathf.Clamp01(density * Mathf.Lerp(0.22f, 1.35f, SmoothRange(0.28f, 0.74f, patchNoise)));
+        float patchNoise = 0.5f + 0.5f * Fbm(wx * 0.022f + seed * 0.0003f, wz * 0.022f, 3, seed + 659);
+        float patchDensity = Mathf.Lerp(0.08f, 1.35f, SmoothRange(0.32f, 0.76f, patchNoise));
+        return Mathf.Clamp01(density * patchDensity);
     }
 
     void PlantFlowers()
@@ -4417,10 +4504,12 @@ public class IslandTerrainGenerator : EditorWindow
 
         var flowersRoot = new GameObject("FlowerBushes");
         flowersRoot.transform.SetParent(root, false);
+        var speciesCounts = new Dictionary<string, int>();
+        var regionCounts = new Dictionary<string, int>();
         int placed = 0;
         int clustersPlaced = 0;
         int attempts = 0;
-        int maxAttempts = flowerClusters * 24;
+        int maxAttempts = flowerClusters * 36;
 
         while (clustersPlaced < flowerClusters && attempts++ < maxAttempts)
         {
@@ -4449,6 +4538,9 @@ public class IslandTerrainGenerator : EditorWindow
                 instance.transform.rotation = Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
                 instance.transform.localScale = Vector3.one * scale;
                 instance.name = prefab.name + "_" + placed.ToString("0000");
+                speciesCounts[prefab.name] = speciesCounts.ContainsKey(prefab.name) ? speciesCounts[prefab.name] + 1 : 1;
+                string region = TreeRegionName(wx, wz);
+                regionCounts[region] = regionCounts.ContainsKey(region) ? regionCounts[region] + 1 : 1;
                 placed++;
                 clusterPlaced++;
             }
@@ -4461,17 +4553,27 @@ public class IslandTerrainGenerator : EditorWindow
             warnings.Add("Placed " + clustersPlaced + " of " + flowerClusters + " requested flower clusters after location filtering.");
         counts["flowerClusters"] = clustersPlaced;
         counts["flowerInstances"] = placed;
-        log.Add("Flowers: " + clustersPlaced + " clusters, " + placed + " URP-safe prefab instances.");
+        log.Add("Flowers: " + clustersPlaced + " clusters, " + placed + " URP prefab instances.");
+        foreach (var species in speciesCounts)
+        {
+            counts["flowers_" + species.Key] = species.Value;
+            log.Add("Flowers species=" + species.Key + " instances=" + species.Value + ".");
+        }
+        foreach (var region in regionCounts)
+        {
+            counts["flowersRegion_" + region.Key] = region.Value;
+            log.Add("Flowers region=" + region.Key + " instances=" + region.Value + ".");
+        }
     }
 
     Vector2 SampleFlowerClusterCenter()
     {
         double selector = rng.NextDouble();
-        if (selector < 0.45)
+        if (selector < 0.62)
             return new Vector2(1200f + (float)(rng.NextDouble() * 440f - 220f), 900f + (float)(rng.NextDouble() * 400f - 200f));
-        if (selector < 0.75)
+        if (selector < 0.80)
             return new Vector2(930f + (float)(rng.NextDouble() * 260f - 130f), 1185f + (float)(rng.NextDouble() * 260f - 130f));
-        if (selector < 0.88)
+        if (selector < 0.91)
             return new Vector2(1650f + (float)(rng.NextDouble() * 180f - 90f), 1050f + (float)(rng.NextDouble() * 180f - 90f));
 
         if (paths.Count == 0)
@@ -4502,9 +4604,9 @@ public class IslandTerrainGenerator : EditorWindow
         int idx = IndexAt(wx, wz);
         float pathDistance = pathDist != null ? pathDist[idx] : 100000f;
         float pathHalfWidth = pathHalf != null ? pathHalf[idx] : 0f;
-        if (pathDistance < pathHalfWidth + 0.75f)
+        if (pathDistance < pathHalfWidth + 1.5f)
             return false;
-        if (riverDist != null && riverDist[idx] < riverHalf[idx] + 1f)
+        if (riverDist != null && riverDist[idx] < riverHalf[idx] + 2.5f)
             return false;
         bool pathEdge = pathDistance < pathHalfWidth + 10f;
         bool clearing = ValleyMask(wx, wz) > 0.12f ||
@@ -4515,13 +4617,13 @@ public class IslandTerrainGenerator : EditorWindow
             return false;
 
         LayerWeights(wx, wz);
-        return weights[0] < 0.35f && weights[1] < 0.08f && weights[4] < 0.55f &&
-               weights[5] < 0.35f && weights[6] < 0.3f;
+        return weights[0] <= 0.05f && weights[1] <= 0.02f && weights[4] < 0.55f &&
+               weights[5] <= 0.05f && weights[6] <= 0.05f;
     }
 
     /// <summary>
-    /// Copies a Toby vegetation material into _Project with GPU instancing disabled.
-    /// The pack's own material is never edited. SRP Batcher settings are untouched.
+    /// Copies source vegetation materials into _Project and enables GPU instancing on the copies.
+    /// The asset packs remain read-only.
     /// </summary>
     Material EnsureDetailMaterial(Material source)
     {
@@ -4532,9 +4634,13 @@ public class IslandTerrainGenerator : EditorWindow
         string path = DetailMatFolder + "/" + source.name + "_Detail.mat";
         var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
         if (existing != null)
+        {
+            existing.enableInstancing = true;
+            EditorUtility.SetDirty(existing);
             return existing;
+        }
 
-        var copy = new Material(source) { name = source.name + "_Detail", enableInstancing = false };
+        var copy = new Material(source) { name = source.name + "_Detail", enableInstancing = true };
         AssetDatabase.CreateAsset(copy, path);
         return copy;
     }
@@ -4545,7 +4651,7 @@ public class IslandTerrainGenerator : EditorWindow
         {
             prototype = prefab,
             usePrototypeMesh = true,
-            renderMode = DetailRenderMode.Grass,
+            renderMode = DetailRenderMode.VertexLit,
             useInstancing = true,
             minWidth = minW,
             maxWidth = maxW,
@@ -4558,9 +4664,8 @@ public class IslandTerrainGenerator : EditorWindow
     }
 
     /// <summary>
-    /// Toby grass prefabs are LOD roots whose root has no MeshFilter, so they cannot be used
-    /// directly as terrain detail prototypes. Bake a single-mesh prefab into _Project.
-    /// TDRP detail prefabs already have a root MeshFilter and are used as-is.
+    /// Bake detail meshes from both packs into project-owned single-mesh prefabs so their
+    /// copied, instancing-enabled materials are used consistently by the terrain renderer.
     /// </summary>
     GameObject GetDetailPrefab(string sourcePath)
     {
@@ -4579,11 +4684,9 @@ public class IslandTerrainGenerator : EditorWindow
             usedTobyAsset = true;
 
         var rootFilter = src.GetComponent<MeshFilter>();
-        if (rootFilter != null && rootFilter.sharedMesh != null)
-            return src;
-
-        Mesh mesh = null;
-        Material material = null;
+        var rootRenderer = src.GetComponent<MeshRenderer>();
+        Mesh mesh = rootFilter != null ? rootFilter.sharedMesh : null;
+        Material material = rootRenderer != null ? rootRenderer.sharedMaterial : null;
 
         var lodGroup = src.GetComponent<LODGroup>();
         if (lodGroup != null)
@@ -4630,13 +4733,12 @@ public class IslandTerrainGenerator : EditorWindow
 
         string name = Path.GetFileNameWithoutExtension(sourcePath);
         string outPath = DetailFolder + "/" + name + "_Detail.prefab";
-        var existing = AssetDatabase.LoadAssetAtPath<GameObject>(outPath);
-        if (existing != null)
-            return existing;
-
-        bool isToby = sourcePath.IndexOf("Toby Fredson", StringComparison.OrdinalIgnoreCase) >= 0;
-        if (isToby && material != null)
-            material = EnsureDetailMaterial(material);
+        if (material == null)
+        {
+            warnings.Add("Detail prefab has no material: " + sourcePath);
+            return null;
+        }
+        material = EnsureDetailMaterial(material);
 
         var go = new GameObject(name + "_Detail");
         var filter = go.AddComponent<MeshFilter>();

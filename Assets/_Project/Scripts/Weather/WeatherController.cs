@@ -97,7 +97,7 @@ namespace LastSignal.Weather
         [SerializeField] WeatherPreset clearPreset = new WeatherPreset
         {
             cloudCoverage = 0.28f, cloudDensity = 0.62f, cloudSoftness = 0.38f, cloudSpeed = 0.006f,
-            cloudColor = new Color(0.72f, 0.78f, 0.84f), fogDensity = 0f, ambientMultiplier = 1f,
+            cloudColor = new Color(0.72f, 0.78f, 0.84f), fogDensity = 0.00035f, ambientMultiplier = 1f,
             exposureOffset = 0f, saturationOffset = -2f, contrastOffset = 0f, rainIntensity = 0f,
             windStrength = 0.18f, windSpeed = 0.6f, windDirection = new Vector2(0.8f, 0.6f), storminess = 0f
         };
@@ -106,7 +106,7 @@ namespace LastSignal.Weather
         [SerializeField] WeatherPreset cloudyPreset = new WeatherPreset
         {
             cloudCoverage = 0.62f, cloudDensity = 0.78f, cloudSoftness = 0.45f, cloudSpeed = 0.014f,
-            cloudColor = new Color(0.53f, 0.60f, 0.68f), fogDensity = 0f, ambientMultiplier = 0.76f,
+            cloudColor = new Color(0.53f, 0.60f, 0.68f), fogDensity = 0.00055f, ambientMultiplier = 0.76f,
             exposureOffset = -0.18f, saturationOffset = -8f, contrastOffset = 4f, rainIntensity = 0f,
             windStrength = 0.42f, windSpeed = 1.1f, windDirection = new Vector2(0.8f, 0.6f), storminess = 0.22f
         };

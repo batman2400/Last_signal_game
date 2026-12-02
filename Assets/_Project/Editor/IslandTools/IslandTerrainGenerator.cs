@@ -17,7 +17,7 @@ using LastSignal.Weather;
 ///
 /// Produces a single 2000 x 2000 m island (height range 0..200 m, sea level 15 m,
 /// north = +Z) in a NEW scene, with zones, pads, paths, river/ford, lagoon, cliffs,
-/// 7 terrain layers, terrain trees, detail grass/ferns, rocks, simple water and a
+/// 8 terrain layers, terrain trees, detail grass/ferns, rocks, water and a
 /// top-down 2048 x 2048 map PNG.
 ///
 /// Everything is generated from <see cref="seed"/>, so Regenerate with the same seed
@@ -29,7 +29,7 @@ using LastSignal.Weather;
 /// its own editor assembly definition (LastSignal.IslandTools), which keeps this tool
 /// compiling even when another package breaks the default Assembly-CSharp-Editor.
 /// </summary>
-public class IslandTerrainGenerator : EditorWindow
+public partial class IslandTerrainGenerator : EditorWindow
 {
     // ------------------------------------------------------------------
     // Paths (only ever write under Assets/_Project/)
@@ -100,6 +100,8 @@ public class IslandTerrainGenerator : EditorWindow
     [SerializeField] float fordWidth = 20f;
     [SerializeField] float fordDepth = 0.35f;
     [SerializeField, Range(0.2f, 0.55f)] float riverWadingDepth = 0.38f;
+    [SerializeField, Range(0.85f, 1f)] float riverSurfaceWidthScale = 1f;
+    [SerializeField, Range(0.02f, 0.2f)] float riverSurfaceOffset = 0.08f;
     [SerializeField] float lagoonFloor = 7.5f;
 
     // ------------------------------------------------------------------
@@ -132,10 +134,12 @@ public class IslandTerrainGenerator : EditorWindow
     [SerializeField] float shrubTreeCWeight = 0.16f;
     [SerializeField] float shrubTreeNRDWeight = 0.18f;
 
-    [SerializeField] float sunElevation = 38f;
-    [SerializeField] bool fogEnabled;
-    [SerializeField] float fogDensity = 0.0008f;
+    [SerializeField, Range(30f, 45f)] float sunElevation = 38f;
+    [SerializeField] bool fogEnabled = true;
+    [SerializeField] float fogDensity = 0.00035f;
     [SerializeField] float exposure;
+    [SerializeField, Range(0f, 1f)] float autumnAmount;
+    [SerializeField, Range(1f, 2.5f)] float padFalloffMultiplier = 1.6f;
 
     // Regional vegetation mix.
     [SerializeField] float jungleTreeDensity = 1f;
@@ -169,7 +173,7 @@ public class IslandTerrainGenerator : EditorWindow
     [SerializeField] bool showMap = false;
     [SerializeField] bool showWeatherPreview = true;
     [SerializeField] float weatherPreviewHour = 7f;
-    [SerializeField] WeatherState weatherPreviewState = WeatherState.Storm;
+    [SerializeField] WeatherState weatherPreviewState = WeatherState.Clear;
     Vector2 scroll;
 
     // ------------------------------------------------------------------
@@ -274,6 +278,8 @@ public class IslandTerrainGenerator : EditorWindow
         public float fallbackDepth;
         public float bankFoam;
         public float specularStrength;
+        public float reflectionStrength;
+        public float reflectionRoughness;
         public int renderQueue;
     }
 
@@ -784,6 +790,8 @@ public class IslandTerrainGenerator : EditorWindow
             fordWidth = EditorGUILayout.Slider("Ford Width (m)", fordWidth, 10f, 40f);
             fordDepth = EditorGUILayout.Slider("Ford Depth (m)", fordDepth, 0.1f, 1f);
             riverWadingDepth = EditorGUILayout.Slider("Wading Sections Depth (m)", riverWadingDepth, 0.2f, 0.55f);
+            riverSurfaceWidthScale = EditorGUILayout.Slider("River Surface Width", riverSurfaceWidthScale, 0.85f, 1f);
+            riverSurfaceOffset = EditorGUILayout.Slider("River Surface Offset (m)", riverSurfaceOffset, 0.02f, 0.2f);
             lagoonFloor = EditorGUILayout.Slider("Lagoon Floor (m)", lagoonFloor, 2f, 14f);
             EditorGUI.indentLevel--;
         }
@@ -805,6 +813,7 @@ public class IslandTerrainGenerator : EditorWindow
         {
             EditorGUI.indentLevel++;
             treeTarget = EditorGUILayout.IntSlider("Tree Target", treeTarget, 0, 60000);
+            autumnAmount = EditorGUILayout.Slider("Autumn Amount", autumnAmount, 0f, 1f);
             treeMinSpacing = EditorGUILayout.Slider("Tree Min Spacing (m)", treeMinSpacing, 3f, 12f);
             treeSlopeLimit = EditorGUILayout.Slider("Tree Slope Limit (deg)", treeSlopeLimit, 20f, 35f);
             saplingClusterCount = EditorGUILayout.IntSlider("Sapling Clusters", saplingClusterCount, 0, 6000);
@@ -812,6 +821,8 @@ public class IslandTerrainGenerator : EditorWindow
             detailDensity = EditorGUILayout.IntSlider("Detail Density", detailDensity, 0, 6);
             grassHeightLimit = EditorGUILayout.Slider("No Grass Above (m)", grassHeightLimit, 60f, 190f);
             flowerClusters = EditorGUILayout.IntSlider("Flower Clusters", flowerClusters, 0, 3000);
+            padFalloffMultiplier = EditorGUILayout.Slider("Pad Falloff (1 = old)", padFalloffMultiplier, 1f, 2.5f);
+            EditorGUILayout.HelpBox("Pad falloff changes apply only on the next full generation; pad cores stay unchanged.", MessageType.None);
 
             EditorGUILayout.LabelField("Tree Prototype Weights", EditorStyles.miniBoldLabel);
             coniferWeight = EditorGUILayout.Slider("Conifer", coniferWeight, 0f, 1f);
@@ -1387,12 +1398,12 @@ public class IslandTerrainGenerator : EditorWindow
         if (pad.radius > 0f)
         {
             float d = Vector2.Distance(new Vector2(wx, wz), new Vector2(pad.x, pad.z));
-            m = 1f - SmoothRange(pad.radius, pad.radius + pad.blend, d);
+            m = 1f - SmoothRange(pad.radius, pad.radius + pad.blend * padFalloffMultiplier, d);
         }
         else
         {
-            float mx = 1f - SmoothRange(pad.halfX, pad.halfX + pad.blend, Mathf.Abs(wx - pad.x));
-            float mz = 1f - SmoothRange(pad.halfZ, pad.halfZ + pad.blend, Mathf.Abs(wz - pad.z));
+            float mx = 1f - SmoothRange(pad.halfX, pad.halfX + pad.blend * padFalloffMultiplier, Mathf.Abs(wx - pad.x));
+            float mz = 1f - SmoothRange(pad.halfZ, pad.halfZ + pad.blend * padFalloffMultiplier, Mathf.Abs(wz - pad.z));
             m = mx * mz;
         }
         mask = m;
@@ -2848,69 +2859,51 @@ public class IslandTerrainGenerator : EditorWindow
         {
             materialName = "IslandWater_Ocean",
             materialPath = OceanWaterMatPath,
-            shallow = new Color(0.28f, 0.74f, 0.70f, 1f),
-            deep = new Color(0.015f, 0.12f, 0.22f, 1f),
+            shallow = new Color(0.12f, 0.34f, 0.31f, 1f),
+            deep = new Color(0.015f, 0.055f, 0.09f, 1f),
             depthDistance = 14f,
             flowSpeed = 0.035f,
             flowDirection = new Vector2(0.18f, 1f),
             rippleScale = 2.0f,
             normalStrength = 0.50f,
             waveHeight = 0.18f,
-            foamAmount = 0.90f,
+            foamAmount = 0.35f,
             shoreDistance = 1.8f,
-            transparency = 0.86f,
+            transparency = 0.92f,
             normalTiling = 240f,
             refraction = 0.16f,
             fallbackDepth = 8f,
             bankFoam = 0f,
             specularStrength = 0.85f,
+            reflectionStrength = 0.60f,
+            reflectionRoughness = 0.22f,
             renderQueue = (int)RenderQueue.Transparent,
         };
 
-        var riverProfile = new WaterProfile
-        {
-            materialName = "IslandWater_River",
-            materialPath = RiverWaterMatPath,
-            shallow = new Color(0.20f, 0.82f, 0.74f, 1f),
-            deep = new Color(0.012f, 0.17f, 0.12f, 1f),
-            depthDistance = 1.6f,
-            flowSpeed = 0.55f,
-            flowDirection = new Vector2(0f, 1f),
-            rippleScale = 3.2f,
-            normalStrength = 0.80f,
-            waveHeight = 0.025f,
-            foamAmount = 0.80f,
-            shoreDistance = 0.55f,
-            transparency = 0.72f,
-            normalTiling = 1.6f,
-            refraction = 0.28f,
-            fallbackDepth = 0.8f,
-            bankFoam = 1f,
-            specularStrength = 0.70f,
-            // River and lagoon sit a few centimetres above the ocean, so draw them after it.
-            renderQueue = (int)RenderQueue.Transparent + 10,
-        };
+        var riverProfile = CreateRiverWaterProfile();
 
         var lagoonProfile = new WaterProfile
         {
             materialName = "IslandWater_Lagoon",
             materialPath = LagoonWaterMatPath,
-            shallow = new Color(0.24f, 0.78f, 0.76f, 1f),
-            deep = new Color(0.015f, 0.19f, 0.24f, 1f),
+            shallow = new Color(0.13f, 0.30f, 0.23f, 1f),
+            deep = new Color(0.018f, 0.065f, 0.05f, 1f),
             depthDistance = 5f,
             flowSpeed = 0.025f,
             flowDirection = new Vector2(0.30f, 0.95f),
             rippleScale = 18f,
             normalStrength = 0.32f,
             waveHeight = 0.020f,
-            foamAmount = 0.40f,
-            shoreDistance = 1.4f,
-            transparency = 0.72f,
+            foamAmount = 0.18f,
+            shoreDistance = 1.0f,
+            transparency = 0.92f,
             normalTiling = 34f,
             refraction = 0.16f,
             fallbackDepth = 2.2f,
             bankFoam = 0f,
             specularStrength = 0.50f,
+            reflectionStrength = 0.65f,
+            reflectionRoughness = 0.22f,
             renderQueue = (int)RenderQueue.Transparent + 5,
         };
 
@@ -2918,22 +2911,24 @@ public class IslandTerrainGenerator : EditorWindow
         {
             materialName = "IslandWater_Swamp",
             materialPath = SwampWaterMatPath,
-            shallow = new Color(0.16f, 0.21f, 0.13f, 1f),
-            deep = new Color(0.025f, 0.055f, 0.040f, 1f),
+            shallow = new Color(0.08f, 0.13f, 0.07f, 1f),
+            deep = new Color(0.02f, 0.035f, 0.025f, 1f),
             depthDistance = 1.4f,
             flowSpeed = 0.008f,
             flowDirection = new Vector2(0.20f, 1f),
             rippleScale = 9f,
             normalStrength = 0.12f,
             waveHeight = 0.006f,
-            foamAmount = 0.12f,
-            shoreDistance = 0.7f,
+            foamAmount = 0.08f,
+            shoreDistance = 0.55f,
             transparency = 0.90f,
             normalTiling = 22f,
             refraction = 0.05f,
             fallbackDepth = 0.6f,
             bankFoam = 0f,
             specularStrength = 0.20f,
+            reflectionStrength = 0.55f,
+            reflectionRoughness = 0.30f,
             renderQueue = (int)RenderQueue.Transparent,
         };
 
@@ -3102,6 +3097,8 @@ public class IslandTerrainGenerator : EditorWindow
             mat.SetFloat("_FallbackDepth", profile.fallbackDepth);
             mat.SetFloat("_BankFoam", profile.bankFoam);
             mat.SetFloat("_SpecularStrength", profile.specularStrength);
+            mat.SetFloat("_ReflectionStrength", profile.reflectionStrength);
+            mat.SetFloat("_ReflectionRoughness", profile.reflectionRoughness);
             if (normal != null)
             {
                 mat.SetTexture("_NormalMap", normal);
@@ -3200,13 +3197,12 @@ public class IslandTerrainGenerator : EditorWindow
                 dir = Vector2.up;
             Vector2 unitSide = new Vector2(-dir.y, dir.x);
 
-            // Keep the ribbon inside the carved bottom. The outer 8% of the channel is
-            // gravel bank, so the water edge stops just inside the flat bed.
-            float halfWidth = Mathf.Max(0.5f, width[i] * 0.46f);
+            // Fill the carved channel width while leaving its bank profile intact.
+            float halfWidth = Mathf.Max(0.5f, width[i] * 0.5f * riverSurfaceWidthScale);
             Vector2 side = unitSide * halfWidth;
 
             float centerHeight = FinalHeight(pts[i].x, pts[i].y);
-            float y = water[i] + 0.02f;
+            float y = water[i] + riverSurfaceOffset;
 
             // If a lower real bank exists, keep the water just under it. Flat pad
             // areas (the ford) have no higher bank, so the thin sheet is preserved.
@@ -3217,8 +3213,8 @@ public class IslandTerrainGenerator : EditorWindow
             float bankMin = Mathf.Min(bankA, bankB);
             if (bankMin > centerHeight + 0.25f && y > bankMin - 0.03f)
                 y = bankMin - 0.03f;
-            if (y < centerHeight + 0.03f)
-                y = centerHeight + 0.03f;
+            if (y < centerHeight + riverSurfaceOffset)
+                y = centerHeight + riverSurfaceOffset;
 
             minWater = Mathf.Min(minWater, y);
             maxWater = Mathf.Max(maxWater, y);
@@ -4181,7 +4177,7 @@ public class IslandTerrainGenerator : EditorWindow
 
         for (int i = 0; i < TreePaths.Length; i++)
         {
-            var prefab = LoadPrefab(TreePaths[i]);
+            GameObject prefab = i >= 6 ? EnsureForestDayTreePrefab(i) : LoadPrefab(TreePaths[i]);
             if (prefab == null)
                 continue;
             protos.Add(new TreePrototype { prefab = prefab, bendFactor = 0.2f });

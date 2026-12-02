@@ -133,8 +133,9 @@ public class IslandTerrainGenerator : EditorWindow
     [SerializeField] float shrubTreeNRDWeight = 0.18f;
 
     [SerializeField] float sunElevation = 38f;
-    [SerializeField] float fogDensity = 0.004f;
-    [SerializeField] float exposure = -0.1f;
+    [SerializeField] bool fogEnabled;
+    [SerializeField] float fogDensity = 0.0008f;
+    [SerializeField] float exposure;
 
     // Regional vegetation mix.
     [SerializeField] float jungleTreeDensity = 1f;
@@ -560,7 +561,10 @@ public class IslandTerrainGenerator : EditorWindow
 
             EditorGUILayout.LabelField("Atmosphere", EditorStyles.miniBoldLabel);
             sunElevation = EditorGUILayout.Slider("Sun Elevation (deg)", sunElevation, 30f, 45f);
-            fogDensity = EditorGUILayout.Slider("Fog Density", fogDensity, 0.001f, 0.02f);
+            fogEnabled = EditorGUILayout.Toggle("Fog", fogEnabled);
+            EditorGUI.BeginDisabledGroup(!fogEnabled);
+            fogDensity = EditorGUILayout.Slider("Fog Density", fogDensity, 0f, 0.01f);
+            EditorGUI.EndDisabledGroup();
             exposure = EditorGUILayout.Slider("Post Exposure", exposure, -1f, 1f);
 
             EditorGUILayout.LabelField("Props", EditorStyles.miniBoldLabel);
@@ -1419,7 +1423,7 @@ public class IslandTerrainGenerator : EditorWindow
         saplingClusterCount = Mathf.Clamp(saplingClusterCount, 0, 6000);
         understoryTarget = Mathf.Clamp(understoryTarget, 0, 20000);
         sunElevation = Mathf.Clamp(sunElevation, 30f, 45f);
-        fogDensity = Mathf.Clamp(fogDensity, 0.001f, 0.02f);
+        fogDensity = Mathf.Clamp(fogDensity, 0f, 0.01f);
         exposure = Mathf.Clamp(exposure, -1f, 1f);
         detailDensity = Mathf.Clamp(detailDensity, 0, 6);
         flowerClusters = Mathf.Clamp(flowerClusters, 0, 3000);
@@ -3123,14 +3127,14 @@ public class IslandTerrainGenerator : EditorWindow
     void EnsureAtmosphere()
     {
         RenderSettings.ambientMode = AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = new Color(0.38f, 0.45f, 0.52f);
-        RenderSettings.ambientEquatorColor = new Color(0.27f, 0.32f, 0.31f);
-        RenderSettings.ambientGroundColor = new Color(0.14f, 0.16f, 0.13f);
+        RenderSettings.ambientSkyColor = new Color(0.50f, 0.68f, 0.82f);
+        RenderSettings.ambientEquatorColor = new Color(0.40f, 0.50f, 0.38f);
+        RenderSettings.ambientGroundColor = new Color(0.20f, 0.18f, 0.12f);
         RenderSettings.ambientIntensity = 1f;
-        RenderSettings.fog = true;
+        RenderSettings.fog = fogEnabled;
         RenderSettings.fogMode = FogMode.ExponentialSquared;
         RenderSettings.fogDensity = fogDensity;
-        RenderSettings.fogColor = new Color(0.55f, 0.62f, 0.68f);
+        RenderSettings.fogColor = new Color(0.72f, 0.82f, 0.92f);
         EnsureFolder("Assets/_Project/Settings");
         AssetDatabase.DeleteAsset(VolumeProfilePath);
         var profile = ScriptableObject.CreateInstance<VolumeProfile>();
@@ -3141,8 +3145,8 @@ public class IslandTerrainGenerator : EditorWindow
         tonemapping.mode.Override(TonemappingMode.ACES);
         var color = AddVolumeComponent<ColorAdjustments>(profile);
         color.postExposure.Override(exposure);
-        color.contrast.Override(8f);
-        color.saturation.Override(-10f);
+        color.contrast.Override(5f);
+        color.saturation.Override(10f);
         var bloom = AddVolumeComponent<Bloom>(profile);
         bloom.threshold.Override(1.1f);
         bloom.intensity.Override(0.18f);
@@ -3161,7 +3165,7 @@ public class IslandTerrainGenerator : EditorWindow
         volume.priority = 10f;
         volume.sharedProfile = profile;
         log.Add("Global URP Volume: ACES tonemapping, Color Adjustments (exposure " +
-                exposure.ToString("0.00", CultureInfo.InvariantCulture) + ", contrast +8, saturation -10), subtle Bloom and Vignette; profile " +
+                exposure.ToString("0.00", CultureInfo.InvariantCulture) + ", contrast +5, saturation +10), subtle Bloom and Vignette; profile " +
                 VolumeProfilePath + ".");
     }
 

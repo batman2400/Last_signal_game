@@ -110,8 +110,8 @@ Shader "LastSignal/Island Weather Sky"
 			{
 				float3 direction = normalize(input.direction);
 				float horizonBlend = smoothstep(-0.08, 0.78, direction.y);
-				float3 dayZenith = float3(0.10, 0.34, 0.70);
-				float3 dayHorizon = float3(0.62, 0.75, 0.83);
+				float3 dayZenith = float3(0.08, 0.40, 0.78);
+				float3 dayHorizon = float3(0.76, 0.87, 0.96);
 				float3 nightZenith = float3(0.003, 0.006, 0.020);
 				float3 nightHorizon = float3(0.018, 0.027, 0.052);
 				float3 stormSky = float3(0.12, 0.15, 0.20);

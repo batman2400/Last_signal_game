@@ -26,7 +26,7 @@ namespace LastSignal.Weather
             [Range(0.01f, 1f)] public float cloudSoftness;
             [Range(0f, 0.1f)] public float cloudSpeed;
             public Color cloudColor = Color.white;
-            [Range(0f, 5f)] public float fogMultiplier = 1f;
+            [Range(0f, 0.0008f)] public float fogDensity;
             [Range(0f, 2f)] public float ambientMultiplier = 1f;
             [Range(-3f, 2f)] public float exposureOffset;
             [Range(-100f, 100f)] public float saturationOffset;
@@ -44,7 +44,7 @@ namespace LastSignal.Weather
                 cloudSoftness = source.cloudSoftness;
                 cloudSpeed = source.cloudSpeed;
                 cloudColor = source.cloudColor;
-                fogMultiplier = source.fogMultiplier;
+                fogDensity = source.fogDensity;
                 ambientMultiplier = source.ambientMultiplier;
                 exposureOffset = source.exposureOffset;
                 saturationOffset = source.saturationOffset;
@@ -63,7 +63,7 @@ namespace LastSignal.Weather
                 cloudSoftness = Mathf.Lerp(cloudSoftness, target.cloudSoftness, t);
                 cloudSpeed = Mathf.Lerp(cloudSpeed, target.cloudSpeed, t);
                 cloudColor = Color.Lerp(cloudColor, target.cloudColor, t);
-                fogMultiplier = Mathf.Lerp(fogMultiplier, target.fogMultiplier, t);
+                fogDensity = Mathf.Lerp(fogDensity, target.fogDensity, t);
                 ambientMultiplier = Mathf.Lerp(ambientMultiplier, target.ambientMultiplier, t);
                 exposureOffset = Mathf.Lerp(exposureOffset, target.exposureOffset, t);
                 saturationOffset = Mathf.Lerp(saturationOffset, target.saturationOffset, t);
@@ -97,7 +97,7 @@ namespace LastSignal.Weather
         [SerializeField] WeatherPreset clearPreset = new WeatherPreset
         {
             cloudCoverage = 0.28f, cloudDensity = 0.62f, cloudSoftness = 0.38f, cloudSpeed = 0.006f,
-            cloudColor = new Color(0.72f, 0.78f, 0.84f), fogMultiplier = 1f, ambientMultiplier = 1f,
+            cloudColor = new Color(0.72f, 0.78f, 0.84f), fogDensity = 0f, ambientMultiplier = 1f,
             exposureOffset = 0f, saturationOffset = -2f, contrastOffset = 0f, rainIntensity = 0f,
             windStrength = 0.18f, windSpeed = 0.6f, windDirection = new Vector2(0.8f, 0.6f), storminess = 0f
         };
@@ -106,7 +106,7 @@ namespace LastSignal.Weather
         [SerializeField] WeatherPreset cloudyPreset = new WeatherPreset
         {
             cloudCoverage = 0.62f, cloudDensity = 0.78f, cloudSoftness = 0.45f, cloudSpeed = 0.014f,
-            cloudColor = new Color(0.53f, 0.60f, 0.68f), fogMultiplier = 1.5f, ambientMultiplier = 0.76f,
+            cloudColor = new Color(0.53f, 0.60f, 0.68f), fogDensity = 0f, ambientMultiplier = 0.76f,
             exposureOffset = -0.18f, saturationOffset = -8f, contrastOffset = 4f, rainIntensity = 0f,
             windStrength = 0.42f, windSpeed = 1.1f, windDirection = new Vector2(0.8f, 0.6f), storminess = 0.22f
         };
@@ -115,7 +115,7 @@ namespace LastSignal.Weather
         [SerializeField] WeatherPreset stormPreset = new WeatherPreset
         {
             cloudCoverage = 0.82f, cloudDensity = 0.96f, cloudSoftness = 0.3f, cloudSpeed = 0.035f,
-            cloudColor = new Color(0.20f, 0.23f, 0.28f), fogMultiplier = 3f, ambientMultiplier = 0.45f,
+            cloudColor = new Color(0.20f, 0.23f, 0.28f), fogDensity = 0.0008f, ambientMultiplier = 0.45f,
             exposureOffset = -0.65f, saturationOffset = -22f, contrastOffset = 8f, rainIntensity = 1f,
             windStrength = 0.9f, windSpeed = 2f, windDirection = new Vector2(0.8f, 0.6f), storminess = 1f
         };
@@ -124,7 +124,7 @@ namespace LastSignal.Weather
         [SerializeField] WeatherPreset rainPreset = new WeatherPreset
         {
             cloudCoverage = 0.72f, cloudDensity = 0.86f, cloudSoftness = 0.42f, cloudSpeed = 0.024f,
-            cloudColor = new Color(0.35f, 0.39f, 0.45f), fogMultiplier = 2.2f, ambientMultiplier = 0.62f,
+            cloudColor = new Color(0.35f, 0.39f, 0.45f), fogDensity = 0.0006f, ambientMultiplier = 0.62f,
             exposureOffset = -0.38f, saturationOffset = -14f, contrastOffset = 5f, rainIntensity = 0.68f,
             windStrength = 0.65f, windSpeed = 1.5f, windDirection = new Vector2(0.8f, 0.6f), storminess = 0.58f
         };
@@ -133,7 +133,7 @@ namespace LastSignal.Weather
         [SerializeField] WeatherPreset nightPreset = new WeatherPreset
         {
             cloudCoverage = 0.7f, cloudDensity = 0.84f, cloudSoftness = 0.28f, cloudSpeed = 0.008f,
-            cloudColor = new Color(0.025f, 0.032f, 0.05f), fogMultiplier = 1.6f, ambientMultiplier = 0.2f,
+            cloudColor = new Color(0.025f, 0.032f, 0.05f), fogDensity = 0f, ambientMultiplier = 0.2f,
             exposureOffset = -1.1f, saturationOffset = -18f, contrastOffset = 6f, rainIntensity = 0f,
             windStrength = 0.22f, windSpeed = 0.75f, windDirection = new Vector2(0.8f, 0.6f), storminess = 0.1f
         };
@@ -360,11 +360,11 @@ namespace LastSignal.Weather
             RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.008f, 0.012f, 0.018f), baseAmbientGround, daylight);
             RenderSettings.ambientLight = Color.Lerp(new Color(0.012f, 0.02f, 0.045f), baseAmbientLight, daylight);
             RenderSettings.ambientIntensity = baseAmbientIntensity * Mathf.Lerp(0.45f, 1f, daylight) * currentPreset.ambientMultiplier;
-            RenderSettings.fog = baseFogEnabled;
+            RenderSettings.fog = currentPreset.fogDensity > 0.000001f;
             RenderSettings.fogMode = baseFogMode;
-            RenderSettings.fogDensity = baseFogDensity * currentPreset.fogMultiplier;
+            RenderSettings.fogDensity = currentPreset.fogDensity;
             Color fogColor = Color.Lerp(new Color(0.035f, 0.05f, 0.08f), baseFogColor, daylight);
-            RenderSettings.fogColor = Color.Lerp(fogColor, new Color(0.30f, 0.34f, 0.39f), storm * 0.7f);
+            RenderSettings.fogColor = Color.Lerp(fogColor, new Color(0.52f, 0.62f, 0.70f), storm * 0.7f);
 
             if (colorAdjustments != null)
             {

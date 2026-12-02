@@ -8,6 +8,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
+using LastSignal.Weather;
 
 /// <summary>
 /// Procedural island terrain generator for Last Signal.
@@ -164,6 +165,9 @@ public class IslandTerrainGenerator : EditorWindow
     [SerializeField] bool showPaths = false;
     [SerializeField] bool showVegetation = true;
     [SerializeField] bool showMap = false;
+    [SerializeField] bool showWeatherPreview = true;
+    [SerializeField] float weatherPreviewHour = 7f;
+    [SerializeField] WeatherState weatherPreviewState = WeatherState.Storm;
     Vector2 scroll;
 
     // ------------------------------------------------------------------
@@ -566,6 +570,25 @@ public class IslandTerrainGenerator : EditorWindow
             mapResolution = EditorGUILayout.IntPopup("Map Size", mapResolution,
                 new[] { "1024", "2048", "4096" }, new[] { 1024, 2048, 4096 });
             EditorGUILayout.LabelField("Output", MapPath);
+            EditorGUI.indentLevel--;
+        }
+
+        showWeatherPreview = EditorGUILayout.Foldout(showWeatherPreview, "Weather Preview and Setup", true);
+        if (showWeatherPreview)
+        {
+            EditorGUI.indentLevel++;
+            EditorGUILayout.HelpBox("Preview sliders affect the loaded generated scene only when moved. Generate the island first, then add the weather system to its generated scene.", MessageType.Info);
+            EditorGUI.BeginChangeCheck();
+            weatherPreviewHour = EditorGUILayout.Slider("Preview Time (hours)", weatherPreviewHour, 0f, 24f);
+            weatherPreviewState = (WeatherState)EditorGUILayout.EnumPopup("Preview Weather", weatherPreviewState);
+            if (EditorGUI.EndChangeCheck())
+                WeatherSceneInstaller.PreviewFromGenerator(weatherPreviewHour, weatherPreviewState);
+            EditorGUILayout.BeginHorizontal();
+            if (GUILayout.Button("Clear Preview"))
+                WeatherSceneInstaller.ClearGeneratorPreview();
+            if (GUILayout.Button("Add Weather System to Generated Scene"))
+                WeatherSceneInstaller.AddToGeneratedScene(scenePath, weatherPreviewHour, weatherPreviewState);
+            EditorGUILayout.EndHorizontal();
             EditorGUI.indentLevel--;
         }
 

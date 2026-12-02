@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.Events;
+using LastSignal.Weather;
 
 public class DayNightController : MonoBehaviour
 {
@@ -22,11 +23,15 @@ public class DayNightController : MonoBehaviour
 
     private void Start()
     {
+        if (WeatherController.IsEnvironmentControlled)
+            return;
         Apply(0f);
     }
 
     private void Update()
     {
+        if (WeatherController.IsEnvironmentControlled)
+            return;
         float duration = Mathf.Max(1f, _accelerated ? acceleratedSeconds : cycleSeconds);
         _t = Mathf.Clamp01(_t + Time.deltaTime / duration);
         Apply(_t);

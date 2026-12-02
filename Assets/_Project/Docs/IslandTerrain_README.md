@@ -93,6 +93,7 @@ IslandTerrainGenerated
   ForestUnderstory           shrub, heather and fern prefab instances
   FlowerBushes               sparse URP-safe prefab flower clusters
   IslandGlobalVolume         global post-processing Volume
+  IslandWeatherSystem        optional sky dome, moon light, rain and WeatherController
   IslandMarkers              empty zone markers (no geometry, no colliders)
   OceanBoundary              72 invisible box colliders along the waterline
   IslandProps
@@ -110,6 +111,9 @@ IslandTerrainGenerated
 | `Assets/_Project/Terrain/IslandTerrainLit.mat` | URP `Terrain/Lit` material |
 | `Assets/_Project/Terrain/Layers/*.terrainlayer` | 8 TerrainLayer assets |
 | `Assets/_Project/Settings/IslandForestVolumeProfile.asset` | generated URP Tonemapping, Color Adjustments, Bloom and Vignette profile |
+| `Assets/_Project/Scripts/Weather/WeatherController.cs` | optional runtime day/night and weather controller, in `LastSignal.Weather` assembly |
+| `Assets/_Project/Shaders/IslandWeatherSky.shader` | project-owned procedural sky and scrolling cloud dome shader |
+| `Assets/_Project/Materials/Weather/*.mat` | generated URP sky and rain materials, created when weather is installed |
 | `Assets/_Project/Terrain/Materials/IslandWater_*.mat` | four `LastSignal/Island Water` materials: Ocean, River, Lagoon, Swamp |
 | `Assets/_Project/Shaders/IslandWater.shader` | project-owned URP water shader (animated normals, depth colour, foam, transparency) |
 | `Assets/_Project/Textures/IslandWaterNormal.png` | generated normal-map fallback, only if the pack normal is missing |
@@ -467,6 +471,48 @@ Processing** enabled for the Volume to affect its image.
   longer range is too costly. Compare tree-shadow reach in Game view to verify which
   setting is effective for the active tier. Do not edit these values in generator code.
 
+## Day/night, sky and weather
+
+The optional system is installed from **Tools > Island > Generate Terrain > Preview** with
+**Add Weather System to Generated Scene**. It only adds objects to a valid generated island
+scene; it never edits assets under `Assets/Settings/` or asset packs. The generated root gets
+`IslandWeatherSystem` with `WeatherController`, a 4 km inside-facing procedural sky dome, a
+cool directional moon and a camera-following rain particle emitter. The sky/rain materials
+are created in `Assets/_Project/Materials/Weather/` the first time setup runs. The sky uses
+`LastSignal/Island Weather Sky`; rain uses URP Particles/Unlit. No packages are added.
+
+In Play Mode the controller advances a 0-24 h clock (default 07:00, 0.02 h/s; pause and
+speed are exposed), smoothly transitions weather presets, rotates the existing
+`RenderSettings.sun`, creates a moon fill light, and animates the generated ambient/fog and
+Volume values. The controller clones the Volume profile at runtime and restores the original
+sun, ambient, fog, Volume profile, Toby controller heading and rain state when disabled. It
+starts in Storm for the opening; choose another state in the Inspector or generator preview
+for Clear, Cloudy, Rain or Night. Night forces the sun below the horizon. The editor preview
+only changes scene lighting when a preview value is moved; Clear Preview and saving the scene
+restore the previous environment. The legacy `DayNightController` defers while this controller
+owns the environment.
+
+| Preset | Coverage / density | Cloud speed | Fog multiplier | Ambient multiplier | Exposure offset | Rain | Wind strength |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Clear | 0.28 / 0.62 | 0.006 | 1.0x | 1.00x | 0.00 | 0.00 | 0.18 |
+| Cloudy | 0.62 / 0.78 | 0.014 | 1.5x | 0.76x | -0.18 | 0.00 | 0.42 |
+| Storm | 0.82 / 0.96 | 0.035 | 3.0x | 0.45x | -0.65 | 1.00 | 0.90 |
+| Rain | 0.72 / 0.86 | 0.024 | 2.2x | 0.62x | -0.38 | 0.68 | 0.65 |
+| Night | 0.70 / 0.84 | 0.008 | 1.6x | 0.20x | -1.10 | 0.00 | 0.22 |
+
+Each preset also exposes cloud softness/colour, saturation and contrast offsets, wind speed and
+direction. Sunlight follows the daily arc; dusk warms the sky and sun, and clouds darken with
+storm/night state. Storm lightning flashes the sun, sky and a public `UnityEvent` (default
+random interval 5-18 s, peak intensity 8). The same wind direction drives clouds and rain; the
+Toby global controller's public transform heading is set when available, but its private wind
+strength/speed fields are not changed. For the generated fog base of 0.004, Storm reaches
+0.012 before other scene tuning. The rain cap is 2,200 particles/s with 3,200 maximum alive.
+
+Performance cost is one full-screen sky dome pass with three small noise octaves, one
+non-shadowing moon directional light, and up to 3,200 camera-following rain particles. The
+sky and rain do not cast shadows. Actual frame-rate impact, shader compilation, and visual
+quality still require Editor/Game view testing; the project does not use volumetric clouds.
+
 ---
 
 ## Water
@@ -689,6 +735,14 @@ executed in this change.
      `Assets/_Project/Terrain/Materials/Details/` and confirm each generated detail material
      has **Enable GPU Instancing** checked. Confirm the active URP camera has **Post
      Processing** enabled so the global Volume is visible.
+15. **Weather**: install the optional system from **Weather Preview and Setup** in the
+     generator window. Check the procedural sky and clouds are not pink, then preview Clear
+     at noon, dusk, Night and Storm; confirm stars/moon at night and warm dusk/cloud edges.
+     Enter Play Mode and verify time progression/pause, smooth fog and Volume transitions,
+     rain following the player/camera, and lightning flashes plus the `onLightning` event.
+     Compare Game view and Scene view with **Always Refresh** enabled, then watch frame rate
+     during rain and inspect the Console for shader/runtime errors. Shader compilation and all
+     visual checks remain unverified until run in Unity 6000.6.11f1 URP.
 
 ---
 
@@ -702,6 +756,8 @@ executed in this change.
 - Water animation is a scrolling-normal/vertex-offset approximation, not a simulation:
   no flow map, no planar reflections and no shoreline wetness decals. Refraction and
   depth foam are unavailable when the active URP asset disables the Opaque/Depth textures.
+- Weather sky shader compilation, generated scene setup and weather visuals have not been
+  verified in Unity; cloud, rain, lightning and frame-rate checks remain Editor tasks.
 - Generated assets are **not committed** by the tool; commit them only when you are
   happy with a seed.
 - The terrain layers reference textures inside `TerrainDemoScene_URP`. If that pack is

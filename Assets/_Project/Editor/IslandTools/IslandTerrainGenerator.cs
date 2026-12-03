@@ -129,10 +129,10 @@ public partial class IslandTerrainGenerator : EditorWindow
     [SerializeField] int understoryTarget = 12000;
     // Ground cover. Densities are target detail instances per square metre before the
     // global quality and per-region multipliers are applied.
-    [SerializeField] float grassTargetDensity = 24.0f;
+    [SerializeField] float grassTargetDensity = 32.0f;
     [SerializeField] float dryGrassTargetDensity = 2.0f;
     [SerializeField] float heatherTargetDensity = 2.0f;
-    [SerializeField] float fernTargetDensity = 3.0f;
+    [SerializeField] float fernTargetDensity = 6.0f;
     [SerializeField] float bushTargetDensity = 3.5f;
     [SerializeField] float beachExclusionHeight = 2.5f;
     [SerializeField] float beachExclusionCoastDist = 120f;
@@ -154,8 +154,8 @@ public partial class IslandTerrainGenerator : EditorWindow
     [SerializeField] float shrubTreeNRDWeight = 0.18f;
 
     [SerializeField, Range(10f, 60f)] float sunElevation = 28f;
-    [SerializeField] bool fogEnabled = true;
-    [SerializeField] float fogDensity = 0.00075f;
+    [SerializeField] bool fogEnabled = false;
+    [SerializeField] float fogDensity = 0f;
     [SerializeField] float exposure;
     [SerializeField, Range(0f, 1f)] float autumnAmount;
     [SerializeField, Range(1f, 2.5f)] float padFalloffMultiplier = 1.6f;
@@ -3633,7 +3633,7 @@ public partial class IslandTerrainGenerator : EditorWindow
         Vector2 dir = (head - resCenter).normalized;
         Vector2 start = resCenter + dir * (ReservoirRimRadius - 4f);
         float topY = reservoirWaterLevel + 0.08f;
-        float bottomY = river[0].waterHeight + riverSurfaceOffset;
+        float bottomY = FinalHeight(head.x, head.y) + riverSurfaceOffset + 0.25f;
         if (topY - bottomY < 1f)
             return;
 
@@ -5524,7 +5524,7 @@ public partial class IslandTerrainGenerator : EditorWindow
                 float shrubCluster = SmoothRange(0.56f, 0.80f, shrubNoise);
                 float shrubChance = Mathf.Lerp(0.22f, 0.45f, shrubCluster);
                 float fernNoise = 0.5f + 0.5f * Fbm(wx * 0.040f - 8f, wz * 0.040f + 5f, 2, seed + 673);
-                float fernChance = fernRegion ? Mathf.Lerp(0.12f, 0.42f, SmoothRange(0.45f, 0.80f, fernNoise)) : 0f;
+                float fernChance = Mathf.Lerp(0.18f, 0.48f, SmoothRange(0.35f, 0.80f, fernNoise));
 
                 for (int k = 0; k < count && total < safetyBudget; k++)
                 {
@@ -5565,11 +5565,11 @@ public partial class IslandTerrainGenerator : EditorWindow
                     {
                         layer = shortGrass[(int)(hash % (uint)shortGrass.Count)];
                     }
-                    else if (prominentGrass.Count > 0 && roll < 32u)
+                    else if (prominentGrass.Count > 0 && roll < 44u)
                     {
                         layer = prominentGrass[(int)(hash % (uint)prominentGrass.Count)];
                     }
-                    else if (tallGrass.Count > 0 && roll < 62u)
+                    else if (tallGrass.Count > 0 && roll < 76u)
                     {
                         layer = tallGrass[(int)(hash % (uint)tallGrass.Count)];
                     }

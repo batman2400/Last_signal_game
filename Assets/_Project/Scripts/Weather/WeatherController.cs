@@ -97,8 +97,8 @@ namespace LastSignal.Weather
         [Header("Clear preset")]
         [SerializeField] WeatherPreset clearPreset = new WeatherPreset
         {
-            cloudCoverage = 0.28f, cloudDensity = 0.62f, cloudSoftness = 0.38f, cloudSpeed = 0.006f,
-            cloudColor = new Color(0.72f, 0.78f, 0.84f), fogDensity = 0.00075f, ambientMultiplier = 1f,
+            cloudCoverage = 0.36f, cloudDensity = 0.68f, cloudSoftness = 0.38f, cloudSpeed = 0.006f,
+            cloudColor = new Color(0.72f, 0.78f, 0.84f), fogDensity = 0f, ambientMultiplier = 1f,
             exposureOffset = 0f, saturationOffset = 0f, contrastOffset = 0f, rainIntensity = 0f,
             windStrength = 0.18f, windSpeed = 0.6f, windDirection = new Vector2(0.8f, 0.6f), storminess = 0f
         };

@@ -116,6 +116,7 @@ public partial class IslandTerrainGenerator : EditorWindow
     [SerializeField] float treeMinSpacing = 5.5f;
     [SerializeField] int saplingClusterCount = 1800;
     [SerializeField] int understoryTarget = 5000;
+    [SerializeField] DetailGrassSource grassSource = DetailGrassSource.Demo;
     [SerializeField] int detailDensity = 1;
     [SerializeField] int rockCount = 260;
     [SerializeField] int cliffRockCount = 44;
@@ -222,6 +223,12 @@ public partial class IslandTerrainGenerator : EditorWindow
     // ------------------------------------------------------------------
     // Data types
     // ------------------------------------------------------------------
+    enum DetailGrassSource
+    {
+        Demo,
+        Toby
+    }
+
     sealed class MacroPoint
     {
         public float x, z, height, sigma, weight;
@@ -427,6 +434,86 @@ public partial class IslandTerrainGenerator : EditorWindow
         var window = GetWindow<IslandTerrainGenerator>(false, "Island Terrain", true);
         window.minSize = new Vector2(430f, 600f);
         window.Show();
+    }
+
+    [MenuItem("Tools/Island/Re-apply Grass and Meadow", false, 2)]
+    static void ReapplyGrassAndMeadowMenu()
+    {
+        var window = GetWindow<IslandTerrainGenerator>(false, "Island Terrain", true);
+        window.ReapplyGrassAndMeadow();
+    }
+
+    [MenuItem("Tools/Island/Debug Grass", false, 3)]
+    static void DebugGrassMenu()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        Terrain targetTerrain = FindGeneratedTerrain(scene);
+        if (targetTerrain == null || targetTerrain.terrainData == null)
+        {
+            Debug.LogError("[Island] Debug Grass requires the generated island scene to be active.");
+            return;
+        }
+
+        TerrainData data = targetTerrain.terrainData;
+        DetailPrototype[] prototypes = data.detailPrototypes;
+        int width = data.detailWidth;
+        int height = data.detailHeight;
+        Debug.Log("[Island] GRASS DEBUG: terrain=" + targetTerrain.name + ", detailResolution=" + width + "x" + height +
+                  ", prototypes=" + (prototypes != null ? prototypes.Length : 0) + ".");
+        if (prototypes == null)
+            return;
+
+        for (int i = 0; i < prototypes.Length; i++)
+        {
+            DetailPrototype prototype = prototypes[i];
+            GameObject prefab = prototype != null ? prototype.prototype : null;
+            MeshFilter filter = prefab != null ? prefab.GetComponent<MeshFilter>() : null;
+            if (filter == null && prefab != null)
+                filter = prefab.GetComponentInChildren<MeshFilter>(true);
+            Mesh mesh = filter != null ? filter.sharedMesh : null;
+            MeshRenderer renderer = prefab != null ? prefab.GetComponent<MeshRenderer>() : null;
+            if (renderer == null && filter != null)
+                renderer = filter.GetComponent<MeshRenderer>();
+            Material material = renderer != null ? renderer.sharedMaterial : null;
+            int[,] cells = data.GetDetailLayer(0, 0, width, height, i);
+            int nonZeroCells = 0;
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    if (cells[y, x] > 0)
+                        nonZeroCells++;
+                }
+            }
+
+            string prefabPath = prefab != null ? AssetDatabase.GetAssetPath(prefab) : "<missing>";
+            string materialPath = material != null ? AssetDatabase.GetAssetPath(material) : "<missing>";
+            string shaderName = material != null && material.shader != null ? material.shader.name : "<missing>";
+            Debug.Log("[Island] GRASS prototype=" + i + ", prefab=" + prefabPath + ", vertices=" +
+                      (mesh != null ? mesh.vertexCount.ToString() : "<no mesh>") + ", material=" + materialPath +
+                      ", shader=" + shaderName + ", renderMode=" + prototype.renderMode +
+                      ", usePrototypeMesh=" + prototype.usePrototypeMesh + ", useInstancing=" + prototype.useInstancing +
+                      ", materialInstancing=" + (material != null && material.enableInstancing) +
+                      ", nonZeroCells=" + nonZeroCells + ".");
+            if (nonZeroCells == 0)
+                Debug.LogError("[Island] GRASS EMPTY prototype=" + i + " (" + prefabPath + ").");
+        }
+    }
+
+    static Terrain FindGeneratedTerrain(Scene scene)
+    {
+        if (!scene.IsValid() || !scene.isLoaded)
+            return null;
+
+        GameObject[] roots = scene.GetRootGameObjects();
+        for (int i = 0; i < roots.Length; i++)
+        {
+            GameObject rootObject = roots[i];
+            if (rootObject == null || rootObject.name != RootName)
+                continue;
+            return rootObject.GetComponentInChildren<Terrain>(true);
+        }
+        return null;
     }
 
     static void ExportPackDependencies()
@@ -644,6 +731,7 @@ public partial class IslandTerrainGenerator : EditorWindow
             treeSlopeLimit = EditorGUILayout.Slider("Tree Slope Limit (deg)", treeSlopeLimit, 20f, 35f);
             saplingClusterCount = EditorGUILayout.IntSlider("Sapling Clusters", saplingClusterCount, 0, 6000);
             understoryTarget = EditorGUILayout.IntSlider("Understory Target", understoryTarget, 0, 20000);
+            grassSource = (DetailGrassSource)EditorGUILayout.EnumPopup("Grass Source", grassSource);
             detailDensity = EditorGUILayout.IntSlider("Detail Density", detailDensity, 0, 6);
             grassHeightLimit = EditorGUILayout.Slider("No Grass Above (m)", grassHeightLimit, 60f, 190f);
             flowerClusters = EditorGUILayout.IntSlider("Flower Clusters", flowerClusters, 0, 3000);
@@ -4060,6 +4148,7 @@ public partial class IslandTerrainGenerator : EditorWindow
                       terrainHeight.ToString("0", CultureInfo.InvariantCulture) + " m |");
         sb.AppendLine("| Resolution | heightmap " + heightmapRes + ", alphamap " + alphamapRes +
                       ", detail " + detailRes + " |");
+        sb.AppendLine("| Grass source | " + grassSource + " |");
         sb.AppendLine("| Sea level | " + seaLevel.ToString("0.0", CultureInfo.InvariantCulture) + " m |");
         sb.AppendLine("| Island radius | " + islandRadius.ToString("0", CultureInfo.InvariantCulture) + " m |");
         sb.AppendLine("| Scene | " + scenePath + " |");
@@ -4647,16 +4736,11 @@ public partial class IslandTerrainGenerator : EditorWindow
 
         var protos = new List<DetailPrototype>();
         var protoNames = new List<string>();
-
-        AddDetailPrototypes(DetailGrassPaths, "toby-grass", 0.55f, 1.05f, 0.55f, 1.15f, protos, protoNames);
-        AddDetailPrototypes(DetailTallGrassPaths, "tall-grass", 0.9f, 1.25f, 1.8f, 2.7f, protos, protoNames);
-        int fieldGrassStart = protos.Count;
-        AddDetailPrototypes(DetailFieldGrassPaths, "field-grass", 0.8f, 1.2f, 1.15f, 1.75f, protos, protoNames);
-        int dryGrassStart = protos.Count;
-        AddDetailPrototypes(DetailDryGrassPaths, "dry-grass", 0.55f, 1.05f, 0.55f, 1.15f, protos, protoNames);
-        int dryGrassCount = protos.Count - dryGrassStart;
-        int grassCount = protos.Count;
-        AddDetailPrototypes(DetailFernPaths, "fern", 0.8f, 1.2f, 0.8f, 1.25f, protos, protoNames);
+        int fieldGrassStart;
+        int dryGrassStart;
+        int dryGrassCount;
+        int grassCount;
+        BuildDetailPrototypes(protos, protoNames, out fieldGrassStart, out dryGrassStart, out dryGrassCount, out grassCount);
 
         if (protos.Count == 0)
         {
@@ -4675,10 +4759,11 @@ public partial class IslandTerrainGenerator : EditorWindow
             protoNames.RemoveRange(16, protoNames.Count - 16);
             grassCount = Mathf.Min(grassCount, protos.Count);
         }
-        if (protos.Count < 16)
-            warnings.Add("Only " + protos.Count + " of the 16 requested grass/fern detail prototypes could be loaded.");
-        if (protos.Count != 16)
-            AcceptanceError("The detail refresh requires all 16 grass/fern prototypes; found " + protos.Count + ".");
+        int expectedPrototypeCount = grassSource == DetailGrassSource.Demo ? 7 : 16;
+        if (protos.Count < expectedPrototypeCount)
+            warnings.Add("Only " + protos.Count + " of the " + expectedPrototypeCount + " selected grass/fern prototypes could be loaded.");
+        if (protos.Count != expectedPrototypeCount)
+            AcceptanceError("The selected grass source requires " + expectedPrototypeCount + " prototypes; found " + protos.Count + ".");
 
         terrainData.detailPrototypes = protos.ToArray();
         terrainData.RefreshPrototypes();
@@ -4704,16 +4789,26 @@ public partial class IslandTerrainGenerator : EditorWindow
         var isProminentGrass = new bool[protos.Count];
         for (int i = 0; i < greenGrassCount; i++)
         {
-            if (protoNames[i].IndexOf("GrassShort", StringComparison.OrdinalIgnoreCase) >= 0)
-                shortGrassPrototypes.Add(i);
-            if (protoNames[i].IndexOf("GrassBig", StringComparison.OrdinalIgnoreCase) >= 0)
+            if (grassSource == DetailGrassSource.Demo)
             {
+                shortGrassPrototypes.Add(i);
                 tallGrassPrototypes.Add(i);
                 prominentGrassPrototypes.Add(i);
                 isProminentGrass[i] = true;
             }
-            else if (i >= fieldGrassStart && i < fieldGrassStart + DetailFieldGrassPaths.Length)
-                tallGrassPrototypes.Add(i);
+            else
+            {
+                if (protoNames[i].IndexOf("GrassShort", StringComparison.OrdinalIgnoreCase) >= 0)
+                    shortGrassPrototypes.Add(i);
+                if (protoNames[i].IndexOf("GrassBig", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    tallGrassPrototypes.Add(i);
+                    prominentGrassPrototypes.Add(i);
+                    isProminentGrass[i] = true;
+                }
+                else if (i >= fieldGrassStart && i < fieldGrassStart + DetailFieldGrassPaths.Length)
+                    tallGrassPrototypes.Add(i);
+            }
         }
 
         long total = 0;
@@ -4831,10 +4926,10 @@ public partial class IslandTerrainGenerator : EditorWindow
         log.Add("River-bank grass: " + riverBankGrassInstances + " short-grass instances.");
         log.Add("Wading-reach grass: " + wadingReachGrassInstances + " short-grass instances.");
         log.Add("Valley detail total: " + (valleyRegionIndex >= 0 ? regionInstanceCounts[valleyRegionIndex] : 0) + " instances.");
-        log.Add("Tall meadow grass: " + prominentGrassInstances + " GrassBig instances total, " +
-                valleyTallGrassInstances + " in valley; valley selection favors regular green grass, with 30% GrassBig and up to 28% other tall grass.");
-        if (prominentGrassPrototypes.Count == 0 || valleyTallGrassInstances == 0)
-            AcceptanceError("Tall GrassBig detail prototypes are missing or have no instances in the valley meadow.");
+        log.Add("Tall meadow grass: " + prominentGrassInstances + " selected tall-green instances total, " +
+                valleyTallGrassInstances + " in valley; valley selection favors regular green grass with additional tall-prefab variation.");
+        if (valleyTallGrassInstances == 0 || (grassSource == DetailGrassSource.Toby && prominentGrassPrototypes.Count == 0))
+            AcceptanceError("Tall meadow grass prototypes are missing or have no instances in the valley meadow.");
 
         for (int i = 0; i < protos.Count; i++)
         {
@@ -4842,14 +4937,14 @@ public partial class IslandTerrainGenerator : EditorWindow
             counts["detail_" + protoNames[i]] = (int)Math.Min(prototypeCounts[i], int.MaxValue);
             counts["detailCells_" + protoNames[i]] = (int)Math.Min(prototypeCellCounts[i], int.MaxValue);
             log.Add("Detail " + protoNames[i] + ": " + prototypeCellCounts[i] + " non-zero cells, " +
-                    prototypeCounts[i] + " instances; mode VertexLit mesh instancing.");
+                    prototypeCounts[i] + " instances; mode " + protos[i].renderMode + " mesh instancing=" + protos[i].useInstancing + ".");
         }
 
         counts["detailPrototypes"] = protos.Count;
         counts["detailNonZeroCells"] = (int)Math.Min(nonZeroCells, int.MaxValue);
         counts["detailInstances"] = (int)Math.Min(total, int.MaxValue);
-        log.Add("Details: " + protos.Count + " prototypes (" + grassCount + " grass, " +
-                fernCount + " fern), " + nonZeroCells + " non-zero cells, " + total +
+        log.Add("Details: " + protos.Count + " prototypes (" + greenGrassCount + " green grass, " +
+                dryGrassCount + " dry grass, " + fernCount + " fern), " + nonZeroCells + " non-zero cells, " + total +
                 " instances at density " + detailDensity + "; detail distance " + terrain.detailObjectDistance +
                 " m, terrain detail density " + terrain.detailObjectDensity + ".");
         for (int r = 0; r < regionNames.Length; r++)
@@ -4859,6 +4954,29 @@ public partial class IslandTerrainGenerator : EditorWindow
         }
         if (total < 100000)
             AcceptanceError("Terrain detail vegetation total " + total + " is below the minimum 100000-instance threshold.");
+    }
+
+    void BuildDetailPrototypes(List<DetailPrototype> protos, List<string> protoNames,
+        out int fieldGrassStart, out int dryGrassStart, out int dryGrassCount, out int grassCount)
+    {
+        if (grassSource == DetailGrassSource.Demo)
+        {
+            fieldGrassStart = 0;
+            AddDetailPrototypes(DetailFieldGrassPaths, "demo-grass", 0.8f, 1.2f, 1.15f, 1.75f, protos, protoNames);
+        }
+        else
+        {
+            AddDetailPrototypes(DetailGrassPaths, "toby-grass", 0.55f, 1.05f, 0.55f, 1.15f, protos, protoNames);
+            AddDetailPrototypes(DetailTallGrassPaths, "tall-grass", 0.9f, 1.25f, 1.8f, 2.7f, protos, protoNames);
+            fieldGrassStart = protos.Count;
+            AddDetailPrototypes(DetailFieldGrassPaths, "field-grass", 0.8f, 1.2f, 1.15f, 1.75f, protos, protoNames);
+        }
+
+        dryGrassStart = protos.Count;
+        AddDetailPrototypes(DetailDryGrassPaths, "dry-grass", 0.55f, 1.05f, 0.55f, 1.15f, protos, protoNames);
+        dryGrassCount = protos.Count - dryGrassStart;
+        grassCount = protos.Count;
+        AddDetailPrototypes(DetailFernPaths, "fern", 0.8f, 1.2f, 0.8f, 1.25f, protos, protoNames);
     }
 
     void AddDetailPrototypes(string[] paths, string namePrefix, float minWidth, float maxWidth,
@@ -4872,6 +4990,140 @@ public partial class IslandTerrainGenerator : EditorWindow
             protos.Add(MakeDetail(prefab, minWidth, maxWidth, minHeight, maxHeight));
             protoNames.Add(namePrefix + "_" + Path.GetFileNameWithoutExtension(paths[i]));
         }
+    }
+
+    void ReapplyGrassAndMeadow()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        Terrain targetTerrain = FindGeneratedTerrain(scene);
+        if (targetTerrain == null || targetTerrain.terrainData == null)
+        {
+            Debug.LogError("[Island] Re-apply Grass and Meadow requires the generated island scene to be active.");
+            return;
+        }
+
+        TerrainData data = targetTerrain.terrainData;
+        DetailPrototype[] previousPrototypes = data.detailPrototypes;
+        if (previousPrototypes == null || previousPrototypes.Length == 0)
+        {
+            Debug.LogError("[Island] Re-apply Grass and Meadow found no existing detail prototypes to remap. Run Generate Terrain first.");
+            return;
+        }
+
+        int width = data.detailWidth;
+        int height = data.detailHeight;
+        var oldLayers = new int[previousPrototypes.Length][,];
+        var oldCategories = new int[previousPrototypes.Length];
+        for (int i = 0; i < previousPrototypes.Length; i++)
+        {
+            GameObject oldPrefab = previousPrototypes[i] != null ? previousPrototypes[i].prototype : null;
+            int category = GetDetailCategory(oldPrefab != null ? oldPrefab.name : string.Empty);
+            if (category < 0)
+            {
+                Debug.LogError("[Island] Cannot safely remap unknown detail prototype at index " + i + ". Re-apply made no changes.");
+                return;
+            }
+            oldCategories[i] = category;
+            oldLayers[i] = data.GetDetailLayer(0, 0, width, height, i);
+        }
+
+        var newPrototypes = new List<DetailPrototype>();
+        var newNames = new List<string>();
+        int fieldGrassStart;
+        int dryGrassStart;
+        int dryGrassCount;
+        int grassCount;
+        BuildDetailPrototypes(newPrototypes, newNames, out fieldGrassStart, out dryGrassStart, out dryGrassCount, out grassCount);
+        int expectedPrototypeCount = grassSource == DetailGrassSource.Demo ? 7 : 16;
+        if (newPrototypes.Count != expectedPrototypeCount)
+        {
+            Debug.LogError("[Island] Re-apply expected " + expectedPrototypeCount + " prototypes for " + grassSource +
+                           " but found " + newPrototypes.Count + ". Check that all source prefabs are available.");
+            return;
+        }
+
+        var targetIndices = new[] { new List<int>(), new List<int>(), new List<int>() };
+        for (int i = 0; i < newNames.Count; i++)
+        {
+            int category = GetDetailCategory(newNames[i]);
+            if (category >= 0)
+                targetIndices[category].Add(i);
+        }
+        for (int category = 0; category < targetIndices.Length; category++)
+        {
+            if (targetIndices[category].Count == 0)
+            {
+                Debug.LogError("[Island] Selected grass source has no target prototype for detail category " + category + ".");
+                return;
+            }
+        }
+
+        var newLayers = new int[newPrototypes.Count][,];
+        for (int i = 0; i < newLayers.Length; i++)
+            newLayers[i] = new int[height, width];
+
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                for (int i = 0; i < oldLayers.Length; i++)
+                {
+                    int amount = oldLayers[i][y, x];
+                    if (amount <= 0)
+                        continue;
+
+                    List<int> choices = targetIndices[oldCategories[i]];
+                    uint hash = unchecked((uint)(x * 73856093 ^ y * 19349663 ^ oldCategories[i] * 83492791));
+                    int targetIndex = choices[(int)(hash % (uint)choices.Count)];
+                    newLayers[targetIndex][y, x] += amount;
+                }
+            }
+        }
+
+        data.detailPrototypes = newPrototypes.ToArray();
+        data.RefreshPrototypes();
+        long totalInstances = 0;
+        int totalCells = 0;
+        for (int i = 0; i < newLayers.Length; i++)
+        {
+            data.SetDetailLayer(0, 0, i, newLayers[i]);
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    int amount = newLayers[i][y, x];
+                    if (amount > 0)
+                    {
+                        totalInstances += amount;
+                        totalCells++;
+                    }
+                }
+            }
+        }
+
+        EditorUtility.SetDirty(data);
+        AssetDatabase.SaveAssets();
+        EditorSceneManager.MarkSceneDirty(scene);
+        if (!EditorSceneManager.SaveScene(scene))
+        {
+            Debug.LogError("[Island] Grass prototypes were updated but the generated scene could not be saved: " + scene.path);
+            return;
+        }
+        Debug.Log("[Island] Re-applied " + grassSource + " grass prototypes without changing terrain shape, layers, trees, water or occupied detail cells: " +
+                  newPrototypes.Count + " prototypes, " + totalCells + " occupied prototype-cells, " + totalInstances + " detail instances.");
+    }
+
+    static int GetDetailCategory(string name)
+    {
+        if (string.IsNullOrEmpty(name))
+            return -1;
+        if (name.IndexOf("Fern", StringComparison.OrdinalIgnoreCase) >= 0)
+            return 2;
+        if (name.IndexOf("Dry", StringComparison.OrdinalIgnoreCase) >= 0)
+            return 1;
+        if (name.IndexOf("Grass", StringComparison.OrdinalIgnoreCase) >= 0)
+            return 0;
+        return -1;
     }
 
     float DetailDensity(float wx, float wz)
@@ -5112,8 +5364,8 @@ public partial class IslandTerrainGenerator : EditorWindow
     }
 
     /// <summary>
-    /// Bake detail meshes from both packs into project-owned single-mesh prefabs so their
-    /// copied, instancing-enabled materials are used consistently by the terrain renderer.
+    /// Uses DEMO root meshes and materials directly; bakes Toby LOD hierarchies into
+    /// project-owned single-mesh prefabs with instancing-enabled material copies.
     /// </summary>
     GameObject GetDetailPrefab(string sourcePath)
     {
@@ -5130,6 +5382,21 @@ public partial class IslandTerrainGenerator : EditorWindow
         }
         if (sourcePath.IndexOf("Toby Fredson", StringComparison.OrdinalIgnoreCase) >= 0)
             usedTobyAsset = true;
+
+        if (grassSource == DetailGrassSource.Demo)
+        {
+            MeshFilter demoFilter = src.GetComponent<MeshFilter>();
+            MeshRenderer demoRenderer = src.GetComponent<MeshRenderer>();
+            if (demoFilter == null || demoFilter.sharedMesh == null || demoRenderer == null ||
+                demoRenderer.sharedMaterial == null || demoRenderer.sharedMaterial.shader == null)
+            {
+                warnings.Add("DEMO detail must have a root mesh and URP material: " + sourcePath);
+                return null;
+            }
+            if (!demoRenderer.sharedMaterial.enableInstancing)
+                warnings.Add("DEMO detail material has GPU instancing disabled: " + AssetDatabase.GetAssetPath(demoRenderer.sharedMaterial));
+            return src;
+        }
 
         var rootFilter = src.GetComponent<MeshFilter>();
         var rootRenderer = src.GetComponent<MeshRenderer>();

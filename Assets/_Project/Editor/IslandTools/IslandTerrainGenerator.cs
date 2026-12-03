@@ -51,6 +51,12 @@ public partial class IslandTerrainGenerator : EditorWindow
     const string RiverWaterMatPath = MatFolder + "/IslandWater_River.mat";
     const string LagoonWaterMatPath = MatFolder + "/IslandWater_Lagoon.mat";
     const string SwampWaterMatPath = MatFolder + "/IslandWater_Swamp.mat";
+    const string ReservoirWaterMatPath = MatFolder + "/IslandWater_Reservoir.mat";
+    const float ReservoirCenterX = 700f;
+    const float ReservoirCenterZ = 1500f;
+    const float ReservoirRimRadius = 58f;
+    const float ReservoirFloorRadius = 30f;
+    const float ReservoirOuterRadius = 72f;
     const string PackWaterNormalPath = "Assets/TerrainDemoScene_URP/Prefabs/Water/Textures/Water_Normal.png";
     const string WaterNormalPath = TexFolder + "/IslandWaterNormal.png";
     const string MapPath = TexFolder + "/IslandMap.png";
@@ -68,7 +74,7 @@ public partial class IslandTerrainGenerator : EditorWindow
     // ------------------------------------------------------------------
     [SerializeField] int seed = 20261201;
     [SerializeField] float terrainSize = 2000f;
-    [SerializeField] float terrainHeight = 200f;
+    [SerializeField] float terrainHeight = 290f;
     [SerializeField] int heightmapRes = 1025;
     [SerializeField] int alphamapRes = 2048;
     [SerializeField] int detailRes = 1024;
@@ -83,7 +89,7 @@ public partial class IslandTerrainGenerator : EditorWindow
     [SerializeField] float broadHillAmplitude = 12f;
     [SerializeField] float hillAmplitude = 22f;
     [SerializeField] float ridgeAmplitude = 34f;
-    [SerializeField] float mountainHeight = 170f;
+    [SerializeField] float mountainHeight = 255f;
 
     // ------------------------------------------------------------------
     // Water
@@ -113,8 +119,8 @@ public partial class IslandTerrainGenerator : EditorWindow
     // ------------------------------------------------------------------
     [SerializeField] int treeTarget = 25000;
     [SerializeField] float treeSlopeLimit = 35f;
-    [SerializeField] float treeMinSpacing = 5.5f;
-    [SerializeField] int saplingClusterCount = 1800;
+    [SerializeField] float treeMinSpacing = 2.75f;
+    [SerializeField] int saplingClusterCount = 4500;
     [SerializeField] int understoryTarget = 5000;
     // Ground cover. Densities are target detail instances per square metre before the
     // global quality and per-region multipliers are applied.
@@ -205,6 +211,9 @@ public partial class IslandTerrainGenerator : EditorWindow
     List<float> riverSurfaceWidth;
     int riverWaterfallIndex = -1;
     int riverDeepPoolIndex = -1;
+    float reservoirWaterLevel;
+    float reservoirFloorHeight;
+    bool layerOverlapCollapsed;
 
     System.Random rng;
     Texture2D maskTex;
@@ -300,14 +309,31 @@ public partial class IslandTerrainGenerator : EditorWindow
         public string source;
         public Color fallback;
         public bool lightSoil;      // re-map the diffuse to a warm, light bare-soil tone
+        public bool remapDiffuse;   // re-map the diffuse into remapMin..remapMax
         public Color remapMin;
         public Color remapMax;
     }
 
     static readonly LayerDef[] LayerDefs =
     {
-        new LayerDef { name = "Sand",        source = "Assets/TerrainDemoScene_URP/Terrain/Layers/Black_Sand_A.terrainlayer",  fallback = new Color(0.78f, 0.72f, 0.54f) },
-        new LayerDef { name = "WetSand",     source = "Assets/TerrainDemoScene_URP/Terrain/Layers/Pebbles_B.terrainlayer",     fallback = new Color(0.56f, 0.52f, 0.42f) },
+        new LayerDef
+        {
+            name = "Sand",
+            source = "Assets/TerrainDemoScene_URP/Terrain/Layers/Black_Sand_A.terrainlayer",
+            fallback = new Color(0.94f, 0.92f, 0.86f),
+            remapDiffuse = true,
+            remapMin = new Color(0.90f, 0.88f, 0.80f),
+            remapMax = new Color(1.00f, 0.99f, 0.94f),
+        },
+        new LayerDef
+        {
+            name = "WetSand",
+            source = "Assets/TerrainDemoScene_URP/Terrain/Layers/Pebbles_B.terrainlayer",
+            fallback = new Color(0.78f, 0.80f, 0.74f),
+            remapDiffuse = true,
+            remapMin = new Color(0.74f, 0.76f, 0.70f),
+            remapMax = new Color(0.90f, 0.92f, 0.86f),
+        },
         new LayerDef { name = "JungleFloor", source = "Assets/TerrainDemoScene_URP/Terrain/Layers/Grass_Moss_A.terrainlayer", fallback = new Color(0.27f, 0.38f, 0.19f) },
         new LayerDef { name = "Grass",       source = "Assets/TerrainDemoScene_URP/Terrain/Layers/Grass_A.terrainlayer",       fallback = new Color(0.38f, 0.50f, 0.24f) },
         new LayerDef
@@ -688,7 +714,8 @@ public partial class IslandTerrainGenerator : EditorWindow
             broadHillAmplitude = EditorGUILayout.Slider("Broad Hills", broadHillAmplitude, 0f, 30f);
             hillAmplitude = EditorGUILayout.Slider("Hill Detail", hillAmplitude, 0f, 50f);
             ridgeAmplitude = EditorGUILayout.Slider("Ridge Detail", ridgeAmplitude, 0f, 70f);
-            mountainHeight = EditorGUILayout.Slider("Mountain Peak (m)", mountainHeight, 120f, 200f);
+            mountainHeight = EditorGUILayout.Slider("Mountain Peak (m)", mountainHeight, 180f, 340f);
+            EditorGUILayout.HelpBox("The summit is a crater reservoir. The rim is raised to this height and the vertical terrain size grows with it.", MessageType.None);
             islandMaskPath = EditorGUILayout.TextField("Island Mask PNG (optional)", islandMaskPath);
             EditorGUILayout.HelpBox("Mask PNG: grayscale, white = land. Leave empty to use the procedural coastline.", MessageType.None);
             EditorGUI.indentLevel--;
@@ -729,7 +756,7 @@ public partial class IslandTerrainGenerator : EditorWindow
             EditorGUI.indentLevel++;
             treeTarget = EditorGUILayout.IntSlider("Tree Target", treeTarget, 0, 60000);
             autumnAmount = EditorGUILayout.Slider("Autumn Amount", autumnAmount, 0f, 1f);
-            treeMinSpacing = EditorGUILayout.Slider("Tree Min Spacing (m)", treeMinSpacing, 3f, 12f);
+            treeMinSpacing = EditorGUILayout.Slider("Tree Min Spacing (m)", treeMinSpacing, 2f, 12f);
             treeSlopeLimit = EditorGUILayout.Slider("Tree Slope Limit (deg)", treeSlopeLimit, 20f, 35f);
             saplingClusterCount = EditorGUILayout.IntSlider("Sapling Clusters", saplingClusterCount, 0, 6000);
             understoryTarget = EditorGUILayout.IntSlider("Understory Target", understoryTarget, 0, 20000);
@@ -965,9 +992,9 @@ public partial class IslandTerrainGenerator : EditorWindow
         macro.Add(new MacroPoint { x = 1200f, z = 900f, height = 42f, sigma = 250f, weight = 1f });
         macro.Add(new MacroPoint { x = 930f, z = 1185f, height = 70f, sigma = 180f, weight = 1f });
         macro.Add(new MacroPoint { x = 1000f, z = 1350f, height = 118f, sigma = 210f, weight = 1.2f });
-        // 1.2 compensates for the other control points pulling the blended peak down;
-        // DetailHeight adds a local cone so the summit really is near 170 m.
-        macro.Add(new MacroPoint { x = 700f, z = 1500f, height = mountainHeight * 1.2f, sigma = 230f, weight = 1.1f });
+        // Broad mountain mass. The crater rim is sculpted later, above this, so the
+        // river source just outside the crown is not lifted into a floating channel.
+        macro.Add(new MacroPoint { x = 700f, z = 1500f, height = 188f, sigma = 210f, weight = 1.15f });
         macro.Add(new MacroPoint { x = 1650f, z = 1050f, height = 24f, sigma = 200f, weight = 1f });
         macro.Add(new MacroPoint { x = 1700f, z = 1250f, height = 8f, sigma = 180f, weight = 1f });
         macro.Add(new MacroPoint { x = 1500f, z = 1500f, height = 70f, sigma = 190f, weight = 1f });
@@ -1516,6 +1543,9 @@ public partial class IslandTerrainGenerator : EditorWindow
         EditorUtility.DisplayProgressBar("Island", "Sculpting terrain", 0.05f);
         BuildHeightfield();
 
+        EditorUtility.DisplayProgressBar("Island", "Raising the mountain reservoir", 0.2f);
+        ApplyMountainReservoir();
+
         EditorUtility.DisplayProgressBar("Island", "Flattening zone pads", 0.22f);
         ApplyPads();
 
@@ -1602,6 +1632,11 @@ public partial class IslandTerrainGenerator : EditorWindow
     void ValidateParameters()
     {
         terrainSize = Mathf.Clamp(terrainSize, 500f, 4000f);
+        // The summit crater has to clear the old 170 m plateau. Serialized windows
+        // can still be holding that older peak, so generation lifts it.
+        mountainHeight = Mathf.Max(mountainHeight, 250f);
+        if (terrainHeight < mountainHeight + 24f)
+            terrainHeight = mountainHeight + 24f;
         terrainHeight = Mathf.Clamp(terrainHeight, 50f, 600f);
         if (heightmapRes < 65)
             heightmapRes = 1025;
@@ -1812,7 +1847,7 @@ public partial class IslandTerrainGenerator : EditorWindow
                 if (edge > 0.86f)
                     h = Mathf.Min(h, Mathf.Lerp(h, 0f, SmoothRange(0.86f, 0.99f, edge)));
 
-                heights[z, x] = Mathf.Clamp(Mathf.Min(h, mountainHeight), 0f, terrainHeight);
+                heights[z, x] = Mathf.Clamp(h, 0f, terrainHeight);
             }
 
             if ((z & 63) == 0)
@@ -1852,8 +1887,9 @@ public partial class IslandTerrainGenerator : EditorWindow
         float neMask = 1f - SmoothRange(90f, 380f, neD);
         ridge += Ridged(wx * 0.0072f + 5.1f, wz * 0.0072f + 3.4f, 4, 53) * ridgeAmplitude * 0.55f * neMask;
 
-        // Local summit cone: guarantees the highest ground is at the requested peak.
-        float summit = Mathf.Exp(-(mountainD * mountainD) / (2f * 150f * 150f)) * (mountainHeight * 0.31f);
+        // Short crown under the reservoir. ApplyMountainReservoir replaces the
+        // inner disc with the rim and the lake floor.
+        float summit = Mathf.Exp(-(mountainD * mountainD) / (2f * 78f * 78f)) * 28f;
 
         return broad + hills + fine + ridge + summit;
     }
@@ -1931,6 +1967,64 @@ public partial class IslandTerrainGenerator : EditorWindow
         }
 
         return 0f;
+    }
+
+    /// <summary>
+    /// Raises a steep crown on the summit and dishes a lake out of the top.
+    /// The outer falloff ends before the river source, so the channel is not lifted.
+    /// </summary>
+    void ApplyMountainReservoir()
+    {
+        float rim = mountainHeight;
+        reservoirFloorHeight = rim - 42f;
+        reservoirWaterLevel = reservoirFloorHeight + 24f;
+
+        for (int z = 0; z < res; z++)
+        {
+            float wz = z * cellSize;
+            for (int x = 0; x < res; x++)
+            {
+                float wx = x * cellSize;
+                float distance = Vector2.Distance(new Vector2(wx, wz), new Vector2(ReservoirCenterX, ReservoirCenterZ));
+                if (distance >= ReservoirOuterRadius)
+                    continue;
+
+                float existing = heights[z, x];
+                float target;
+                if (distance <= ReservoirFloorRadius)
+                {
+                    float ripple = Fbm(wx * 0.08f, wz * 0.08f, 2, 811) - 0.5f;
+                    target = reservoirFloorHeight + ripple * 1.6f;
+                }
+                else if (distance <= ReservoirRimRadius)
+                {
+                    float t = Smooth01((distance - ReservoirFloorRadius) / (ReservoirRimRadius - ReservoirFloorRadius));
+                    target = Mathf.Lerp(reservoirFloorHeight, rim, t);
+                }
+                else
+                {
+                    float t = Smooth01((distance - ReservoirRimRadius) / (ReservoirOuterRadius - ReservoirRimRadius));
+                    target = Mathf.Lerp(rim, existing, t);
+                    target = Mathf.Max(target, existing);
+                }
+
+                SetHeight(x, z, Mathf.Clamp(target, 0f, terrainHeight - 1f));
+            }
+        }
+
+        log.Add(string.Format(CultureInfo.InvariantCulture,
+            "Mountain reservoir: rim {0:0.0} m, floor {1:0.0} m, water {2:0.0} m, rim radius {3:0} m at ({4:0}, {5:0}).",
+            rim, reservoirFloorHeight, reservoirWaterLevel, ReservoirRimRadius, ReservoirCenterX, ReservoirCenterZ));
+    }
+
+    bool InsideReservoir(float wx, float wz, float extraRadius = 0f)
+    {
+        if (reservoirWaterLevel <= 1f)
+            return false;
+        float distance = Vector2.Distance(new Vector2(wx, wz), new Vector2(ReservoirCenterX, ReservoirCenterZ));
+        if (distance > ReservoirRimRadius + extraRadius)
+            return false;
+        return HeightAt(wx, wz) < reservoirWaterLevel + 0.35f || distance < ReservoirFloorRadius + 6f;
     }
 
     // ------------------------------------------------------------------
@@ -2572,12 +2666,22 @@ public partial class IslandTerrainGenerator : EditorWindow
             layer.maskMapRemapMin = src.maskMapRemapMin;
             layer.maskMapRemapMax = src.maskMapRemapMax;
 
-            // The demo soil texture is dark. Remap its diffuse into a warm, light bare-soil
-            // range so the small dry patches read as sunlit earth rather than shadow.
-            if (def.lightSoil)
+            // Soil and the beach sands are remapped. Black sand and pebble sources are
+            // lifted into a white-sand and damp-sand range; soil becomes sunlit earth.
+            if (def.lightSoil || def.remapDiffuse)
             {
                 layer.diffuseRemapMin = new Vector4(def.remapMin.r, def.remapMin.g, def.remapMin.b, 0f);
                 layer.diffuseRemapMax = new Vector4(def.remapMax.r, def.remapMax.g, def.remapMax.b, 1f);
+            }
+            if (def.name == "Sand")
+            {
+                layer.metallic = 0f;
+                layer.smoothness = 0.16f;
+            }
+            else if (def.name == "WetSand")
+            {
+                layer.metallic = 0f;
+                layer.smoothness = 0.28f;
             }
         }
         else
@@ -2637,6 +2741,7 @@ public partial class IslandTerrainGenerator : EditorWindow
         landCellTotal = 0;
         landCellsBeyondWetBand = 0;
         wetSandFarViolations = 0;
+        int overlapCells = 0;
         Array.Clear(layerLandDominantCells, 0, layerLandDominantCells.Length);
 
         for (int z = 0; z < h; z++)
@@ -2647,6 +2752,8 @@ public partial class IslandTerrainGenerator : EditorWindow
                 float wx = (x + 0.5f) / w * terrainSize;
                 float cellHeight = HeightAt(wx, wz);
                 LayerWeights(wx, wz);
+                if (layerOverlapCollapsed)
+                    overlapCells++;
                 float sum = 0f;
                 int dominant = 0;
                 for (int l = 0; l < LayerDefs.Length; l++)
@@ -2689,6 +2796,9 @@ public partial class IslandTerrainGenerator : EditorWindow
         EditorUtility.SetDirty(terrainData);
         AssetDatabase.SaveAssets();
         log.Add("Alphamaps painted at " + w + "x" + h + " with " + LayerDefs.Length + " layers; weights sum to 1 per cell.");
+        log.Add("Layer overlap resolve: " + overlapCells + " cells had more than 4 overlapping layers and were compacted to the strongest 4.");
+        if (overlapCells > 0)
+            log.Add("Beach sand is remapped to white; wet sand is a damp off-white strip at the waterline.");
     }
 
     void LayerWeights(float wx, float wz)
@@ -2733,8 +2843,13 @@ public partial class IslandTerrainGenerator : EditorWindow
             : 0f;
         riverBankDirt *= 1f - greenRiverBank * 0.85f;
         riverBankRock *= 1f - greenRiverBank * 0.65f;
+        float altitudeRock = SmoothRange(mountainHeight - 62f, mountainHeight - 22f, height);
+        float reservoirRock = 0f;
+        float reservoirDistance = Vector2.Distance(new Vector2(wx, wz), new Vector2(ReservoirCenterX, ReservoirCenterZ));
+        if (reservoirDistance < ReservoirOuterRadius)
+            reservoirRock = 1f - SmoothRange(ReservoirFloorRadius * 0.4f, ReservoirRimRadius, reservoirDistance);
         float rock = Mathf.Max(
-            Mathf.Max(SmoothRange(31f, 44f, slope), SmoothRange(138f, 168f, height)),
+            Mathf.Max(SmoothRange(31f, 44f, slope), Mathf.Max(altitudeRock, reservoirRock)),
             riverBankRock);
         float mudRiver = (1f - SmoothRange(riverHalfWidth, riverHalfWidth + 6f, riverDistance)) * 0.55f;
         mudRiver *= 1f - greenRiverBank * 0.7f;
@@ -2746,12 +2861,13 @@ public partial class IslandTerrainGenerator : EditorWindow
         float coast = CoastDistance(wx, wz);
         float inland = -coast;
         bool underwater = height < seaLevel;
-        float sandBand = underwater ? 1f : 1f - SmoothRange(beachWidth * 0.55f, beachWidth * 0.95f, inland);
-        float wetBand = 1f - SmoothRange(24f, 30f, Mathf.Max(0f, inland));
+        // White sand owns the beach. The blend into grass is a short band so sand and
+        // grass do not sit on top of each other across the whole shelf.
+        float sandBand = underwater ? 1f : 1f - SmoothRange(beachWidth * 0.78f, beachWidth * 1.05f, inland);
+        float wetBand = 1f - SmoothRange(6f, 18f, Mathf.Max(0f, inland));
         float sand = sandBand;
-        // 1.25 makes WetSand win the dominant test right at the waterline without letting
-        // it leak inland; underwater cells stay Sand and never WetSand.
-        float wet = underwater ? 0f : wetBand * 1.25f;
+        // WetSand wins the dominant test right at the waterline. Underwater cells stay Sand.
+        float wet = underwater ? 0f : wetBand * 1.35f;
 
         float baseJungle = (1f - sand) * (1f - rock) * SmoothRange(0.32f, 0.78f, moisture * 0.75f + swamp * 0.35f);
         float mossNoise = 0.5f + 0.5f * Fbm(wx * 0.012f + 6f, wz * 0.012f - 11f, 3, seed + 643);
@@ -2782,6 +2898,12 @@ public partial class IslandTerrainGenerator : EditorWindow
             needleLitter +
             bareSlope * 0.55f +
             riverBankDirt * (1f - riverBankRock));
+        // The meadow stays a grass surface. Dirt is a soft patch, not a second full layer.
+        if (ValleyMask(wx, wz) > 0.35f)
+        {
+            dirt = Mathf.Min(dirt, 0.32f);
+            jungle *= 0.4f;
+        }
 
         float rest = 1f - dirt;
         float grassTextureNoise = 0.5f + 0.5f * Fbm(wx * 0.018f, wz * 0.018f, 3, 947);
@@ -2821,9 +2943,79 @@ public partial class IslandTerrainGenerator : EditorWindow
             for (int i = 0; i < weights.Length; i++)
                 weights[i] = 0f;
             weights[3] = 1f;
+            layerOverlapCollapsed = false;
             return;
         }
 
+        for (int i = 0; i < weights.Length; i++)
+            weights[i] /= sum;
+
+        // On the open beach, sand and damp sand are the only layers. A grass or dirt
+        // remainder here reads as two textures stacked on the same sand.
+        float beachShare = weights[0] + weights[1];
+        if (beachShare > 0.72f && inland < beachWidth)
+        {
+            float keep = Mathf.Clamp01((beachShare - 0.72f) / 0.2f);
+            for (int i = 2; i < weights.Length; i++)
+                weights[i] *= 1f - keep;
+            float beachSum = 0f;
+            for (int i = 0; i < weights.Length; i++)
+                beachSum += weights[i];
+            if (beachSum > 0.0001f)
+            {
+                for (int i = 0; i < weights.Length; i++)
+                    weights[i] /= beachSum;
+            }
+        }
+
+        ResolveLayerOverlaps();
+    }
+
+    /// <summary>
+    /// URP terrain draws four layers per pass. More than four live weights on one cell
+    /// show up as stacked, fighting textures, so anything below 3% or past the strongest
+    /// four is dropped and the cell is renormalized.
+    /// </summary>
+    void ResolveLayerOverlaps()
+    {
+        layerOverlapCollapsed = false;
+        int live = 0;
+        for (int i = 0; i < weights.Length; i++)
+        {
+            if (weights[i] < 0.03f)
+                weights[i] = 0f;
+            else
+                live++;
+        }
+        layerOverlapCollapsed = live > 4;
+
+        while (live > 4)
+        {
+            int weakest = -1;
+            float weakestWeight = float.MaxValue;
+            for (int i = 0; i < weights.Length; i++)
+            {
+                if (weights[i] > 0f && weights[i] < weakestWeight)
+                {
+                    weakestWeight = weights[i];
+                    weakest = i;
+                }
+            }
+            if (weakest < 0)
+                break;
+            weights[weakest] = 0f;
+            live--;
+            layerOverlapCollapsed = true;
+        }
+
+        float sum = 0f;
+        for (int i = 0; i < weights.Length; i++)
+            sum += weights[i];
+        if (sum < 0.0001f)
+        {
+            weights[3] = 1f;
+            return;
+        }
         for (int i = 0; i < weights.Length; i++)
             weights[i] /= sum;
     }
@@ -2918,10 +3110,36 @@ public partial class IslandTerrainGenerator : EditorWindow
             renderQueue = (int)RenderQueue.Transparent,
         };
 
+        var reservoirProfile = new WaterProfile
+        {
+            materialName = "IslandWater_Reservoir",
+            materialPath = ReservoirWaterMatPath,
+            shallow = new Color(0.16f, 0.38f, 0.42f, 1f),
+            deep = new Color(0.02f, 0.10f, 0.16f, 1f),
+            depthDistance = 10f,
+            flowSpeed = 0.004f,
+            flowDirection = new Vector2(0.05f, 1f),
+            rippleScale = 6f,
+            normalStrength = 0.12f,
+            waveHeight = 0.012f,
+            foamAmount = 0.04f,
+            shoreDistance = 1.4f,
+            transparency = 0.9f,
+            normalTiling = 18f,
+            refraction = 0.06f,
+            fallbackDepth = 12f,
+            bankFoam = 0f,
+            specularStrength = 0.7f,
+            reflectionStrength = 0.82f,
+            reflectionRoughness = 0.18f,
+            renderQueue = (int)RenderQueue.Transparent + 8,
+        };
+
         Material oceanMaterial = EnsureWaterMaterial(oceanProfile, normal, sceneTextures, opaqueTexture);
         Material riverMaterial = EnsureWaterMaterial(riverProfile, normal, sceneTextures, opaqueTexture);
         Material lagoonMaterial = EnsureWaterMaterial(lagoonProfile, normal, sceneTextures, opaqueTexture);
         Material swampMaterial = EnsureWaterMaterial(swampProfile, normal, sceneTextures, opaqueTexture);
+        Material reservoirMaterial = EnsureWaterMaterial(reservoirProfile, normal, sceneTextures, opaqueTexture);
 
         var ocean = GameObject.CreatePrimitive(PrimitiveType.Plane);
         ocean.name = "Ocean";
@@ -2945,10 +3163,11 @@ public partial class IslandTerrainGenerator : EditorWindow
 
         BuildRiverSurface(riverMaterial);
         BuildLagoonSurface(lagoonMaterial);
+        BuildReservoirSurface(reservoirMaterial);
         PlaceRiverBridgeBoulders();
 
         log.Add("Water: ocean plane at " + seaLevel.ToString("0.0", CultureInfo.InvariantCulture) +
-                " m, swamp pond, widened river with waterfall and deep pool, irregular LagoonWater shoreline. No water colliders.");
+                " m, swamp pond, widened river with waterfall and deep pool, irregular LagoonWater shoreline, summit reservoir. No water colliders.");
     }
 
     void SetupWaterRenderer(GameObject go, Material material)
@@ -3305,6 +3524,105 @@ public partial class IslandTerrainGenerator : EditorWindow
             depth, center.x, center.y, side.magnitude * 2f));
     }
 
+    void BuildReservoirSurface(Material material)
+    {
+        const int segments = 64;
+        const int radialRings = 6;
+        float surfaceHeight = reservoirWaterLevel;
+        var shoreline = new float[segments];
+        for (int i = 0; i < segments; i++)
+        {
+            float angle = i * Mathf.PI * 2f / segments;
+            float radius = ReservoirFloorRadius;
+            for (float distance = 8f; distance <= ReservoirRimRadius - 1f; distance += 1f)
+            {
+                float height = FinalHeight(
+                    ReservoirCenterX + Mathf.Cos(angle) * distance,
+                    ReservoirCenterZ + Mathf.Sin(angle) * distance);
+                if (height >= surfaceHeight)
+                {
+                    radius = Mathf.Max(12f, distance - 1.2f);
+                    break;
+                }
+                radius = distance;
+            }
+            shoreline[i] = radius;
+        }
+
+        var vertices = new List<Vector3>(1 + segments * radialRings);
+        var uvs = new List<Vector2>(1 + segments * radialRings);
+        var depthUvs = new List<Vector2>(1 + segments * radialRings);
+        vertices.Add(new Vector3(ReservoirCenterX, surfaceHeight, ReservoirCenterZ));
+        uvs.Add(new Vector2(0.5f, 0.5f));
+        depthUvs.Add(new Vector2(Mathf.Max(0.02f, surfaceHeight - FinalHeight(ReservoirCenterX, ReservoirCenterZ)), 0f));
+
+        for (int ring = 1; ring <= radialRings; ring++)
+        {
+            float ringFraction = ring / (float)radialRings;
+            for (int i = 0; i < segments; i++)
+            {
+                float angle = i * Mathf.PI * 2f / segments;
+                float radius = shoreline[i] * ringFraction;
+                float x = ReservoirCenterX + Mathf.Cos(angle) * radius;
+                float z = ReservoirCenterZ + Mathf.Sin(angle) * radius;
+                vertices.Add(new Vector3(x, surfaceHeight, z));
+                uvs.Add(new Vector2(0.5f + (x - ReservoirCenterX) / 120f, 0.5f + (z - ReservoirCenterZ) / 120f));
+                depthUvs.Add(new Vector2(Mathf.Max(0.02f, surfaceHeight - FinalHeight(x, z)), 0f));
+            }
+        }
+
+        var triangles = new List<int>(segments * radialRings * 6);
+        for (int i = 0; i < segments; i++)
+        {
+            int next = (i + 1) % segments;
+            triangles.Add(0);
+            triangles.Add(1 + next);
+            triangles.Add(1 + i);
+        }
+        for (int ring = 1; ring < radialRings; ring++)
+        {
+            int innerStart = 1 + (ring - 1) * segments;
+            int outerStart = 1 + ring * segments;
+            for (int i = 0; i < segments; i++)
+            {
+                int next = (i + 1) % segments;
+                int inner = innerStart + i;
+                int innerNext = innerStart + next;
+                int outer = outerStart + i;
+                int outerNext = outerStart + next;
+                triangles.Add(inner);
+                triangles.Add(outerNext);
+                triangles.Add(outer);
+                triangles.Add(inner);
+                triangles.Add(innerNext);
+                triangles.Add(outerNext);
+            }
+        }
+
+        var mesh = new Mesh { name = "ReservoirWaterSurface" };
+        mesh.SetVertices(vertices);
+        mesh.SetUVs(0, uvs);
+        mesh.SetUVs(1, depthUvs);
+        mesh.SetTriangles(triangles, 0);
+        var normals = new Vector3[vertices.Count];
+        for (int i = 0; i < normals.Length; i++)
+            normals[i] = Vector3.up;
+        mesh.normals = normals;
+        mesh.RecalculateBounds();
+
+        string meshPath = MeshFolder + "/ReservoirWaterSurface.asset";
+        AssetDatabase.DeleteAsset(meshPath);
+        AssetDatabase.CreateAsset(mesh, meshPath);
+        var reservoir = new GameObject("ReservoirWater");
+        reservoir.transform.SetParent(root, false);
+        var filter = reservoir.AddComponent<MeshFilter>();
+        filter.sharedMesh = mesh;
+        reservoir.AddComponent<MeshRenderer>();
+        SetupWaterRenderer(reservoir, material);
+        log.Add(string.Format(CultureInfo.InvariantCulture,
+            "Reservoir water surface at {0:0.00} m on the mountain crown.", surfaceHeight));
+    }
+
     void BuildLagoonSurface(Material material)
     {
         const int segments = 96;
@@ -3500,14 +3818,15 @@ public partial class IslandTerrainGenerator : EditorWindow
         AddMarker(markers.transform, "Valley_ArmyCamp", 1200f, 900f);
         AddMarker(markers.transform, "BearClearing", 930f, 1185f);
         AddMarker(markers.transform, "UniversityAnchor", 1000f, 1350f);
-        AddMarker(markers.transform, "MountainPeak", 700f, 1500f);
+        AddMarker(markers.transform, "MountainPeak", ReservoirCenterX + ReservoirRimRadius, ReservoirCenterZ);
+        AddMarker(markers.transform, "MountainReservoir", ReservoirCenterX, ReservoirCenterZ);
         AddMarker(markers.transform, "SecondCrashField", 1650f, 1050f);
         AddMarker(markers.transform, "Lagoon", 1700f, 1250f);
         AddMarker(markers.transform, "CannibalCamp_Cave", 1500f, 1500f);
         AddMarker(markers.transform, "CaveEntrance", 1566f, 1560f);
         AddMarker(markers.transform, "WeaponCenter", 1050f, 1700f);
 
-        log.Add("Zone markers: 14 empty GameObjects under IslandMarkers (no geometry, no colliders). UniversityAnchor is empty on purpose.");
+        log.Add("Zone markers: 15 empty GameObjects under IslandMarkers (no geometry, no colliders). UniversityAnchor is empty on purpose. MountainPeak sits on the reservoir rim.");
     }
 
     void AddMarker(Transform parent, string name, float x, float z)
@@ -3673,7 +3992,8 @@ public partial class IslandTerrainGenerator : EditorWindow
         LogMarkerHeight("Valley_ArmyCamp", 1200f, 900f);
         LogMarkerHeight("BearClearing", 930f, 1185f);
         LogMarkerHeight("UniversityAnchor", 1000f, 1350f);
-        LogMarkerHeight("MountainPeak", 700f, 1500f);
+        LogMarkerHeight("MountainPeak", ReservoirCenterX + ReservoirRimRadius, ReservoirCenterZ);
+        LogMarkerHeight("MountainReservoir", ReservoirCenterX, ReservoirCenterZ);
         LogMarkerHeight("SecondCrashField", 1650f, 1050f);
         LogMarkerHeight("Lagoon", 1700f, 1250f);
         LogMarkerHeight("CannibalCamp_Cave", 1500f, 1500f);
@@ -3712,8 +4032,11 @@ public partial class IslandTerrainGenerator : EditorWindow
 
         Vector3 expectedSize = new Vector3(terrainSize, terrainHeight, terrainSize);
         if ((terrainData.size - expectedSize).sqrMagnitude > 0.0001f ||
-            Mathf.Abs(terrainSize - 2000f) > 0.01f || Mathf.Abs(terrainHeight - 200f) > 0.01f)
-            warnings.Add("Terrain size is " + terrainData.size + "; expected 2000 x 200 x 2000 m for this island.");
+            Mathf.Abs(terrainSize - 2000f) > 0.01f)
+            warnings.Add("Terrain size is " + terrainData.size + "; expected 2000 x " +
+                         terrainHeight.ToString("0", CultureInfo.InvariantCulture) + " x 2000 m for this island.");
+        if (terrainHeight + 0.5f < mountainHeight)
+            warnings.Add("Terrain vertical size is shorter than the mountain rim, so the reservoir will be clipped.");
         if ((terrain.transform.position - Vector3.zero).sqrMagnitude > 0.0001f)
             warnings.Add("Terrain position is " + terrain.transform.position + "; markers and water expect the terrain origin at (0, 0, 0).");
         if (!terrain.enabled || !terrain.gameObject.activeInHierarchy)
@@ -4145,6 +4468,8 @@ public partial class IslandTerrainGenerator : EditorWindow
         float h = FinalHeight(wx, wz);
         if (h < seaLevel + 4.5f || h > 168f || SlopeDegrees(wx, wz) > treeSlopeLimit || PadInfluence(wx, wz) > 0.02f)
             return false;
+        if (InsideReservoir(wx, wz))
+            return false;
         int idx = IndexAt(wx, wz);
         if (pathDist != null && pathDist[idx] < pathHalf[idx] + 2.5f)
             return false;
@@ -4193,7 +4518,8 @@ public partial class IslandTerrainGenerator : EditorWindow
         LogMarkerTarget("CannibalCamp_Cave", 1500f, 1500f, 65f);
         LogMarkerTarget("CaveEntrance", 1566f, 1560f, float.NaN);
         LogMarkerTarget("WeaponCenter", 1050f, 1700f, 60f);
-        LogMarkerTarget("MountainPeak", 700f, 1500f, mountainHeight);
+        LogMarkerTarget("MountainPeak", ReservoirCenterX + ReservoirRimRadius, ReservoirCenterZ, mountainHeight);
+        LogMarkerTarget("MountainReservoir", ReservoirCenterX, ReservoirCenterZ, reservoirFloorHeight);
     }
 
     void LogMarkerTarget(string name, float x, float z, float target)
@@ -4601,7 +4927,7 @@ public partial class IslandTerrainGenerator : EditorWindow
     float TreeDensity(float wx, float wz)
     {
         float h = HeightAt(wx, wz);
-        if (h < seaLevel + 4.5f || h > 168f)
+        if (h < seaLevel + 4.5f || h > 168f || InsideReservoir(wx, wz))
             return 0f;
         if (SlopeDegrees(wx, wz) > treeSlopeLimit)
             return 0f;
@@ -5019,7 +5345,7 @@ public partial class IslandTerrainGenerator : EditorWindow
                 float dryPatch = 0.5f + 0.5f * Fbm(wx * 0.028f, wz * 0.028f, 2, seed + 653);
                 float shrubNoise = 0.5f + 0.5f * Fbm(wx * 0.045f + 11f, wz * 0.045f - 4f, 2, seed + 671);
                 float shrubCluster = SmoothRange(0.56f, 0.80f, shrubNoise);
-                float shrubChance = shrubCluster * (meadow ? 0.12f : 0.34f);
+                float shrubChance = Mathf.Lerp(0.22f, 0.45f, shrubCluster);
                 float fernNoise = 0.5f + 0.5f * Fbm(wx * 0.040f - 8f, wz * 0.040f + 5f, 2, seed + 673);
                 float fernChance = fernRegion ? Mathf.Lerp(0.12f, 0.42f, SmoothRange(0.45f, 0.80f, fernNoise)) : 0f;
 
@@ -5471,6 +5797,8 @@ public partial class IslandTerrainGenerator : EditorWindow
         float height = HeightAt(wx, wz);
         if (height < seaLevel + 1.2f || height > grassHeightLimit ||
             SlopeDegrees(wx, wz) > 35f || PadInfluence(wx, wz) > 0.05f)
+            return true;
+        if (InsideReservoir(wx, wz, 4f))
             return true;
 
         int idx = IndexAt(wx, wz);

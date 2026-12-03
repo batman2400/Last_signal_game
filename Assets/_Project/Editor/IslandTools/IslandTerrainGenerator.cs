@@ -140,7 +140,6 @@ public partial class IslandTerrainGenerator : EditorWindow
     [SerializeField] int maxPlantsPerCell = 255;
     [SerializeField] float beachExclusionHeight = 2.5f;
     [SerializeField] float beachExclusionCoastDist = 120f;
-    [SerializeField] float detailSlopeLimit = 40f;
     [SerializeField, Range(0.1f, 2f)] float detailQuality = 1f;
     [SerializeField] float detailViewDistance = 150f;
     [SerializeField] int visibleDetailBudget = 220000;
@@ -5563,7 +5562,6 @@ public partial class IslandTerrainGenerator : EditorWindow
                 float shrubCluster = SmoothRange(0.56f, 0.80f, shrubNoise);
                 float shrubChance = Mathf.Lerp(0.22f, 0.45f, shrubCluster);
                 float fernNoise = 0.5f + 0.5f * Fbm(wx * 0.040f - 8f, wz * 0.040f + 5f, 2, seed + 673);
-                float fernChance = 0.40f;
 
                 for (int k = 0; k < count && total < safetyBudget; k++)
                 {

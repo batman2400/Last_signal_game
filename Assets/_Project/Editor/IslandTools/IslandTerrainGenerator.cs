@@ -122,40 +122,45 @@ public partial class IslandTerrainGenerator : EditorWindow
     // ------------------------------------------------------------------
     // Vegetation / props
     // ------------------------------------------------------------------
-    [SerializeField] int treeTarget = 25000;
+    public enum ForestThickness { Low, Medium, High }
+    [SerializeField] ForestThickness forestThickness = ForestThickness.Medium;
+    [SerializeField] int treeTarget = 45000;
+    [SerializeField] int treeLimit = 45000;
     [SerializeField] float treeSlopeLimit = 35f;
-    [SerializeField] float treeMinSpacing = 2.75f;
+    [SerializeField] float treeMinSpacing = 2.25f;
     [SerializeField] int saplingClusterCount = 4500;
-    [SerializeField] int understoryTarget = 12000;
+    [SerializeField] int understoryTarget = 6000;
     // Ground cover. Densities are target detail instances per square metre before the
     // global quality and per-region multipliers are applied.
-    [SerializeField] float grassTargetDensity = 32.0f;
-    [SerializeField] float dryGrassTargetDensity = 2.0f;
-    [SerializeField] float heatherTargetDensity = 2.0f;
-    [SerializeField] float fernTargetDensity = 6.0f;
-    [SerializeField] float bushTargetDensity = 3.5f;
+    [SerializeField] float grassTargetDensity = 6.0f;
+    [SerializeField] float dryGrassTargetDensity = 0.6f;
+    [SerializeField] float heatherTargetDensity = 0.6f;
+    [SerializeField] float fernTargetDensity = 4.5f;
+    [SerializeField] float bushTargetDensity = 1.0f;
+    [SerializeField] int maxPlantsPerCell = 8;
     [SerializeField] float beachExclusionHeight = 2.5f;
     [SerializeField] float beachExclusionCoastDist = 120f;
     [SerializeField] float detailSlopeLimit = 40f;
     [SerializeField, Range(0.1f, 2f)] float detailQuality = 1f;
-    [SerializeField] float detailViewDistance = 220f;
-    [SerializeField] int visibleDetailBudget = 4000000;
-    [SerializeField] int maxDetailInstances = 32000000;
+    [SerializeField] float detailViewDistance = 150f;
+    [SerializeField] int visibleDetailBudget = 220000;
+    [SerializeField] int maxDetailInstances = 4500000;
+    [SerializeField] int maxTrianglesBudget = 4500000;
     [SerializeField] int rockCount = 260;
     [SerializeField] int cliffRockCount = 44;
 
-    [SerializeField] float coniferWeight = 0.08f;
-    [SerializeField] float cypressWeight = 0.16f;
-    [SerializeField] float pineAWeight = 0.11f;
-    [SerializeField] float pineBWeight = 0.11f;
-    [SerializeField] float pineCWeight = 0.10f;
-    [SerializeField] float pineDWeight = 0.10f;
-    [SerializeField] float shrubTreeCWeight = 0.16f;
-    [SerializeField] float shrubTreeNRDWeight = 0.18f;
+    [SerializeField] float coniferWeight = 0.05f;
+    [SerializeField] float cypressWeight = 0.09f;
+    [SerializeField] float pineAWeight = 0.08f;
+    [SerializeField] float pineBWeight = 0.08f;
+    [SerializeField] float pineCWeight = 0.08f;
+    [SerializeField] float pineDWeight = 0.08f;
+    [SerializeField] float shrubTreeCWeight = 0.25f;
+    [SerializeField] float shrubTreeNRDWeight = 0.29f;
 
     [SerializeField, Range(10f, 60f)] float sunElevation = 28f;
-    [SerializeField] bool fogEnabled = false;
-    [SerializeField] float fogDensity = 0f;
+    [SerializeField] bool fogEnabled = true;
+    [SerializeField] float fogDensity = 0.00045f;
     [SerializeField] float exposure;
     [SerializeField, Range(0f, 1f)] float autumnAmount;
     [SerializeField, Range(1f, 2.5f)] float padFalloffMultiplier = 1.6f;
@@ -514,6 +519,7 @@ public partial class IslandTerrainGenerator : EditorWindow
             Material material = renderer != null ? renderer.sharedMaterial : null;
             int[,] cells = data.GetDetailLayer(0, 0, width, height, i);
             int nonZeroCells = 0;
+            int meshTris = mesh != null ? mesh.triangles.Length / 3 : 0;
             for (int y = 0; y < height; y++)
             {
                 for (int x = 0; x < width; x++)
@@ -764,7 +770,17 @@ public partial class IslandTerrainGenerator : EditorWindow
         if (showVegetation)
         {
             EditorGUI.indentLevel++;
-            treeTarget = EditorGUILayout.IntSlider("Tree Target", treeTarget, 0, 60000);
+            var nextThickness = (ForestThickness)EditorGUILayout.EnumPopup("Forest Thickness", forestThickness);
+            if (nextThickness != forestThickness)
+            {
+                forestThickness = nextThickness;
+                ApplyForestThicknessPreset(forestThickness);
+            }
+            treeLimit = EditorGUILayout.IntSlider("Tree Limit", treeLimit, 10000, 60000);
+            treeTarget = EditorGUILayout.IntSlider("Tree Target", treeTarget, 4000, treeLimit);
+            detailViewDistance = EditorGUILayout.Slider("Detail Distance (m)", detailViewDistance, 60f, 250f);
+            maxPlantsPerCell = EditorGUILayout.IntSlider("Max Plants Per Cell", maxPlantsPerCell, 1, 24);
+            maxTrianglesBudget = EditorGUILayout.IntSlider("Detail Triangle Budget", maxTrianglesBudget, 500000, 12000000);
             autumnAmount = EditorGUILayout.Slider("Autumn Amount", autumnAmount, 0f, 1f);
             treeMinSpacing = EditorGUILayout.Slider("Tree Min Spacing (m)", treeMinSpacing, 2f, 12f);
             treeSlopeLimit = EditorGUILayout.Slider("Tree Slope Limit (deg)", treeSlopeLimit, 20f, 35f);
@@ -1531,6 +1547,29 @@ public partial class IslandTerrainGenerator : EditorWindow
                 Directory.CreateDirectory(backupDir);
                 File.Copy(src, Path.Combine(backupDir, Path.GetFileName(src)), true);
             }
+        }
+    }
+
+    void ApplyForestThicknessPreset(ForestThickness preset)
+    {
+        detailViewDistance = 150f;
+        if (preset == ForestThickness.Low)
+        {
+            treeLimit = 25000; treeTarget = 25000; understoryTarget = 3000;
+            maxDetailInstances = 2500000; visibleDetailBudget = 130000;
+            fernTargetDensity = 2.5f; grassTargetDensity = 4.0f;
+        }
+        else if (preset == ForestThickness.High)
+        {
+            treeLimit = 60000; treeTarget = 58000; understoryTarget = 9000;
+            maxDetailInstances = 7000000; visibleDetailBudget = 340000;
+            fernTargetDensity = 6.0f; grassTargetDensity = 8.0f;
+        }
+        else
+        {
+            treeLimit = 45000; treeTarget = 45000; understoryTarget = 6000;
+            maxDetailInstances = 4500000; visibleDetailBudget = 220000;
+            fernTargetDensity = 4.5f; grassTargetDensity = 6.0f;
         }
     }
 
@@ -4124,8 +4163,8 @@ public partial class IslandTerrainGenerator : EditorWindow
         RenderSettings.ambientMode = AmbientMode.Trilight;
         RenderSettings.ambientSkyColor = new Color(0.62f, 0.76f, 0.90f);
         RenderSettings.ambientEquatorColor = new Color(0.55f, 0.56f, 0.44f);
-        RenderSettings.ambientGroundColor = new Color(0.28f, 0.24f, 0.16f);
-        RenderSettings.ambientIntensity = 1.2f;
+        RenderSettings.ambientGroundColor = new Color(0.20f, 0.20f, 0.14f);
+        RenderSettings.ambientIntensity = 1.05f;
         RenderSettings.reflectionIntensity = 1f;
         RenderSettings.fog = fogEnabled;
         RenderSettings.fogMode = FogMode.Exponential;
@@ -5504,7 +5543,7 @@ public partial class IslandTerrainGenerator : EditorWindow
                 uint densityHash = Hash01(x, z, 89);
                 if (densityHash / 16777215f < expectedCount - count)
                     count++;
-                count = Mathf.Clamp(count, 0, 255);
+                count = Mathf.Clamp(count, 0, Mathf.Max(1, maxPlantsPerCell));
                 if (count <= 0)
                     continue;
 
@@ -5677,6 +5716,13 @@ public partial class IslandTerrainGenerator : EditorWindow
                 ferns.Count + " fern, " + (heather.Count + bushes.Count + shrubs.Count) + " shrub), " +
                 nonZeroCells + " non-zero cells, " + total + " painted instances at " + totalDensity.ToString("0.00", CultureInfo.InvariantCulture) +
                 " instances/m2 over " + totalLandArea.ToString("0", CultureInfo.InvariantCulture) + " m2 land.");
+        if (forestThickness == ForestThickness.Medium && visibleEstimate > 250000d)
+            warnings.Add("Medium preset visible detail estimate (" + visibleEstimate.ToString("0", CultureInfo.InvariantCulture) + ") exceeds 250,000.");
+        long estTriangles = (long)Math.Round(visibleEstimate * 28d);
+        counts["detailVisibleTrianglesEstimate"] = (int)Math.Min(estTriangles, int.MaxValue);
+        if (estTriangles > maxTrianglesBudget)
+            warnings.Add("Estimated visible detail triangles (" + estTriangles + ") exceed budget (" + maxTrianglesBudget + ").");
+        log.Add("Estimated visible detail triangles at " + detailViewDistance.ToString("0", CultureInfo.InvariantCulture) + " m: " + estTriangles + " (budget " + maxTrianglesBudget + ").");
         log.Add("Detail distance " + detailViewDistance.ToString("0", CultureInfo.InvariantCulture) + " m, visible estimate " +
                 visibleEstimate.ToString("0", CultureInfo.InvariantCulture) + " instances, budget " + visibleDetailBudget +
                 ", terrain detail density " + visibleFraction.ToString("0.00", CultureInfo.InvariantCulture) + ".");
@@ -6163,8 +6209,8 @@ public partial class IslandTerrainGenerator : EditorWindow
             minHeight = minH,
             maxHeight = maxH,
             noiseSpread = 0.4f,
-            healthyColor = new Color(0.32f, 0.80f, 0.22f),
-            dryColor = new Color(0.80f, 0.64f, 0.28f),
+            healthyColor = new Color(0.24f, 0.68f, 0.16f),
+            dryColor = Color.Lerp(new Color(0.54f, 0.56f, 0.22f), new Color(0.80f, 0.64f, 0.28f), autumnAmount),
         };
     }
 

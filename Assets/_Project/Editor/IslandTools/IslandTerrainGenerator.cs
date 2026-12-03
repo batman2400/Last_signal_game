@@ -89,7 +89,7 @@ public partial class IslandTerrainGenerator : EditorWindow
     [SerializeField] float broadHillAmplitude = 12f;
     [SerializeField] float hillAmplitude = 22f;
     [SerializeField] float ridgeAmplitude = 34f;
-    [SerializeField] float mountainHeight = 255f;
+    [SerializeField] float mountainHeight = 320f;
 
     // ------------------------------------------------------------------
     // Water
@@ -714,7 +714,7 @@ public partial class IslandTerrainGenerator : EditorWindow
             broadHillAmplitude = EditorGUILayout.Slider("Broad Hills", broadHillAmplitude, 0f, 30f);
             hillAmplitude = EditorGUILayout.Slider("Hill Detail", hillAmplitude, 0f, 50f);
             ridgeAmplitude = EditorGUILayout.Slider("Ridge Detail", ridgeAmplitude, 0f, 70f);
-            mountainHeight = EditorGUILayout.Slider("Mountain Peak (m)", mountainHeight, 180f, 340f);
+            mountainHeight = EditorGUILayout.Slider("Mountain Peak (m)", mountainHeight, 180f, 400f);
             EditorGUILayout.HelpBox("The summit is a crater reservoir. The rim is raised to this height and the vertical terrain size grows with it.", MessageType.None);
             islandMaskPath = EditorGUILayout.TextField("Island Mask PNG (optional)", islandMaskPath);
             EditorGUILayout.HelpBox("Mask PNG: grayscale, white = land. Leave empty to use the procedural coastline.", MessageType.None);

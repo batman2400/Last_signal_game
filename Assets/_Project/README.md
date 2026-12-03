@@ -1,16 +1,16 @@
 # Island terrain generation
 
-Use **Tools > Island > Generate Terrain**, then press **Generate**. The generator builds the terrain and painted layers, river/ford/waterfall/lagoon, boundary, trees, grass and meadow, understory, rocks, flowers, Forest Day lighting, procedural weather sky/clouds, fog, and the global Volume. Grass Source defaults to **DEMO**, which uses the Terrain Demo grass/fern prefabs and their original instancing materials. **Toby** remains available as an alternate source.
+Use **Tools > Island > Generate Terrain**, then press **Generate**. The generator builds the terrain and painted layers, river/ford/waterfall/lagoon, boundary, trees, ground cover, understory, rocks, flowers, Forest Day lighting, procedural weather sky/clouds, fog, and the global Volume. The ground cover uses the Terrain Demo grass/bush/fern prefabs (Grass_A, Grass_B, Grass_C, Grass_D, GrassDry_A/B/C, Heather_A/B, Fern_A/B/C, Bush_A/B/Twig, Shrub) as a fixed 16-prototype set with instancing enabled on project-owned material copies; nothing in the asset packs is modified.
 
-**Tools > Island > Re-apply Grass and Meadow** changes only the detail prototypes/materials, remapping the existing painted grass/dry-grass/fern counts while preserving occupied terrain cells and leaving heights, terrain layers, trees and water untouched. Choose Grass Source in the generator window first. **Tools > Island > Debug Grass** logs each live prototype's prefab, mesh, material/shader, render mode, instancing flags and non-zero detail-cell count; it reports `[Island] GRASS EMPTY` for a prototype with no occupied cells.
+**Tools > Island > Re-apply Grass and Meadow** changes only the detail prototypes/materials, remapping the existing painted ground-cover counts while preserving occupied terrain cells and leaving heights, terrain layers, trees and water untouched. **Tools > Island > Debug Grass** logs each live prototype's prefab, mesh, material/shader, render mode, instancing flags and non-zero detail-cell count; it reports `[Island] GRASS EMPTY` for a prototype with no occupied cells.
 
 Generation creates or updates the project-owned Clear daytime environment: warm sun with soft shadows, Trilight ambient fill, configurable exponential-squared fog, the weather sky/cloud dome, a skybox reflection source, and the global Volume profile at `Assets/_Project/Settings/IslandForestDayProfile.asset`. It also creates project-owned Toby leaf/billboard material copies and tree-prefab overrides with `Autumn Amount` defaulting to 0. These overrides still reference Toby meshes and textures, so keep that pack available.
 
-The generated water materials use subdued forest-water colours and Fresnel environment reflections. River width, surface offset, deep pool, waterfall drop and lagoon floor remain generator parameters. A full generation paints details using the selected Grass Source and retains the existing terrain exclusions.
+The generated water materials use subdued forest-water colours and Fresnel environment reflections. River width, surface offset, deep pool, waterfall drop and lagoon floor remain generator parameters. A full generation paints ground cover with soft, noise-driven light-brown soil patches and retains the existing terrain exclusions.
 
 Generator controls:
 
-- **Grass Source** defaults to DEMO (Grass_A/B, GrassDry_A/B, Fern_A/B/C); Toby selects the existing 16-prototype mix.
+- **Ground Cover** exposes per-region grass targets in instances per square metre (meadow, forest floor, forest edge, swamp, beach), a global **Quality Multiplier**, **Detail View Distance (m)**, **Visible Instance Budget** and **Max Painted Instances**.
 - **Sun Elevation**, **Fog**, **Fog Density**, and **Post Exposure** control the generated lighting and atmosphere.
 - **Autumn Amount** controls the project-owned foliage material copies: 0 is fully green (the default) and 1 reproduces the source Toby Shrub_Leaves dry-leaf blend.
 - **River Surface Width**, **River Surface Offset**, **Deep Pool Depth**, and **Waterfall Drop** control the river features.

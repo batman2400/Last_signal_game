@@ -153,9 +153,9 @@ public partial class IslandTerrainGenerator : EditorWindow
     [SerializeField] float shrubTreeCWeight = 0.16f;
     [SerializeField] float shrubTreeNRDWeight = 0.18f;
 
-    [SerializeField, Range(10f, 60f)] float sunElevation = 22f;
+    [SerializeField, Range(10f, 60f)] float sunElevation = 28f;
     [SerializeField] bool fogEnabled = true;
-    [SerializeField] float fogDensity = 0.0005f;
+    [SerializeField] float fogDensity = 0.00075f;
     [SerializeField] float exposure;
     [SerializeField, Range(0f, 1f)] float autumnAmount;
     [SerializeField, Range(1f, 2.5f)] float padFalloffMultiplier = 1.6f;
@@ -4009,9 +4009,9 @@ public partial class IslandTerrainGenerator : EditorWindow
         lightComponent.type = LightType.Directional;
         lightComponent.transform.rotation = Quaternion.Euler(90f - sunElevation, -35f, 0f);
         lightComponent.useColorTemperature = true;
-        lightComponent.colorTemperature = 5600f;
+        lightComponent.colorTemperature = 5500f;
         lightComponent.color = new Color(1f, 0.945f, 0.88f);
-        lightComponent.intensity = 4.0f;
+        lightComponent.intensity = 4.2f;
         lightComponent.shadows = LightShadows.Soft;
         lightComponent.shadowStrength = 0.78f;
         RenderSettings.sun = lightComponent;
@@ -4038,7 +4038,7 @@ public partial class IslandTerrainGenerator : EditorWindow
         RenderSettings.fog = fogEnabled;
         RenderSettings.fogMode = FogMode.Exponential;
         RenderSettings.fogDensity = fogDensity;
-        RenderSettings.fogColor = new Color(0.93f, 0.96f, 1.0f);
+        RenderSettings.fogColor = new Color(0.86f, 0.92f, 0.98f);
     }
 
     void LogGenerationValidation()

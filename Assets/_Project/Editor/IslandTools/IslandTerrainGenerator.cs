@@ -4803,6 +4803,8 @@ public partial class IslandTerrainGenerator : EditorWindow
 
     bool UnderstoryLocationAllowed(float wx, float wz)
     {
+        if (IsBeachCell(wx, wz))
+            return false;
         if (wx < 0f || wz < 0f || wx >= terrainSize || wz >= terrainSize)
             return false;
         float height = HeightAt(wx, wz);
@@ -5397,7 +5399,8 @@ public partial class IslandTerrainGenerator : EditorWindow
             return false;
         float coast = CoastDistance(wx, wz);
         float inland = -coast;
-        if (height < seaLevel + beachExclusionHeight && inland < beachExclusionCoastDist)
+        float beachDist = Mathf.Max(beachExclusionCoastDist, beachWidth * 0.95f);
+        if (height < seaLevel + beachExclusionHeight && inland < beachDist)
             return true;
         return false;
     }
@@ -5568,6 +5571,8 @@ public partial class IslandTerrainGenerator : EditorWindow
 
     bool FlowerLocationAllowed(float wx, float wz)
     {
+        if (IsBeachCell(wx, wz))
+            return false;
         if (wx < 0f || wz < 0f || wx >= terrainSize || wz >= terrainSize)
             return false;
         float h = HeightAt(wx, wz);

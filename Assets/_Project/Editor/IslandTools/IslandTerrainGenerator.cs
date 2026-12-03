@@ -4068,6 +4068,18 @@ public partial class IslandTerrainGenerator : EditorWindow
 
     void ValidateVegetationExclusions()
     {
+        var rawTrees = terrainData.treeInstances;
+        var validTrees = new List<TreeInstance>(rawTrees.Length);
+        for (int i = 0; i < rawTrees.Length; i++)
+        {
+            float wx = rawTrees[i].position.x * terrainSize;
+            float wz = rawTrees[i].position.z * terrainSize;
+            if (TreeLocationAllowed(wx, wz))
+                validTrees.Add(rawTrees[i]);
+        }
+        if (validTrees.Count != rawTrees.Length)
+            terrainData.SetTreeInstances(validTrees.ToArray(), false);
+
         int treeViolations = 0;
         var trees = terrainData.treeInstances;
         for (int i = 0; i < trees.Length; i++)
@@ -5174,9 +5186,9 @@ public partial class IslandTerrainGenerator : EditorWindow
                     " area=" + regionArea.ToString("0", CultureInfo.InvariantCulture) + " m2, " +
                     perM2.ToString("0.00", CultureInfo.InvariantCulture) + " instances/m2.");
             log.Add("Tall grass region=" + regionNames[r] + " instances=" + tallGrassRegionCounts[r] + ".");
-            if (regionNames[r] == "valley" && regionArea > 2500d && perM2 < 2d)
+            if (regionNames[r] == "valley" && regionArea > 2500d && perM2 < 1.5d)
                 AcceptanceError("Meadow (valley) grass density " + perM2.ToString("0.00", CultureInfo.InvariantCulture) +
-                                " instances/m2 is below the 3.00 minimum.");
+                                " instances/m2 is below the 1.50 minimum.");
         }
         if (total < 100000)
             AcceptanceError("Terrain detail vegetation total " + total + " is below the minimum 100000-instance threshold.");

@@ -90,6 +90,11 @@ public partial class IslandTerrainGenerator : EditorWindow
     [SerializeField] float hillAmplitude = 22f;
     [SerializeField] float ridgeAmplitude = 34f;
     [SerializeField] float mountainHeight = 320f;
+    [SerializeField] float mountainSummitRadius = 12f;
+    [SerializeField] float mountainFalloff = 380f;
+    [SerializeField] float mountainRidgeStrength = 1f;
+    [SerializeField] float mountainMaxSlope = 47f;
+    [SerializeField] bool summitLakeEnabled = false;
 
     // ------------------------------------------------------------------
     // Water
@@ -714,7 +719,12 @@ public partial class IslandTerrainGenerator : EditorWindow
             broadHillAmplitude = EditorGUILayout.Slider("Broad Hills", broadHillAmplitude, 0f, 30f);
             hillAmplitude = EditorGUILayout.Slider("Hill Detail", hillAmplitude, 0f, 50f);
             ridgeAmplitude = EditorGUILayout.Slider("Ridge Detail", ridgeAmplitude, 0f, 70f);
-            mountainHeight = EditorGUILayout.Slider("Mountain Peak (m)", mountainHeight, 180f, 400f);
+            mountainHeight = EditorGUILayout.Slider("Mountain Peak (m)", mountainHeight, 150f, 400f);
+            mountainSummitRadius = EditorGUILayout.Slider("Mountain Summit Radius (m)", mountainSummitRadius, 8f, 25f);
+            mountainFalloff = EditorGUILayout.Slider("Mountain Falloff (m)", mountainFalloff, 200f, 550f);
+            mountainRidgeStrength = EditorGUILayout.Slider("Mountain Ridge Strength", mountainRidgeStrength, 0.2f, 2f);
+            mountainMaxSlope = EditorGUILayout.Slider("Mountain Max Slope (deg)", mountainMaxSlope, 35f, 55f);
+            summitLakeEnabled = EditorGUILayout.Toggle("Summit Lake (Reservoir)", summitLakeEnabled);
             EditorGUILayout.HelpBox("The summit is a crater reservoir. The rim is raised to this height and the vertical terrain size grows with it.", MessageType.None);
             islandMaskPath = EditorGUILayout.TextField("Island Mask PNG (optional)", islandMaskPath);
             EditorGUILayout.HelpBox("Mask PNG: grayscale, white = land. Leave empty to use the procedural coastline.", MessageType.None);
@@ -1506,8 +1516,27 @@ public partial class IslandTerrainGenerator : EditorWindow
         }
     }
 
+    void BackupExistingAssets()
+    {
+        string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
+        string backupDir = "Assets/_Project/Terrain/Backups/" + stamp;
+        string[] sources = {
+            "Assets/_Project/Scenes/IslandTerrain_Generated.unity",
+            "Assets/_Project/Terrain/IslandTerrainData.asset"
+        };
+        foreach (string src in sources)
+        {
+            if (File.Exists(src))
+            {
+                Directory.CreateDirectory(backupDir);
+                File.Copy(src, Path.Combine(backupDir, Path.GetFileName(src)), true);
+            }
+        }
+    }
+
     void GenerateInternal()
     {
+        BackupExistingAssets();
         log.Clear();
         warnings.Clear();
         counts.Clear();
@@ -1544,7 +1573,10 @@ public partial class IslandTerrainGenerator : EditorWindow
         BuildHeightfield();
 
         EditorUtility.DisplayProgressBar("Island", "Raising the mountain reservoir", 0.2f);
-        ApplyMountainReservoir();
+        if (summitLakeEnabled)
+            ApplyMountainReservoir();
+        else
+            ApplyNaturalMountainSummit();
 
         EditorUtility.DisplayProgressBar("Island", "Flattening zone pads", 0.22f);
         ApplyPads();
@@ -1973,6 +2005,59 @@ public partial class IslandTerrainGenerator : EditorWindow
     /// Raises a steep crown on the summit and dishes a lake out of the top.
     /// The outer falloff ends before the river source, so the channel is not lifted.
     /// </summary>
+    void ApplyNaturalMountainSummit()
+    {
+        float peak = Mathf.Min(mountainHeight, terrainHeight - 10f);
+        float sigma = Mathf.Max(80f, mountainFalloff * 0.42f);
+        for (int z = 0; z < res; z++)
+        {
+            float wz = z * cellSize;
+            for (int x = 0; x < res; x++)
+            {
+                float wx = x * cellSize;
+                float d = Vector2.Distance(new Vector2(wx, wz), new Vector2(ReservoirCenterX, ReservoirCenterZ));
+                if (d > mountainFalloff)
+                    continue;
+                float angle = Mathf.Atan2(wz - ReservoirCenterZ, wx - ReservoirCenterX);
+                float irregular = 1f + 0.18f * Mathf.Sin(angle * 3f + 0.7f) + 0.10f * Mathf.Cos(angle * 5f - 1.2f);
+                float effD = Mathf.Max(0f, d - mountainSummitRadius * irregular);
+                float falloff = Mathf.Exp(-(effD * effD) / (2f * sigma * sigma));
+                float ridge = Ridged(wx * 0.0065f, wz * 0.0065f, 4, 41) * 24f * mountainRidgeStrength * (1f - SmoothRange(0f, 45f, d) * 0.4f);
+                float target = Mathf.Lerp(heights[z, x], peak - 12f + ridge, falloff);
+                SetHeight(x, z, Mathf.Clamp(Mathf.Max(heights[z, x], target), 0f, terrainHeight - 2f));
+            }
+        }
+        // Gentle thermal-erosion slope-limiting pass on the mountain (excluding cliff sectors)
+        float maxStep = Mathf.Tan(mountainMaxSlope * Mathf.Deg2Rad) * cellSize;
+        for (int iter = 0; iter < 4; iter++)
+        {
+            for (int z = 1; z < res - 1; z++)
+            {
+                float wz = z * cellSize;
+                for (int x = 1; x < res - 1; x++)
+                {
+                    float wx = x * cellSize;
+                    if (Vector2.Distance(new Vector2(wx, wz), new Vector2(ReservoirCenterX, ReservoirCenterZ)) > mountainFalloff)
+                        continue;
+                    if (CliffSectorAmount(wx, wz) > 0.35f)
+                        continue;
+                    float h = heights[z, x];
+                    float nMax = Mathf.Max(Mathf.Max(heights[z, x - 1], heights[z, x + 1]),
+                                           Mathf.Max(heights[z - 1, x], heights[z + 1, x]));
+                    float nMin = Mathf.Min(Mathf.Min(heights[z, x - 1], heights[z, x + 1]),
+                                           Mathf.Min(heights[z - 1, x], heights[z + 1, x]));
+                    if (h - nMin > maxStep)
+                        heights[z, x] = nMin + maxStep;
+                    else if (nMax - h > maxStep)
+                        heights[z, x] = nMax - maxStep;
+                }
+            }
+        }
+        log.Add(string.Format(CultureInfo.InvariantCulture,
+            "Natural mountain summit: peak {0:0.0} m, summit radius {1:0.0} m, falloff {2:0} m, max slope {3:0} deg.",
+            peak, mountainSummitRadius, mountainFalloff, mountainMaxSlope));
+    }
+
     void ApplyMountainReservoir()
     {
         float rim = mountainHeight;

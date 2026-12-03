@@ -12,7 +12,7 @@ Generator controls:
 
 - **Grass Source** defaults to DEMO (Grass_A/B, GrassDry_A/B, Fern_A/B/C); Toby selects the existing 16-prototype mix.
 - **Sun Elevation**, **Fog**, **Fog Density**, and **Post Exposure** control the generated lighting and atmosphere.
-- **Autumn Amount** controls the project-owned foliage material copies.
+- **Autumn Amount** controls the project-owned foliage material copies: 0 is fully green (the default) and 1 reproduces the source Toby Shrub_Leaves dry-leaf blend.
 - **River Surface Width**, **River Surface Offset**, **Deep Pool Depth**, and **Waterfall Drop** control the river features.
 - **Pad Falloff** defaults to 1.6. A value of 1.0 reproduces the previous pad-edge falloff; larger values soften future pad transitions without changing their flat cores.
 - **Render Map After Generate** can be disabled to skip the optional map image.

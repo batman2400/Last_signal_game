@@ -94,7 +94,7 @@ public partial class IslandTerrainGenerator : EditorWindow
     [SerializeField] float mountainFalloff = 380f;
     [SerializeField] float mountainRidgeStrength = 1f;
     [SerializeField] float mountainMaxSlope = 47f;
-    [SerializeField] bool summitLakeEnabled = false;
+    [SerializeField] bool summitLakeEnabled = true;
 
     // ------------------------------------------------------------------
     // Water

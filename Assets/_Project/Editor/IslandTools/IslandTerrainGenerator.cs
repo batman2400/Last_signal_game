@@ -124,18 +124,18 @@ public partial class IslandTerrainGenerator : EditorWindow
     [SerializeField] int understoryTarget = 5000;
     // Ground cover. Densities are target detail instances per square metre before the
     // global quality and per-region multipliers are applied.
-    [SerializeField] float grassTargetDensity = 4.0f;
+    [SerializeField] float grassTargetDensity = 12.0f;
     [SerializeField] float dryGrassTargetDensity = 0.6f;
     [SerializeField] float heatherTargetDensity = 0.9f;
     [SerializeField] float fernTargetDensity = 0.7f;
-    [SerializeField] float bushTargetDensity = 1.8f;
+    [SerializeField] float bushTargetDensity = 2.5f;
     [SerializeField] float beachExclusionHeight = 2.5f;
     [SerializeField] float beachExclusionCoastDist = 120f;
     [SerializeField] float detailSlopeLimit = 40f;
     [SerializeField, Range(0.1f, 2f)] float detailQuality = 1f;
     [SerializeField] float detailViewDistance = 220f;
-    [SerializeField] int visibleDetailBudget = 500000;
-    [SerializeField] int maxDetailInstances = 4000000;
+    [SerializeField] int visibleDetailBudget = 2500000;
+    [SerializeField] int maxDetailInstances = 16000000;
     [SerializeField] int rockCount = 260;
     [SerializeField] int cliffRockCount = 44;
 
@@ -169,7 +169,7 @@ public partial class IslandTerrainGenerator : EditorWindow
     [SerializeField] float jungleFloorDetailDensity = 1f;
     [SerializeField] float forestEdgeDetailDensity = 1f;
     [SerializeField] float grassHeightLimit = 138f;
-    [SerializeField] int flowerClusters = 2200;
+    [SerializeField] int flowerClusters = 4500;
 
     // ------------------------------------------------------------------
     // Map / optional override

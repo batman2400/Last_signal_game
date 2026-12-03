@@ -120,9 +120,9 @@ public partial class IslandTerrainGenerator : EditorWindow
     // global quality and per-region multipliers are applied.
     [SerializeField] float grassTargetDensity = 4.0f;
     [SerializeField] float dryGrassTargetDensity = 0.6f;
-    [SerializeField] float heatherTargetDensity = 0.5f;
+    [SerializeField] float heatherTargetDensity = 0.9f;
     [SerializeField] float fernTargetDensity = 0.7f;
-    [SerializeField] float bushTargetDensity = 0.4f;
+    [SerializeField] float bushTargetDensity = 1.8f;
     [SerializeField] float beachExclusionHeight = 2.5f;
     [SerializeField] float beachExclusionCoastDist = 120f;
     [SerializeField] float detailSlopeLimit = 40f;
@@ -163,7 +163,7 @@ public partial class IslandTerrainGenerator : EditorWindow
     [SerializeField] float jungleFloorDetailDensity = 1f;
     [SerializeField] float forestEdgeDetailDensity = 1f;
     [SerializeField] float grassHeightLimit = 138f;
-    [SerializeField] int flowerClusters = 700;
+    [SerializeField] int flowerClusters = 2200;
 
     // ------------------------------------------------------------------
     // Map / optional override
@@ -5048,11 +5048,11 @@ public partial class IslandTerrainGenerator : EditorWindow
                     {
                         layer = shortGrass[(int)(hash % (uint)shortGrass.Count)];
                     }
-                    else if (meadow && prominentGrass.Count > 0 && roll < 32u)
+                    else if (prominentGrass.Count > 0 && roll < 32u)
                     {
                         layer = prominentGrass[(int)(hash % (uint)prominentGrass.Count)];
                     }
-                    else if (meadow && tallGrass.Count > 0 && roll < 62u)
+                    else if (tallGrass.Count > 0 && roll < 62u)
                     {
                         layer = tallGrass[(int)(hash % (uint)tallGrass.Count)];
                     }

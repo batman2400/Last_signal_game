@@ -15,6 +15,7 @@ namespace LastSignal.Weather
         Night
     }
 
+    [ExecuteAlways]
     [DisallowMultipleComponent]
     public sealed class WeatherController : MonoBehaviour
     {
@@ -97,8 +98,8 @@ namespace LastSignal.Weather
         [SerializeField] WeatherPreset clearPreset = new WeatherPreset
         {
             cloudCoverage = 0.28f, cloudDensity = 0.62f, cloudSoftness = 0.38f, cloudSpeed = 0.006f,
-            cloudColor = new Color(0.72f, 0.78f, 0.84f), fogDensity = 0.00035f, ambientMultiplier = 1f,
-            exposureOffset = 0f, saturationOffset = -2f, contrastOffset = 0f, rainIntensity = 0f,
+            cloudColor = new Color(0.72f, 0.78f, 0.84f), fogDensity = 0.0005f, ambientMultiplier = 1f,
+            exposureOffset = 0f, saturationOffset = 0f, contrastOffset = 0f, rainIntensity = 0f,
             windStrength = 0.18f, windSpeed = 0.6f, windDirection = new Vector2(0.8f, 0.6f), storminess = 0f
         };
 
@@ -211,7 +212,13 @@ namespace LastSignal.Weather
         void Start()
         {
             if (!Application.isPlaying)
+            {
+                if (sun != null && RenderSettings.sun != sun)
+                    RenderSettings.sun = sun;
+                if (sun != null && RenderSettings.skybox != null && RenderSettings.skybox.HasProperty("_SunDirection"))
+                    RenderSettings.skybox.SetVector("_SunDirection", -sun.transform.forward);
                 return;
+            }
 
             CaptureBaseState();
             currentPreset.CopyFrom(GetPreset(weatherState));
@@ -324,7 +331,7 @@ namespace LastSignal.Weather
             float appliedHour = !Application.isPlaying && editorPreviewActive ? editorPreviewHour : timeOfDayHours;
             WeatherState appliedWeather = !Application.isPlaying && editorPreviewActive ? editorPreviewWeather : weatherState;
             float elevation = appliedWeather == WeatherState.Night ? -28f :
-                Mathf.Sin((appliedHour - 6f) * Mathf.PI / 12f) * 65f;
+                Mathf.Sin((appliedHour - 6f) * Mathf.PI / 12f) * 36f;
             float daylight = Mathf.SmoothStep(-8f, 8f, elevation);
             float night = 1f - daylight;
             if (appliedWeather == WeatherState.Night)

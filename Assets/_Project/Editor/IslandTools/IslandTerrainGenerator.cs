@@ -132,19 +132,19 @@ public partial class IslandTerrainGenerator : EditorWindow
     [SerializeField] int understoryTarget = 6000;
     // Ground cover. Densities are target detail instances per square metre before the
     // global quality and per-region multipliers are applied.
-    [SerializeField] float grassTargetDensity = 5.0f;
+    [SerializeField] float grassTargetDensity = 50.0f;
     [SerializeField] float dryGrassTargetDensity = 0.0f;
     [SerializeField] float heatherTargetDensity = 0.0f;
-    [SerializeField] float fernTargetDensity = 5.0f;
-    [SerializeField] float bushTargetDensity = 2.5f;
-    [SerializeField] int maxPlantsPerCell = 24;
+    [SerializeField] float fernTargetDensity = 50.0f;
+    [SerializeField] float bushTargetDensity = 0.0f;
+    [SerializeField] int maxPlantsPerCell = 255;
     [SerializeField] float beachExclusionHeight = 2.5f;
     [SerializeField] float beachExclusionCoastDist = 120f;
     [SerializeField] float detailSlopeLimit = 40f;
     [SerializeField, Range(0.1f, 2f)] float detailQuality = 1f;
     [SerializeField] float detailViewDistance = 150f;
     [SerializeField] int visibleDetailBudget = 220000;
-    [SerializeField] int maxDetailInstances = 25000000;
+    [SerializeField] int maxDetailInstances = 200000000;
     [SerializeField] int maxTrianglesBudget = 4500000;
     [SerializeField] int rockCount = 260;
     [SerializeField] int cliffRockCount = 44;
@@ -5570,11 +5570,11 @@ public partial class IslandTerrainGenerator : EditorWindow
                     uint hash = Hash01(x * 13 + k, z * 17 + k * 7, 97);
                     uint roll = hash % 100u;
                     int layer;
-                    if (roll < 40u && ferns.Count > 0)
+                    if (roll < 50u && ferns.Count > 0)
                     {
                         layer = ferns[(int)((hash >> 8) % (uint)ferns.Count)];
                     }
-                    else if (roll < 60u && (bushes.Count > 0 || shrubs.Count > 0))
+                    else if (false && (bushes.Count > 0 || shrubs.Count > 0))
                     {
                         uint shrubRoll = (hash >> 8) % 100u;
                         if (shrubRoll < 12u && shrubs.Count > 0)

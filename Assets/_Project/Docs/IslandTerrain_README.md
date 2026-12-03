@@ -269,8 +269,8 @@ them.
 
 | Property | Value |
 |---|---|
-| Size | 2000 x 200 x 2000 m |
-| Generated height range | 0-170 m (TerrainData vertical extent is 200 m) |
+| Size | 2000 x 344 x 2000 m (replaces old 200 m) |
+| Generated height range | 0-320 m (TerrainData vertical extent is 344 m = mountainHeight + 24 m; replaces old 170 m / 200 m) |
 | Heightmap | 1025 |
 | Alphamap | 1024 |
 | Detail resolution | 1024 (16 patches) |
@@ -310,7 +310,7 @@ all zone-marker heights in both metres and normalized units.
 |---|---|
 | Seed | 20261201 |
 | Terrain Size | 2000 |
-| Terrain Height | 200 |
+| Terrain Height | 344 (`mountainHeight + 24 m`; replaces old 200 m) |
 | Heightmap Res | 1025 (513 / 1025 / 2049) |
 | Alphamap Res | 1024 (512 / 1024) |
 | Detail Res | 1024 (512 / 1024) |
@@ -320,7 +320,7 @@ all zone-marker heights in both metres and normalized units.
 | Beach Shelf Width | 110 |
 | Underwater Drop | 14 (steep enough that the player cannot walk out) |
 | Broad Hills / Hill Detail / Ridge Detail | 12 / 22 / 34 |
-| Mountain Peak | 170 (a local summit cone puts the highest ground at the requested peak) |
+| Mountain Peak | 320 (natural summit or optional Summit Lake; replaces old 170 m) |
 | Island Mask PNG | empty (optional grayscale white = land) |
 
 ### River, Ford and Lagoon
@@ -352,7 +352,9 @@ all zone-marker heights in both metres and normalized units.
 | Tree Slope Limit | 35 deg maximum |
 | Sapling Clusters | 1800 (saplings use independent 0.2-0.55 width/height scales) |
 | Understory Target | 5000 prefab instances |
-| Detail Density | 1 (per detail cell; 0-6 slider) |
+| Ground cover | fixed 16-prototype set: short/medium/tall grasses, dry grasses, heather, ferns, bushes; see Ground Cover section |
+| Meadow / forest floor / forest edge / swamp / beach grass targets | 6 / 3 / 4.5 / 2 / 0.2 instances per m2 |
+| Quality Multiplier, Detail View Distance, Visible Instance Budget, Max Painted Instances | 1 / 220 m / 400,000 / 4,000,000 |
 | Tree Prototype Weights | eight exposed sliders; valley/open-edge bias for Toby shrub-trees |
 | Sun Elevation / Fog / Fog Density / Post Exposure | 38 deg / off / 0.0008 optional / 0 |
 | Jungle / Valley Trees | 1 / 0.25 density multiplier |
@@ -388,7 +390,7 @@ surrounding terrain.
 | `Valley_ArmyCamp` | 1200, 900 | rect 120 x 120 m | 40 m |
 | `BearClearing` | 930, 1185 | circle r 24 m (blend 34 m, priority 4) | 70 m |
 | `UniversityAnchor` | 1000, 1350 | rect 150 x 150 m (blend 55 m, priority 10) | 110 m |
-| `MountainPeak` | 700, 1500 | marker only | ~170 m |
+| `MountainPeak` | 758, 1500 (rim) / 700, 1500 (peak) | marker only | 320 m (replaces old 170 m) |
 | `SecondCrashField` | 1650, 1050 | circle r 40 m | 22 m |
 | `Lagoon` | 1700, 1250 | basin, no pad | water at 15 m |
 | `CannibalCamp_Cave` | 1500, 1500 | circle r 25 m | 65 m |
@@ -781,9 +783,10 @@ prefab, is kept.
 | Base Map Distance | 1400 m |
 | Tree Distance | 600 m |
 | Tree Billboard Distance | 200 m |
-| Detail Distance | 150 m |
-| Detail Density | 1 |
-| Maximum Detail Instances | 2,000,000 |
+| Detail Distance | 220 m |
+| Visible Detail Instances | under 400,000 estimated |
+| Detail Instance Density | computed from painted instances / land area, capped by the visible budget |
+| Maximum Painted Instances | 4,000,000 |
 | Draw Instanced | on |
 
 The generation report contains final height min/max/mean, all marker heights, weighted
@@ -817,12 +820,17 @@ Every Generate run writes the following acceptance lines to the Console and to
   Required: the ribbon stays inside the banks and the ford keeps its thin water sheet.
 - **Layers** - land-only weighted and dominant percentage per layer, plus the number of
   land cells more than 30 m from the shoreline whose WetSand weight exceeds 0.1 (limit 1 %).
+  Also reports the combined bare-soil coverage (Dirt + Mud) over land and fails when it drops
+  below the 4 % minimum, keeping the light-brown soil patches in the 6-10 % range.
 - **Ocean boundary** - wall count, shoreline offset, world Y band and the CrashSite
   player-start distance.
 - **Vegetation** - tree count (limit 60,000), per-prototype/region/age counts, approximate
   tree canopy/meadow/glade land shares, understory and flower counts by species/region,
   detail instances and non-zero cells by prototype, total detail cells and regional totals
-  (limit 16 prototypes). Tree grounding validates every terrain tree instance from normalized
+  (limit 16 prototypes). Per-region detail instances per square metre are logged (meadow,
+  forest floor, forest edge, swamp, beach) with the visible-instance estimate from
+  `detailViewDistance` and `visibleDetailBudget`. The meadow (valley) density must stay at or
+  above the 3.00 instances/m2 minimum. Tree grounding validates every terrain tree instance from normalized
   `position.y` against `GetInterpolatedHeight`, reports min/max/mean error, and fails if any
   tree is more than 0.5 m above or below ground. The report audits trees, understory, flowers
   and every populated detail cell against path, pad, water and slope exclusions. Actual counts

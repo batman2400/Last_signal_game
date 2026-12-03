@@ -99,7 +99,7 @@ public partial class IslandTerrainGenerator : EditorWindow
     // ------------------------------------------------------------------
     // Water
     // ------------------------------------------------------------------
-    [SerializeField] float riverWidth = 8f;
+    [SerializeField] float riverWidth = 14f;
     [SerializeField] float riverDepth = 1.4f;
     [SerializeField] float fordWidth = 20f;
     [SerializeField] float fordDepth = 0.35f;
@@ -735,7 +735,7 @@ public partial class IslandTerrainGenerator : EditorWindow
         if (showWater)
         {
             EditorGUI.indentLevel++;
-            riverWidth = EditorGUILayout.Slider("River Width (m)", riverWidth, 4f, 20f);
+            riverWidth = EditorGUILayout.Slider("River Width (m)", riverWidth, 4f, 26f);
             riverDepth = EditorGUILayout.Slider("River Depth (m)", riverDepth, 0.6f, 3f);
             fordWidth = EditorGUILayout.Slider("Ford Width (m)", fordWidth, 10f, 40f);
             fordDepth = EditorGUILayout.Slider("Ford Depth (m)", fordDepth, 0.1f, 1f);
@@ -2093,6 +2093,16 @@ public partial class IslandTerrainGenerator : EditorWindow
                     target = Mathf.Max(target, existing);
                 }
 
+                Vector2 toSource = new Vector2(760f - ReservoirCenterX, 1452f - ReservoirCenterZ).normalized;
+                Vector2 rel = new Vector2(wx - ReservoirCenterX, wz - ReservoirCenterZ);
+                float along = Vector2.Dot(rel, toSource);
+                float perp = Mathf.Abs(rel.x * (-toSource.y) + rel.y * toSource.x);
+                if (along > ReservoirFloorRadius * 0.6f && perp < 11f && distance <= ReservoirOuterRadius)
+                {
+                    float notchW = 1f - SmoothRange(3.5f, 11f, perp);
+                    float spillTarget = Mathf.Lerp(reservoirWaterLevel - 1.4f, FinalHeight(760f, 1452f), SmoothRange(ReservoirRimRadius - 6f, ReservoirOuterRadius, distance));
+                    target = Mathf.Lerp(target, Mathf.Min(target, spillTarget), notchW * 0.92f);
+                }
                 SetHeight(x, z, Mathf.Clamp(target, 0f, terrainHeight - 1f));
             }
         }
@@ -3248,7 +3258,11 @@ public partial class IslandTerrainGenerator : EditorWindow
 
         BuildRiverSurface(riverMaterial);
         BuildLagoonSurface(lagoonMaterial);
-        BuildReservoirSurface(reservoirMaterial);
+        if (summitLakeEnabled)
+        {
+            BuildReservoirSurface(reservoirMaterial);
+            BuildReservoirWaterfall(riverMaterial);
+        }
         PlaceRiverBridgeBoulders();
 
         log.Add("Water: ocean plane at " + seaLevel.ToString("0.0", CultureInfo.InvariantCulture) +
@@ -3607,6 +3621,84 @@ public partial class IslandTerrainGenerator : EditorWindow
         log.Add(string.Format(CultureInfo.InvariantCulture,
             "River waterfall: {0:0.00} m drop at ({1:0.0}, {2:0.0}), channel width {3:0.0} m.",
             depth, center.x, center.y, side.magnitude * 2f));
+    }
+
+    void BuildReservoirWaterfall(Material material)
+    {
+        if (river == null || river.Count == 0 || reservoirWaterLevel <= 1f)
+            return;
+
+        Vector2 resCenter = new Vector2(ReservoirCenterX, ReservoirCenterZ);
+        Vector2 head = river[0].p;
+        Vector2 dir = (head - resCenter).normalized;
+        Vector2 start = resCenter + dir * (ReservoirRimRadius - 4f);
+        float topY = reservoirWaterLevel + 0.08f;
+        float bottomY = river[0].waterHeight + riverSurfaceOffset;
+        if (topY - bottomY < 1f)
+            return;
+
+        const int steps = 16;
+        float width = Mathf.Max(8f, river[0].width * riverSurfaceWidthScale * 1.15f);
+        Vector2 side = new Vector2(-dir.y, dir.x) * (width * 0.5f);
+
+        var verts = new Vector3[(steps + 1) * 2];
+        var uvs = new Vector2[(steps + 1) * 2];
+        var uv1 = new List<Vector2>((steps + 1) * 2);
+        var tris = new int[steps * 6];
+        float vCoord = 0f;
+
+        for (int i = 0; i <= steps; i++)
+        {
+            float t = i / (float)steps;
+            Vector2 p = Vector2.Lerp(start, head, t);
+            // Smooth cascade curve + slight step ledges for realistic waterfall silhouette
+            float curveT = t * t * (3f - 2f * t);
+            float ledge = Mathf.Sin(t * Mathf.PI * 3f) * 1.2f * (1f - t);
+            float y = Mathf.Lerp(topY, bottomY, curveT) + ledge;
+            float groundY = FinalHeight(p.x, p.y);
+            y = Mathf.Max(y, groundY + 0.35f * (1f - t));
+            if (i == 0) y = topY;
+            if (i == steps) y = bottomY;
+
+            if (i > 0)
+                vCoord += Vector2.Distance(Vector2.Lerp(start, head, (i - 1) / (float)steps), p) * 0.14f;
+
+            verts[i * 2] = new Vector3(p.x + side.x, y, p.y + side.y);
+            verts[i * 2 + 1] = new Vector3(p.x - side.x, y, p.y - side.y);
+            uvs[i * 2] = new Vector2(0f, vCoord);
+            uvs[i * 2 + 1] = new Vector2(1f, vCoord);
+            float foamVal = Mathf.Clamp(3.5f + (topY - bottomY) * 0.04f, 1.5f, 8f);
+            uv1.Add(new Vector2(foamVal, 1f));
+            uv1.Add(new Vector2(foamVal, 1f));
+
+            if (i < steps)
+            {
+                int b = i * 2;
+                int ti = i * 6;
+                tris[ti] = b; tris[ti + 1] = b + 2; tris[ti + 2] = b + 1;
+                tris[ti + 3] = b + 1; tris[ti + 4] = b + 2; tris[ti + 5] = b + 3;
+            }
+        }
+
+        var mesh = new Mesh { name = "ReservoirWaterfallSurface" };
+        mesh.vertices = verts;
+        mesh.uv = uvs;
+        mesh.SetUVs(1, uv1);
+        mesh.triangles = tris;
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+
+        Transform old = root.Find("ReservoirWaterfall");
+        if (old != null)
+            UnityEngine.Object.DestroyImmediate(old.gameObject);
+        var go = new GameObject("ReservoirWaterfall");
+        go.transform.SetParent(root, false);
+        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+        go.AddComponent<MeshRenderer>();
+        SetupWaterRenderer(go, material);
+        log.Add(string.Format(CultureInfo.InvariantCulture,
+            "Reservoir waterfall: {0:0.0} m cascade from ({1:0.0}, {2:0.0}) to ({3:0.0}, {4:0.0}), width {5:0.0} m.",
+            topY - bottomY, start.x, start.y, head.x, head.y, width));
     }
 
     void BuildReservoirSurface(Material material)

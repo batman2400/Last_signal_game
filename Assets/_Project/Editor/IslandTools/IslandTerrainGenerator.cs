@@ -132,19 +132,19 @@ public partial class IslandTerrainGenerator : EditorWindow
     [SerializeField] int understoryTarget = 6000;
     // Ground cover. Densities are target detail instances per square metre before the
     // global quality and per-region multipliers are applied.
-    [SerializeField] float grassTargetDensity = 6.0f;
-    [SerializeField] float dryGrassTargetDensity = 0.6f;
-    [SerializeField] float heatherTargetDensity = 0.9f;
-    [SerializeField] float fernTargetDensity = 4.5f;
-    [SerializeField] float bushTargetDensity = 1.0f;
-    [SerializeField] int maxPlantsPerCell = 8;
+    [SerializeField] float grassTargetDensity = 5.0f;
+    [SerializeField] float dryGrassTargetDensity = 0.0f;
+    [SerializeField] float heatherTargetDensity = 0.0f;
+    [SerializeField] float fernTargetDensity = 5.0f;
+    [SerializeField] float bushTargetDensity = 2.5f;
+    [SerializeField] int maxPlantsPerCell = 24;
     [SerializeField] float beachExclusionHeight = 2.5f;
     [SerializeField] float beachExclusionCoastDist = 120f;
     [SerializeField] float detailSlopeLimit = 40f;
     [SerializeField, Range(0.1f, 2f)] float detailQuality = 1f;
     [SerializeField] float detailViewDistance = 150f;
     [SerializeField] int visibleDetailBudget = 220000;
-    [SerializeField] int maxDetailInstances = 4500000;
+    [SerializeField] int maxDetailInstances = 25000000;
     [SerializeField] int maxTrianglesBudget = 4500000;
     [SerializeField] int rockCount = 260;
     [SerializeField] int cliffRockCount = 44;
@@ -5563,28 +5563,18 @@ public partial class IslandTerrainGenerator : EditorWindow
                 float shrubCluster = SmoothRange(0.56f, 0.80f, shrubNoise);
                 float shrubChance = Mathf.Lerp(0.22f, 0.45f, shrubCluster);
                 float fernNoise = 0.5f + 0.5f * Fbm(wx * 0.040f - 8f, wz * 0.040f + 5f, 2, seed + 673);
-                float fernChance = Mathf.Lerp(0.18f, 0.48f, SmoothRange(0.35f, 0.80f, fernNoise));
+                float fernChance = 0.40f;
 
                 for (int k = 0; k < count && total < safetyBudget; k++)
                 {
                     uint hash = Hash01(x * 13 + k, z * 17 + k * 7, 97);
                     uint roll = hash % 100u;
                     int layer;
-                    if (nearWadingBank && shortGrass.Count > 0 && roll < 85u)
-                    {
-                        layer = shortGrass[(int)(hash % (uint)shortGrass.Count)];
-                        wadingReachGrassInstances++;
-                    }
-                    else if (nearRiverBank && shortGrass.Count > 0 && roll < 82u)
-                    {
-                        layer = shortGrass[(int)(hash % (uint)shortGrass.Count)];
-                        riverBankGrassInstances++;
-                    }
-                    else if (fernChance > 0f && roll < (uint)Mathf.RoundToInt(fernChance * 100f) && ferns.Count > 0)
+                    if (roll < 40u && ferns.Count > 0)
                     {
                         layer = ferns[(int)((hash >> 8) % (uint)ferns.Count)];
                     }
-                    else if (shrubChance > 0.02f && roll < (uint)Mathf.RoundToInt(shrubChance * 100f))
+                    else if (roll < 60u && (bushes.Count > 0 || shrubs.Count > 0))
                     {
                         uint shrubRoll = (hash >> 8) % 100u;
                         if (shrubRoll < 12u && shrubs.Count > 0)
@@ -5604,7 +5594,7 @@ public partial class IslandTerrainGenerator : EditorWindow
                     {
                         layer = shortGrass[(int)(hash % (uint)shortGrass.Count)];
                     }
-                    else if (prominentGrass.Count > 0 && roll < 44u)
+                    else if (tallGrass.Count > 0)
                     {
                         layer = prominentGrass[(int)(hash % (uint)prominentGrass.Count)];
                     }

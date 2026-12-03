@@ -126,21 +126,21 @@ public partial class IslandTerrainGenerator : EditorWindow
     [SerializeField] float treeSlopeLimit = 35f;
     [SerializeField] float treeMinSpacing = 2.75f;
     [SerializeField] int saplingClusterCount = 4500;
-    [SerializeField] int understoryTarget = 5000;
+    [SerializeField] int understoryTarget = 12000;
     // Ground cover. Densities are target detail instances per square metre before the
     // global quality and per-region multipliers are applied.
-    [SerializeField] float grassTargetDensity = 13.5f;
-    [SerializeField] float dryGrassTargetDensity = 1.0f;
-    [SerializeField] float heatherTargetDensity = 0.8f;
-    [SerializeField] float fernTargetDensity = 0.85f;
-    [SerializeField] float bushTargetDensity = 0.9f;
+    [SerializeField] float grassTargetDensity = 24.0f;
+    [SerializeField] float dryGrassTargetDensity = 2.0f;
+    [SerializeField] float heatherTargetDensity = 2.0f;
+    [SerializeField] float fernTargetDensity = 3.0f;
+    [SerializeField] float bushTargetDensity = 3.5f;
     [SerializeField] float beachExclusionHeight = 2.5f;
     [SerializeField] float beachExclusionCoastDist = 120f;
     [SerializeField] float detailSlopeLimit = 40f;
     [SerializeField, Range(0.1f, 2f)] float detailQuality = 1f;
     [SerializeField] float detailViewDistance = 220f;
-    [SerializeField] int visibleDetailBudget = 2500000;
-    [SerializeField] int maxDetailInstances = 16000000;
+    [SerializeField] int visibleDetailBudget = 4000000;
+    [SerializeField] int maxDetailInstances = 32000000;
     [SerializeField] int rockCount = 260;
     [SerializeField] int cliffRockCount = 44;
 
@@ -174,7 +174,7 @@ public partial class IslandTerrainGenerator : EditorWindow
     [SerializeField] float jungleFloorDetailDensity = 1f;
     [SerializeField] float forestEdgeDetailDensity = 1f;
     [SerializeField] float grassHeightLimit = 138f;
-    [SerializeField] int flowerClusters = 4500;
+    [SerializeField] int flowerClusters = 8000;
 
     // ------------------------------------------------------------------
     // Map / optional override
@@ -3159,24 +3159,24 @@ public partial class IslandTerrainGenerator : EditorWindow
         {
             materialName = "IslandWater_Lagoon",
             materialPath = LagoonWaterMatPath,
-            shallow = new Color(0.13f, 0.30f, 0.23f, 1f),
-            deep = new Color(0.018f, 0.065f, 0.05f, 1f),
-            depthDistance = 7f,
-            flowSpeed = 0.008f,
+            shallow = new Color(0.14f, 0.44f, 0.42f, 1f),
+            deep = new Color(0.018f, 0.11f, 0.14f, 1f),
+            depthDistance = 9f,
+            flowSpeed = 0.012f,
             flowDirection = new Vector2(0.16f, 1f),
-            rippleScale = 12f,
-            normalStrength = 0.18f,
-            waveHeight = 0.008f,
-            foamAmount = 0.08f,
-            shoreDistance = 1.2f,
-            transparency = 0.94f,
-            normalTiling = 24f,
-            refraction = 0.08f,
-            fallbackDepth = 4f,
+            rippleScale = 10f,
+            normalStrength = 0.26f,
+            waveHeight = 0.018f,
+            foamAmount = 0.22f,
+            shoreDistance = 1.6f,
+            transparency = 0.91f,
+            normalTiling = 28f,
+            refraction = 0.12f,
+            fallbackDepth = 5f,
             bankFoam = 0f,
-            specularStrength = 0.60f,
-            reflectionStrength = 0.78f,
-            reflectionRoughness = 0.30f,
+            specularStrength = 0.80f,
+            reflectionStrength = 0.82f,
+            reflectionRoughness = 0.18f,
             renderQueue = (int)RenderQueue.Transparent + 5,
         };
 

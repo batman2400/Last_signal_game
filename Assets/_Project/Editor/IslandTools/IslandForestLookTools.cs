@@ -82,6 +82,7 @@ public partial class IslandTerrainGenerator
         controller.ConfigureReferences(sun, moon, skyRenderer, rain, volume, tobyWind, ForestDayHour, WeatherState.Clear);
         SetForestDaySkyPreview(skyRenderer, sun);
         UpdateExistingTreePrototypes(sceneTerrain.terrainData);
+        ReapplyTreeAutumnMaterials();
         ApplyNaturalWaterMaterials();
 
         EditorUtility.SetDirty(sun);
@@ -319,11 +320,32 @@ public partial class IslandTerrainGenerator
     static void SetTreeAutumnAmount(Material material, float amount)
     {
         float autumn = Mathf.Clamp01(amount);
+        // The Toby foliage shader evaluates saturate((mask - _SeasonChangeGlobal) * _DryLeavesScale + _DryLeavesOffset)
+        // and lerps from the dry colour at 0 to the living albedo at 1. Offset 1 with scale 0 is therefore
+        // fully green, while autumn 1 must reproduce the source Shrub_Leaves.mat values (scale 1, offset -0.74).
         SetMaterialFloatIfPresent(material, "_DryLeavesScale", autumn);
-        SetMaterialFloatIfPresent(material, "_DryLeavesOffset", Mathf.Lerp(-1f, -0.74f, autumn));
+        SetMaterialFloatIfPresent(material, "_DryLeavesOffset", Mathf.Lerp(1f, -0.74f, autumn));
         SetMaterialFloatIfPresent(material, "_DryLeavesScale1", autumn);
-        SetMaterialFloatIfPresent(material, "_DryLeavesOffset1", Mathf.Lerp(-1f, -0.5f, autumn));
+        SetMaterialFloatIfPresent(material, "_DryLeavesOffset1", Mathf.Lerp(1f, -0.5f, autumn));
         SetMaterialFloatIfPresent(material, "_SeasonChangeGlobal", 0f);
+    }
+
+    void ReapplyTreeAutumnMaterials()
+    {
+        ReapplyTreeAutumnMaterial(TreeOverrideMaterialFolder + "/Shrub_Leaves_Island.mat");
+        ReapplyTreeAutumnMaterial(TreeOverrideMaterialFolder + "/ShrubPlantsBillboard_Island.mat");
+    }
+
+    void ReapplyTreeAutumnMaterial(string path)
+    {
+        Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (material == null)
+            return;
+
+        SetTreeAutumnAmount(material, autumnAmount);
+        EditorUtility.SetDirty(material);
+        Debug.Log(string.Format(CultureInfo.InvariantCulture,
+            "[Island] Re-applied autumn amount {0:0.00} to existing foliage material {1}.", autumnAmount, path));
     }
 
     void UpdateExistingTreePrototypes(TerrainData data)

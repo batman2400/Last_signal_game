@@ -389,7 +389,7 @@ public partial class IslandTerrainGenerator : EditorWindow
         TobyFlowerFolder + "FlowersWTTFE-E.prefab",
         TobyFlowerFolder + "FlowersWTTFE-F.prefab",
         "Assets/TerrainDemoScene_URP/Prefabs/Details/Bush_Red.prefab",
-        "Assets/TerrainDemoScene_URP/Prefabs/Details/Red_Bush.prefab",
+        "Assets/TerrainDemoScene_URP/Prefabs/Foliage/Red_Bush/Red_Bush.prefab",
         "Assets/TerrainDemoScene_URP/Prefabs/Details/Heather_A.prefab",
         "Assets/TerrainDemoScene_URP/Prefabs/Details/Heather_B.prefab",
     };
@@ -2439,11 +2439,15 @@ public partial class IslandTerrainGenerator : EditorWindow
         terrainData.alphamapResolution = alphamapRes;
         terrainData.baseMapResolution = 1024;
         terrainData.SetDetailResolution(detailRes, 16);
-        terrainData.terrainLayers = layers;
-        terrainData.SetHeights(0, 0, NormalizedHeights());
 
+        // Create the asset before assigning terrain layers so Unity serialises the TerrainData with
+        // its layer list already in place. Assigning layers first can trigger the "TerrainData was
+        // loaded without its alpha map textures" warning and risk falling back to layer 0.
         AssetDatabase.DeleteAsset(TerrainDataPath);
         AssetDatabase.CreateAsset(terrainData, TerrainDataPath);
+
+        terrainData.terrainLayers = layers;
+        terrainData.SetHeights(0, 0, NormalizedHeights());
 
         root = new GameObject(RootName).transform;
 
@@ -2479,6 +2483,11 @@ public partial class IslandTerrainGenerator : EditorWindow
                 mat = new Material(shader) { name = "IslandTerrainLit" };
                 AssetDatabase.CreateAsset(mat, TerrainFolder + "/IslandTerrainLit.mat");
             }
+            // Match the demo's TerrainLit.mat: GPU instancing plus the instanced per-pixel normal
+            // keyword, so the terrain material renders like the reference URP terrain.
+            mat.enableInstancing = true;
+            mat.EnableKeyword("_TERRAIN_INSTANCED_PERPIXEL_NORMAL");
+            EditorUtility.SetDirty(mat);
             terrain.materialTemplate = mat;
         }
         else
@@ -2640,6 +2649,8 @@ public partial class IslandTerrainGenerator : EditorWindow
         }
 
         terrainData.SetAlphamaps(0, 0, map);
+        EditorUtility.SetDirty(terrainData);
+        AssetDatabase.SaveAssets();
         log.Add("Alphamaps painted at " + w + "x" + h + " with " + LayerDefs.Length + " layers; weights sum to 1 per cell.");
     }
 

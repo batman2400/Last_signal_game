@@ -134,7 +134,7 @@ public partial class IslandTerrainGenerator : EditorWindow
     // global quality and per-region multipliers are applied.
     [SerializeField] float grassTargetDensity = 6.0f;
     [SerializeField] float dryGrassTargetDensity = 0.6f;
-    [SerializeField] float heatherTargetDensity = 0.6f;
+    [SerializeField] float heatherTargetDensity = 0.9f;
     [SerializeField] float fernTargetDensity = 4.5f;
     [SerializeField] float bushTargetDensity = 1.0f;
     [SerializeField] int maxPlantsPerCell = 8;
@@ -6209,8 +6209,8 @@ public partial class IslandTerrainGenerator : EditorWindow
             minHeight = minH,
             maxHeight = maxH,
             noiseSpread = 0.4f,
-            healthyColor = new Color(0.24f, 0.68f, 0.16f),
-            dryColor = Color.Lerp(new Color(0.54f, 0.56f, 0.22f), new Color(0.80f, 0.64f, 0.28f), autumnAmount),
+            healthyColor = new Color(0.34f, 0.82f, 0.24f),
+            dryColor = Color.Lerp(new Color(0.58f, 0.60f, 0.24f), new Color(0.80f, 0.64f, 0.28f), autumnAmount),
         };
     }
 

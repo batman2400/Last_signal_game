@@ -35,6 +35,8 @@ Shader "LastSignal/Island Water"
         _RefractionStrength("Refraction", Range(0, 1)) = 0.2
         _SpecularPower("Specular Power", Float) = 120
         _SpecularStrength("Specular Strength", Float) = 0.6
+        _ReflectionStrength("Environment Reflection", Range(0, 1)) = 0.65
+        _ReflectionRoughness("Reflection Roughness", Range(0, 1)) = 0.18
         _FallbackDepth("Fallback Depth", Float) = 2.0
         [Toggle(_ISLAND_SCENE_TEXTURES)] _UseSceneDepth("Use Scene Depth", Float) = 1
         [Toggle(_ISLAND_REFRACTION)] _UseRefraction("Use Refraction", Float) = 1
@@ -94,6 +96,8 @@ Shader "LastSignal/Island Water"
                 float _RefractionStrength;
                 float _SpecularPower;
                 float _SpecularStrength;
+                float _ReflectionStrength;
+                float _ReflectionRoughness;
                 float _FallbackDepth;
                 float _UseSceneDepth;
                 float _UseRefraction;
@@ -184,7 +188,7 @@ Shader "LastSignal/Island Water"
                 float3 shallow = _ShallowColor.rgb;
                 float3 deep = _DeepColor.rgb;
                 float3 waterColor = lerp(shallow, deep, depthSmooth);
-                float alpha = lerp(_Transparency * 0.35, _Transparency, depthSmooth);
+                float alpha = lerp(_Transparency * 0.78, _Transparency, depthSmooth);
 
                 // Optional refraction of the opaque scene. The offset is tiny and fades
                 // out in deep water so it never distorts the shoreline.
@@ -201,6 +205,11 @@ Shader "LastSignal/Island Water"
                 float specular = pow(saturate(dot(normalWS, halfDir)), max(_SpecularPower, 1.0));
                 float fresnel = pow(1.0 - saturate(dot(normalWS, viewDir)), 4.0);
                 waterColor += mainLight.color * specular * _SpecularStrength * (0.45 + fresnel);
+                float3 reflectedDirection = reflect(-viewDir, normalWS);
+                half3 environmentReflection = GlossyEnvironmentReflection(
+                    reflectedDirection, _ReflectionRoughness, 1.0h);
+                waterColor = lerp(waterColor, environmentReflection,
+                    saturate(_ReflectionStrength * fresnel));
 
                 // Shore foam from water depth, plus UV-edge foam on the river.
                 float shore = 1.0 - saturate(depth / max(_ShoreDistance, 0.001));

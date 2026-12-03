@@ -64,8 +64,12 @@ public static class WeatherSceneInstaller
         var existing = generatedRoot.GetComponentInChildren<WeatherController>(true);
         if (existing != null)
         {
+            existing.SetTimeAndWeather(timeOfDay, weather);
+            EditorUtility.SetDirty(existing);
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
             Selection.activeGameObject = existing.gameObject;
-            Debug.Log("Island weather is already installed in this generated scene.");
+            Debug.Log("Island weather is already installed; state updated to " + weather + " at " + timeOfDay.ToString("0.0") + " h.");
             CloseIfOpened(scene, openedScene);
             return;
         }
@@ -132,7 +136,7 @@ public static class WeatherSceneInstaller
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
         Selection.activeGameObject = weatherRootObject;
-        Debug.Log("Island weather installed. Initial state: " + weather + ", " + timeOfDay.ToString("0.0") + " h. The storm preset starts active.");
+        Debug.Log("Island weather installed. Initial state: " + weather + ", " + timeOfDay.ToString("0.0") + " h.");
         CloseIfOpened(scene, openedScene);
     }
 

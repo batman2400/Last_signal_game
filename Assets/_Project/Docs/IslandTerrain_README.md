@@ -147,6 +147,72 @@ stops with a Console error.
 
 ---
 
+## Scene cleanup and grass-only re-apply
+
+`Assets/_Project/Scenes/IslandTerrain_Generated.unity` is the only island scene. The old
+`IslandVerticalSlice.unity` scene and its exclusive legacy TerrainData, baked detail prefabs,
+placeholder materials, and scene-only materials were removed because the current generated
+island uses a separate TerrainData and generator output. The legacy `IslandSceneBuilder` code
+remains for reference, but its build and tree-count menu commands are disabled so it cannot
+recreate or inspect the obsolete scene. Shared materials used by other scenes were retained.
+
+To refresh grass without regenerating the island:
+
+1. Open `IslandTerrain_Generated.unity` and make it the active scene.
+2. Choose **Tools > Island > Re-apply Grass and Meadow**.
+3. The command checks the scene path, generator marker, Terrain, TerrainData asset, and the
+   saved generation report before proceeding. It reuses the report seed and the generator's
+   current settings to rebuild only the terrain detail prototypes and detail maps. It does not
+   write heights, alphamaps, trees, water, paths, pads, or markers.
+4. Before modifying TerrainData it copies the asset to
+   `Assets/_Project/Terrain/Backups/IslandTerrainData_<timestamp>.asset`, registers Undo, then
+   saves the TerrainData and scene. It enables `drawTreesAndFoliage`, sets detail distance to
+   150 m and density to 1, and ignores Quality settings for terrain details.
+5. Check the Console for counts per detail prototype and region, the GrassBig/tall meadow and
+   valley totals, river-bank and wading-reach grass totals, and the exclusion validation. The
+   command reports `[Island] ACCEPTANCE FAIL` if fewer than 100,000 detail instances are
+   generated or if any occupied detail cell overlaps a path, pad, river/water exclusion, or
+   slope above 35 degrees. All 16 grass/fern detail prototypes are required.
+
+The project currently stores the seed and basic terrain dimensions in its older generation
+report. For exact parity after a custom generation, keep the generator's geometry and detail
+settings at the values used for that generation; the grass-only command does not regenerate or
+infer missing custom parameters from the TerrainData.
+
+In the Editor, confirm the valley still has tall GrassBig meadow, short grass is visible along
+the river banks and shallow reaches, paths/pads/water remain clear, and details render out to
+150 m with Quality overrides ignored. Unity visual validation is still required.
+
+---
+
+## Exporting external pack dependencies
+
+The generated island and generator-owned assets still reference source assets in the
+`TerrainDemoScene_URP` and `Toby Fredson` packs. Do not move either pack based only on a text
+search: TerrainData prototype references and nested prefab/material dependencies need Unity's
+AssetDatabase to enumerate reliably.
+
+In the Unity Editor, choose **Tools > Island > Export Pack Dependencies**. The command
+recursively queries the generated island scene, generator-owned Terrain, Textures, Settings,
+Shaders, and weather-material assets, plus every configured pack-source path used by generation.
+This includes dependencies reachable from TerrainData prototypes. It writes pack paths, GUIDs,
+byte sizes, and totals to `Assets/_Project/Docs/PackDependencies.txt`. Review the exported list
+before copying anything.
+
+When migrating, stage the listed files and their `.meta` files outside `Assets` first. Remove or
+move the original packs out of `Assets`, then place the files under
+`Assets/_Project/Imported/<PackName>/` while preserving each path relative to its pack root and
+its original `.meta` GUID. Do not have both copies inside `Assets` at once: duplicate GUIDs can
+make Unity resolve references unpredictably. This project has not copied the packs into
+`Imported` yet. The copied set is large, so check individual file sizes and shared-storage/Git LFS
+policy before committing it.
+
+After migration, reopen the island in Unity and validate imports and references. In particular
+check for missing scripts, shader includes, pink materials, Console errors, and GUID collision
+warnings.
+
+---
+
 ## What gets created
 
 ### Scene hierarchy
@@ -203,8 +269,8 @@ them.
 
 | Property | Value |
 |---|---|
-| Size | 2000 x 200 x 2000 m |
-| Generated height range | 0-170 m (TerrainData vertical extent is 200 m) |
+| Size | 2000 x 344 x 2000 m (replaces old 200 m) |
+| Generated height range | 0-320 m (TerrainData vertical extent is 344 m = mountainHeight + 24 m; replaces old 170 m / 200 m) |
 | Heightmap | 1025 |
 | Alphamap | 1024 |
 | Detail resolution | 1024 (16 patches) |
@@ -244,7 +310,7 @@ all zone-marker heights in both metres and normalized units.
 |---|---|
 | Seed | 20261201 |
 | Terrain Size | 2000 |
-| Terrain Height | 200 |
+| Terrain Height | 344 (`mountainHeight + 24 m`; replaces old 200 m) |
 | Heightmap Res | 1025 (513 / 1025 / 2049) |
 | Alphamap Res | 1024 (512 / 1024) |
 | Detail Res | 1024 (512 / 1024) |
@@ -254,7 +320,7 @@ all zone-marker heights in both metres and normalized units.
 | Beach Shelf Width | 110 |
 | Underwater Drop | 14 (steep enough that the player cannot walk out) |
 | Broad Hills / Hill Detail / Ridge Detail | 12 / 22 / 34 |
-| Mountain Peak | 170 (a local summit cone puts the highest ground at the requested peak) |
+| Mountain Peak | 320 (natural summit or optional Summit Lake; replaces old 170 m) |
 | Island Mask PNG | empty (optional grayscale white = land) |
 
 ### River, Ford and Lagoon
@@ -286,9 +352,11 @@ all zone-marker heights in both metres and normalized units.
 | Tree Slope Limit | 35 deg maximum |
 | Sapling Clusters | 1800 (saplings use independent 0.2-0.55 width/height scales) |
 | Understory Target | 5000 prefab instances |
-| Detail Density | 1 (per detail cell; 0-6 slider) |
+| Ground cover | fixed 16-prototype set: short/medium/tall grasses, dry grasses, heather, ferns, bushes; see Ground Cover section |
+| Meadow / forest floor / forest edge / swamp / beach grass targets | 6 / 3 / 4.5 / 2 / 0.2 instances per m2 |
+| Quality Multiplier, Detail View Distance, Visible Instance Budget, Max Painted Instances | 1 / 220 m / 400,000 / 4,000,000 |
 | Tree Prototype Weights | eight exposed sliders; valley/open-edge bias for Toby shrub-trees |
-| Sun Elevation / Fog Density / Post Exposure | 38 deg / 0.004 / -0.1 |
+| Sun Elevation / Fog / Fog Density / Post Exposure | 38 deg / off / 0.0008 optional / 0 |
 | Jungle / Valley Trees | 1 / 0.25 density multiplier |
 | Mountain / Beach Trees | 0.25 / 0.35 density multiplier |
 | Jungle / Valley Grass | 1 / 0.35 density multiplier |
@@ -322,7 +390,7 @@ surrounding terrain.
 | `Valley_ArmyCamp` | 1200, 900 | rect 120 x 120 m | 40 m |
 | `BearClearing` | 930, 1185 | circle r 24 m (blend 34 m, priority 4) | 70 m |
 | `UniversityAnchor` | 1000, 1350 | rect 150 x 150 m (blend 55 m, priority 10) | 110 m |
-| `MountainPeak` | 700, 1500 | marker only | ~170 m |
+| `MountainPeak` | 758, 1500 (rim) / 700, 1500 (peak) | marker only | 320 m (replaces old 170 m) |
 | `SecondCrashField` | 1650, 1050 | circle r 40 m | 22 m |
 | `Lagoon` | 1700, 1250 | basin, no pad | water at 15 m |
 | `CannibalCamp_Cave` | 1500, 1500 | circle r 25 m | 65 m |
@@ -344,8 +412,10 @@ path grading.
 
 ## River
 
-The river runs from the mountain spring at `(760, 1452)` through the only ford at
-`(900, 880)` to the lagoon mouth at `(1700, 1250)`. Coarse anchors describe that route;
+The river runs from the mountain spring at `(760, 1452)` through the ford at `(900, 880)`
+to the lagoon mouth at `(1700, 1250)`. In addition to the ford, two designated shallow
+wading reaches are blended into the upstream and downstream course for optional player
+crossings; authored trails still cross only at the ford. Coarse anchors describe the route;
 `BuildRiverCourse()` turns them into a dense (~3 m) course:
 
 - The anchors are rounded (`SmoothPointList`) and then offset sideways by a seeded,
@@ -354,25 +424,34 @@ The river runs from the mountain spring at `(760, 1452)` through the only ford a
   ford and lagoon points stay pinned.
 - Width is modulated around the 6 m default and clamped to **4-10 m**, so narrow runs
   alternate with wider pools. Depth uses the same low-frequency variation around 1.4 m.
+- Two smooth wading reaches blend to a configurable **0.38 m** channel depth (slider range
+  0.2-0.55 m). They are broad enough to cross on foot but remain unpaved riverbed; the ford
+  remains the only authored trail crossing.
 - Within 14-46 m of the ford the course blends to the **20 m wide, 0.35 m deep** gravel
   bar, so the ford is a local widening rather than a separate straight section.
 
 `CarveRiver()` resamples the course at 4 m and stamps it as a channel:
 
 - Water follows the ground, is forced downhill (max 3 cm per step, then 6 mm per step),
-  and is smoothed. The mouth is capped at `seaLevel + 0.05 m`.
+  and is smoothed. The final eight samples blend into the lagoon/ocean join; the entire
+  surface is kept at least `seaLevel + 0.03 m` and meets the mouth at `seaLevel + 0.05 m`.
+  This prevents the ribbon from ending below sea level or being cut short before the mouth.
 - The ford pad is **not** carved. Instead the water is raised to a thin sheet about
   2.5 cm over the flat pad and blended back into the upstream/downstream channel over
   8 m, so the crossing stays shallow and walkable.
 - The cross-section is deeper in the centre and shallow at the edges (edge depth is 32 %
   of centre depth), with the flat bed occupying the inner 20-95 % of the half-width and a
-  smooth 9 m bank blend. The carve only ever lowers terrain (`target >= existing` is
-  skipped), and every pad core is excluded.
+  smooth 9 m bank blend. The two wading reaches and ford use their configured shallow
+  depths. The carve only ever lowers terrain (`target >= existing` is skipped), and every
+  pad core is excluded.
+- The terrain layers make a green grass/moss band along the banks; patchy gravel, dirt and
+  rock are confined to the immediate water edge rather than painting the whole bank bare.
 
-The water ribbon mesh is generated from the final carved heights: it stops inside the
-carved bed (92 % of the half-width), clamps itself just under a higher real bank, and
-keeps the thin sheet on the flat ford pad. UV.y is distance along the flow and UV.x is
-across the width; UV1.x stores the local water depth in metres for the shader fallback.
+The water ribbon mesh follows the final carved heights from the source all the way to the
+lagoon mouth, remains inside the carved bed (92 % of the half-width), clamps itself just
+under a higher real bank, and keeps the thin sheet on the flat ford pad. UV.y is distance
+along the flow and UV.x is across the width; UV1.x stores local water depth in metres for
+the shader fallback.
 
 ---
 
@@ -394,9 +473,10 @@ Paths are the **final terrain edit**, applied after pads, river and lagoon:
 4. The corridor is written, read back, re-smoothed, re-snapped and re-clamped four times,
    so the final sampled surface - not just the design line - is inside the limit.
 
-The river may only be crossed at the ford `(900, 880)`. Every route is checked for
-river-segment intersections outside a 60 m ford radius; the count must be zero. Every
-corridor is painted with the Dirt layer, and a path never trenches a pad core.
+The authored trails cross the river only at the ford `(900, 880)`. Two additional
+shallow reaches (one upstream and one downstream) are available for player wading; routes
+are still checked for accidental river-segment intersections outside the 60 m ford radius.
+Every corridor is painted with the Dirt layer, and a path never trenches a pad core.
 `BlockedRoadGate` marks the blocked road start.
 
 ---
@@ -470,9 +550,11 @@ Rules:
   biased toward mature-tree canopy and valley edges, sparse in the Army Camp meadow interior,
   and excluded from paths, pads, beaches, rock, water and steep slopes.
 - Grass and fern detail density uses seeded clump/bare-gap noise. Dry grass is selected in
-  seeded patches; valley meadows prefer taller field grass and path verges prefer shorter
-  grass. The 16-prototype budget is 9 Toby grasses + 2 green field grasses + 2 dry grasses +
-  3 ferns. Flowers remain clustered prefab instances in the valley, clearings and path verges.
+  seeded patches; valley meadows strongly favor the Toby `GrassBig_A/B` prototypes, now
+  scaled to 1.8-2.7 height, while path verges prefer shorter grass. Generation reports the
+  resulting tall-grass instance count. The 16-prototype budget is 7 Toby short/medium grasses
+  + 2 tall Toby grasses + 2 green field grasses + 2 dry grasses + 3 ferns. Flowers remain
+  clustered prefab instances in the valley, clearings and path verges.
 - Ferns are selected on jungle-floor and swamp-edge cells. Flower clusters use prefab
   instances in the valley, clearings and path verges; they avoid paths, pads, beach,
   swamp, rock, mud and water.
@@ -512,16 +594,18 @@ Rules:
 
 The generator configures `IslandSun` as `RenderSettings.sun`, with a warm colour,
 soft shadows and an exposed 30-45 degree elevation slider (default 38 degrees). Ambient
-fill uses a cool/green tri-light gradient. Exponential-squared soft grey-blue fog is
-controlled by a global density slider (default 0.004 for light mist; raise it toward
-0.01-0.02 for heavier swamp/valley morning mist). Fog is global to the scene, not a local
-weather volume.
+fill uses a brighter tropical sky/green tri-light palette. **Fog is off by default**;
+the generator exposes a Fog toggle and density slider (default off, density 0.0008 when
+enabled). Re-generating applies the toggle value, so the default generated scene has
+`RenderSettings.fog = false` and clear long-distance visibility. Existing generated scenes
+retain their saved Lighting settings until regenerated or Fog is unticked in the Lighting
+window.
 
 A global URP Volume is added to the generated root. Its profile is saved at
-`Assets/_Project/Settings/IslandForestVolumeProfile.asset` with ACES Tonemapping, mild
-Color Adjustments (exposure slider, +8 contrast, -10 saturation), subtle Bloom and
-Vignette. No files under `Assets/Settings/` are modified. A camera must have **Post
-Processing** enabled for the Volume to affect its image.
+`Assets/_Project/Settings/IslandForestVolumeProfile.asset` with ACES Tonemapping, Color
+Adjustments (exposure 0, +5 contrast, +10 saturation), subtle Bloom and Vignette. No
+files under `Assets/Settings/` are modified. A camera must have **Post Processing** enabled
+for the Volume to affect its image.
 
 ### URP Editor checks (read-only until you choose to change them)
 
@@ -553,29 +637,34 @@ are created in `Assets/_Project/Materials/Weather/` the first time setup runs. T
 In Play Mode the controller advances a 0-24 h clock (default 07:00, 0.02 h/s; pause and
 speed are exposed), smoothly transitions weather presets, rotates the existing
 `RenderSettings.sun`, creates a moon fill light, and animates the generated ambient/fog and
-Volume values. The controller clones the Volume profile at runtime and restores the original
-sun, ambient, fog, Volume profile, Toby controller heading and rain state when disabled. It
-starts in Storm for the opening; choose another state in the Inspector or generator preview
-for Clear, Cloudy, Rain or Night. Night forces the sun below the horizon. The editor preview
-only changes scene lighting when a preview value is moved; Clear Preview and saving the scene
+Volume values. Installing the system in Edit Mode does not enable fog or alter the scene
+lighting; in Play Mode the selected weather preset controls fog, independently of the
+base generator toggle. The controller clones the Volume profile at runtime and restores the
+original sun, ambient, fog, Volume profile, Toby controller heading and rain state when
+disabled. It starts in Storm for the opening; choose another state in the Inspector or
+generator preview for Clear, Cloudy, Rain or Night. Night forces the sun below the horizon.
+Fog density is configurable per preset from 0 to 0.0008; Clear and Cloudy default to no fog,
+Storm and Rain use only light haze, and Night defaults to no fog. The editor preview only
+changes scene lighting when a preview value is moved; Clear Preview and saving the scene
 restore the previous environment. The legacy `DayNightController` defers while this controller
 owns the environment.
 
-| Preset | Coverage / density | Cloud speed | Fog multiplier | Ambient multiplier | Exposure offset | Rain | Wind strength |
+| Preset | Coverage / density | Cloud speed | Fog density | Ambient multiplier | Exposure offset | Rain | Wind strength |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Clear | 0.28 / 0.62 | 0.006 | 1.0x | 1.00x | 0.00 | 0.00 | 0.18 |
-| Cloudy | 0.62 / 0.78 | 0.014 | 1.5x | 0.76x | -0.18 | 0.00 | 0.42 |
-| Storm | 0.82 / 0.96 | 0.035 | 3.0x | 0.45x | -0.65 | 1.00 | 0.90 |
-| Rain | 0.72 / 0.86 | 0.024 | 2.2x | 0.62x | -0.38 | 0.68 | 0.65 |
-| Night | 0.70 / 0.84 | 0.008 | 1.6x | 0.20x | -1.10 | 0.00 | 0.22 |
+| Clear | 0.28 / 0.62 | 0.006 | Off (0) | 1.00x | 0.00 | 0.00 | 0.18 |
+| Cloudy | 0.62 / 0.78 | 0.014 | Off (0) | 0.76x | -0.18 | 0.00 | 0.42 |
+| Storm | 0.82 / 0.96 | 0.035 | 0.0008 | 0.45x | -0.65 | 1.00 | 0.90 |
+| Rain | 0.72 / 0.86 | 0.024 | 0.0006 | 0.62x | -0.38 | 0.68 | 0.65 |
+| Night | 0.70 / 0.84 | 0.008 | Off (0) | 0.20x | -1.10 | 0.00 | 0.22 |
 
 Each preset also exposes cloud softness/colour, saturation and contrast offsets, wind speed and
 direction. Sunlight follows the daily arc; dusk warms the sky and sun, and clouds darken with
 storm/night state. Storm lightning flashes the sun, sky and a public `UnityEvent` (default
 random interval 5-18 s, peak intensity 8). The same wind direction drives clouds and rain; the
 Toby global controller's public transform heading is set when available, but its private wind
-strength/speed fields are not changed. For the generated fog base of 0.004, Storm reaches
-0.012 before other scene tuning. The rain cap is 2,200 particles/s with 3,200 maximum alive.
+strength/speed fields are not changed. Storm and Rain use bounded preset densities (defaults
+0.0008 and 0.0006); those settings are absolute and no longer multiply a scene fog base. The
+rain cap is 2,200 particles/s with 3,200 maximum alive.
 
 Performance cost is one full-screen sky dome pass with three small noise octaves, one
 non-shadowing moon directional light, and up to 3,200 camera-following rain particles. The
@@ -694,9 +783,10 @@ prefab, is kept.
 | Base Map Distance | 1400 m |
 | Tree Distance | 600 m |
 | Tree Billboard Distance | 200 m |
-| Detail Distance | 150 m |
-| Detail Density | 1 |
-| Maximum Detail Instances | 2,000,000 |
+| Detail Distance | 220 m |
+| Visible Detail Instances | under 400,000 estimated |
+| Detail Instance Density | computed from painted instances / land area, capped by the visible budget |
+| Maximum Painted Instances | 4,000,000 |
 | Draw Instanced | on |
 
 The generation report contains final height min/max/mean, all marker heights, weighted
@@ -730,12 +820,17 @@ Every Generate run writes the following acceptance lines to the Console and to
   Required: the ribbon stays inside the banks and the ford keeps its thin water sheet.
 - **Layers** - land-only weighted and dominant percentage per layer, plus the number of
   land cells more than 30 m from the shoreline whose WetSand weight exceeds 0.1 (limit 1 %).
+  Also reports the combined bare-soil coverage (Dirt + Mud) over land and fails when it drops
+  below the 4 % minimum, keeping the light-brown soil patches in the 6-10 % range.
 - **Ocean boundary** - wall count, shoreline offset, world Y band and the CrashSite
   player-start distance.
 - **Vegetation** - tree count (limit 60,000), per-prototype/region/age counts, approximate
   tree canopy/meadow/glade land shares, understory and flower counts by species/region,
   detail instances and non-zero cells by prototype, total detail cells and regional totals
-  (limit 16 prototypes). Tree grounding validates every terrain tree instance from normalized
+  (limit 16 prototypes). Per-region detail instances per square metre are logged (meadow,
+  forest floor, forest edge, swamp, beach) with the visible-instance estimate from
+  `detailViewDistance` and `visibleDetailBudget`. The meadow (valley) density must stay at or
+  above the 3.00 instances/m2 minimum. Tree grounding validates every terrain tree instance from normalized
   `position.y` against `GetInterpolatedHeight`, reports min/max/mean error, and fails if any
   tree is more than 0.5 m above or below ground. The report audits trees, understory, flowers
   and every populated detail cell against path, pad, water and slope exclusions. Actual counts
@@ -785,10 +880,11 @@ executed in this change.
       prototypes, sapling clusters and understory layers; inspect prototype/region/age and
       species counts. In Terrain Inspector > Paint Details, confirm the expected detail
       prototypes are listed (at most 16), then inspect the terrain close-up for dense but
-      patchy green/dry grass, taller meadow grass, shorter path-edge grass, ferns and flower
-      clusters. Confirm exclusion violations are zero, tree-grounding error is zero (or within
-      the reported tolerance), and no trees/details appear on paths, pads, river, water or
-      slopes above 35 degrees. Check no vegetation is pink and check frame rate.
+      patchy green/dry grass, clearly tall GrassBig meadow clumps, shorter path-edge grass,
+      ferns and flower clusters. Confirm the generation report has a non-zero tall-grass
+      count in the valley. Confirm exclusion violations are zero, tree-grounding error is zero
+      (or within the reported tolerance), and no trees/details appear on paths, pads, river,
+      water or slopes above 35 degrees. Check no vegetation is pink and check frame rate.
 11. **Water and boundary**: confirm Ocean, SwampWater, RiverWater and LagoonWater exist
     with **no colliders**; confirm `OceanBoundary` has 72 walls and that walking into the
     sea is blocked while the beach is still walkable.
@@ -796,22 +892,26 @@ executed in this change.
     `LastSignal/Island Water` (not URP Lit). Play/Scene view should show moving ripples,
     turquoise shallow to dark green deep river water, bank foam along the river, slow
     broad ocean waves, calm lagoon ripples and an almost still dark swamp. Check the river
-    is not flat/blue, does not extend past its banks and steps down with the channel. On
-    the PC quality level the depth texture gives shoreline foam; on mobile the shader
-    uses the UV1 depth fallback.
+    is not flat/blue, is continuous from spring to lagoon/ocean, and meets sea level without
+    a dry gap. Check both designated 0.38 m wading reaches and the ford are visibly shallow
+    enough to wade, and the river banks read green rather than bare dirt/rock. On the PC
+    quality level the depth texture gives shoreline foam; on mobile the shader uses the UV1
+    depth fallback.
 13. **Map**: open `Assets/_Project/Textures/IslandMap.png`; north is up.
 14. **URP**: SRP Batcher stays enabled (project setting, not changed by the tool). Inspect
      `Assets/_Project/Terrain/Materials/Details/` and confirm each generated detail material
      has **Enable GPU Instancing** checked. Confirm the active URP camera has **Post
      Processing** enabled so the global Volume is visible.
 15. **Weather**: install the optional system from **Weather Preview and Setup** in the
-     generator window. Check the procedural sky and clouds are not pink, then preview Clear
-     at noon, dusk, Night and Storm; confirm stars/moon at night and warm dusk/cloud edges.
-     Enter Play Mode and verify time progression/pause, smooth fog and Volume transitions,
-     rain following the player/camera, and lightning flashes plus the `onLightning` event.
-     Compare Game view and Scene view with **Always Refresh** enabled, then watch frame rate
-     during rain and inspect the Console for shader/runtime errors. Shader compilation and all
-     visual checks remain unverified until run in Unity 6000.6.11f1 URP.
+      generator window. Confirm the Lighting window Fog checkbox remains off after generation
+      and weather installation. Check the procedural sky and clouds are not pink, then preview
+      Clear at noon, dusk, Night and Storm; confirm a clean bright-blue midday sky, visible
+      distant trees/mountain and stars/moon at night. In Play Mode, verify no valley mist in
+      Clear/Cloudy/Night and that Storm/Rain retain only very light haze while rain still reads.
+      Also verify time progression/pause, Volume transitions, rain following the player/camera,
+      and lightning flashes plus the `onLightning` event. Compare Game view and Scene view with
+      **Always Refresh** enabled, then watch frame rate and inspect the Console. Shader
+      compilation and all visual checks remain unverified until run in Unity 6000.6.11f1 URP.
 
 ---
 
@@ -833,3 +933,13 @@ executed in this change.
   removed, reassign the layer textures.
 - The island mask PNG must be a normal image file readable by `Texture2D.LoadImage`
   (PNG/JPG). It does not need Read/Write enabled in the importer.
+
+### Forest Thickness Presets (150 m Detail Distance)
+
+| Preset | Trees | Scene Understory | Max Painted Details | Est. Visible Details (150 m) | Detail Res |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Low** | 25,000 | 3,000 | 2,500,000 | ~130,000 | 1024 |
+| **Medium (Default)** | 45,000 | 6,000 | 4,500,000 | ~220,000 (warn > 250,000) | 1024 |
+| **High** | 58,000 | 9,000 | 7,000,000 | ~340,000 | 1024 |
+
+New parameters: `Forest Thickness`, `Tree Limit`, `Detail Distance (m)` (150 m), `Max Plants Per Cell` (8), `Detail Triangle Budget` (4,500,000).

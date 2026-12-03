@@ -933,3 +933,13 @@ executed in this change.
   removed, reassign the layer textures.
 - The island mask PNG must be a normal image file readable by `Texture2D.LoadImage`
   (PNG/JPG). It does not need Read/Write enabled in the importer.
+
+### Forest Thickness Presets (150 m Detail Distance)
+
+| Preset | Trees | Scene Understory | Max Painted Details | Est. Visible Details (150 m) | Detail Res |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Low** | 25,000 | 3,000 | 2,500,000 | ~130,000 | 1024 |
+| **Medium (Default)** | 45,000 | 6,000 | 4,500,000 | ~220,000 (warn > 250,000) | 1024 |
+| **High** | 58,000 | 9,000 | 7,000,000 | ~340,000 | 1024 |
+
+New parameters: `Forest Thickness`, `Tree Limit`, `Detail Distance (m)` (150 m), `Max Plants Per Cell` (8), `Detail Triangle Budget` (4,500,000).

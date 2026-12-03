@@ -141,3 +141,13 @@ and follow the generation or grass-only re-apply instructions in `IslandTerrain_
    zones with `PLACEHOLDER_*` cubes and labels.
 6. **Pink check** — nothing magenta in the Game view.
 7. **Console** — no `[Island] Missing asset` warnings.
+
+### Forest Thickness Presets (150 m Detail Distance)
+
+| Preset | Trees | Scene Understory | Max Painted Details | Est. Visible Details (150 m) | Detail Res |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Low** | 25,000 | 3,000 | 2,500,000 | ~130,000 | 1024 |
+| **Medium (Default)** | 45,000 | 6,000 | 4,500,000 | ~220,000 (warn > 250,000) | 1024 |
+| **High** | 58,000 | 9,000 | 7,000,000 | ~340,000 | 1024 |
+
+New parameters: `Forest Thickness`, `Tree Limit`, `Detail Distance (m)` (150 m), `Max Plants Per Cell` (8), `Detail Triangle Budget` (4,500,000).

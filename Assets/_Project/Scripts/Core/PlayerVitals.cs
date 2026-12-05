@@ -63,6 +63,35 @@ public class PlayerVitals : MonoBehaviour
         RefreshBars();
     }
 
+    public void ApplyDamage(float healthLoss, float staminaLoss)
+    {
+        Health = Mathf.Clamp(Health - Mathf.Max(0f, healthLoss), 0f, 100f);
+        Stamina = Mathf.Clamp(Stamina - Mathf.Max(0f, staminaLoss), 0f, 100f);
+        RefreshBars();
+    }
+
+    public bool TryUseItem(string itemName)
+    {
+        if (inventory == null || string.IsNullOrEmpty(itemName))
+            return false;
+
+        switch (itemName)
+        {
+            case "Bandages":
+                return TryConsume("Bandages", 25f, 0f);
+            case "Painkillers":
+                return TryConsume("Painkillers", 35f, 0f);
+            case "Water Bottle":
+                return TryConsume("Water Bottle", 0f, 30f);
+            case "Chocolates":
+                return TryConsume("Chocolates", 15f, 25f);
+            case "Canned Rations":
+                return TryConsume("Canned Rations", 30f, 45f);
+            default:
+                return false;
+        }
+    }
+
     private void Update()
     {
         if (_dead)
@@ -121,10 +150,10 @@ public class PlayerVitals : MonoBehaviour
             TryConsume("Canned Rations", 30f, 45f);
     }
 
-    private void TryConsume(string itemName, float health, float stamina)
+    private bool TryConsume(string itemName, float health, float stamina)
     {
         if (!inventory.RemoveItem(itemName, 1))
-            return;
+            return false;
 
         if (health > 0f)
             Heal(health);
@@ -132,6 +161,7 @@ public class PlayerVitals : MonoBehaviour
             RestoreStamina(stamina);
         if (sfx != null)
             sfx.PlayConsume();
+        return true;
     }
 
     private void RefreshBars()

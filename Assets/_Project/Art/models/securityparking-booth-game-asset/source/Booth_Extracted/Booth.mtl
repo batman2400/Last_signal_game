@@ -1,0 +1,18 @@
+newmtl Frames
+Kd 1 1 1
+map_Kd Metal3-Diff.png
+
+newmtl Rusty-Metal
+Kd 1 1 1
+map_Kd Metal2-Diff.png
+
+newmtl Wood
+Kd 1 1 1
+map_Kd Wood-Diff.png
+
+newmtl Facade_Glass
+Kd 1 1 1
+
+newmtl Metal
+Kd 1 1 1
+map_Kd Metal1-Diff.png

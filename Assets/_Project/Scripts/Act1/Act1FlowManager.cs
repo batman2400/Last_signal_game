@@ -42,7 +42,7 @@ public class Act1FlowManager : MonoBehaviour
     public static Act1FlowManager Instance { get; private set; }
 
     public static bool BlocksGameplay =>
-        Instance != null && (Instance._paused || Instance._complete || Instance._ending);
+        Instance != null && (Instance._paused || Instance._complete || Instance._ending || (Instance.inventory != null && Instance.inventory.IsOpen));
 
     public static bool IsReading =>
         Instance != null && Instance.readable != null && Instance.readable.IsOpen;
@@ -160,6 +160,12 @@ public class Act1FlowManager : MonoBehaviour
             if (map != null && map.IsOpen)
             {
                 map.Close();
+                return;
+            }
+
+            if (inventory != null && inventory.IsOpen)
+            {
+                inventory.ClosePanel();
                 return;
             }
 

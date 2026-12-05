@@ -10,6 +10,7 @@ public class IntroTreeFall : MonoBehaviour
     [SerializeField] private StarterAssetsInputs inputs;
     [SerializeField] private PlayerInteractor interactor;
     [SerializeField] private PlayerInjuryStatus injury;
+    [SerializeField] private PlayerVitals vitals;
     [SerializeField] private DamageVignette vignette;
     [SerializeField] private SimpleSfxPlayer sfx;
     [SerializeField] private TMP_Text promptText;
@@ -27,7 +28,7 @@ public class IntroTreeFall : MonoBehaviour
     {
         if (controller != null)
         {
-            _savedGravity = controller.Gravity;
+            _savedGravity = controller.Gravity < -0.1f ? controller.Gravity : -15f;
             controller.Gravity = 0f;
             controller.MoveSpeed = 0f;
             controller.SprintSpeed = 0f;
@@ -65,8 +66,23 @@ public class IntroTreeFall : MonoBehaviour
         }
 
         _fallTimer += Time.deltaTime;
+        if (controller != null && Terrain.activeTerrain != null)
+        {
+            Vector3 p = controller.transform.position;
+            float floorY = Terrain.activeTerrain.SampleHeight(p) + Terrain.activeTerrain.transform.position.y;
+            if (p.y <= floorY + 0.08f)
+            {
+                var cc = controller.GetComponent<CharacterController>();
+                if (cc != null) cc.enabled = false;
+                controller.transform.position = new Vector3(p.x, floorY + 0.05f, p.z);
+                if (cc != null) cc.enabled = true;
+                Land();
+                return;
+            }
+        }
+
         bool grounded = controller != null && controller.Grounded;
-        if (_fallTimer > 0.4f && grounded)
+        if (_fallTimer > 0.4f && (grounded || _fallTimer > 2.5f))
             Land();
     }
 
@@ -93,7 +109,7 @@ public class IntroTreeFall : MonoBehaviour
         _buckled = false;
         _fallTimer = 0f;
         if (controller != null)
-            controller.Gravity = _savedGravity;
+            controller.Gravity = _savedGravity < -0.1f ? _savedGravity : -15f;
 
         ShowPrompt(false);
         if (sfx != null)
@@ -107,6 +123,8 @@ public class IntroTreeFall : MonoBehaviour
 
         if (injury != null)
             injury.ApplyBrokenArm();
+        if (vitals != null)
+            vitals.ApplyDamage(25f, 200f / 3f);
         if (vignette != null)
             vignette.Pulse();
         if (sfx != null)

@@ -95,6 +95,7 @@ public static class Act1SceneBuilder
         public Transform[] Waypoints;
         public Transform CrashMark;
         public Transform GuardMark;
+        public float GuardGround;
         public Transform HuntMark;
         public Transform RationMark;
         public Transform TrapMark;
@@ -187,7 +188,7 @@ public static class Act1SceneBuilder
 
             WorldSize = islandTerrain.terrainData != null ? islandTerrain.terrainData.size.x : 2000f;
             Crash = FindTallTreeNear(islandTerrain, new Vector2(455f, 408f), 60f); // In the big trees near MainTrail roadside
-            Guard = Crash + new Vector2(3.2f, 2.0f); // Guardhouse within ~2-3m of landing spot by the roadside
+            Guard = Crash + new Vector2(6.5f, 4.0f); // Keep the booth clear of the intro drop zone
             Hunt = new Vector2(820f, 780f);     // Route toward Food Bunker
             Rations = new Vector2(900f, 880f);  // RiverFord_FoodBunker pad
             Traps = new Vector2(1040f, 890f);   // Route toward Army Camp
@@ -736,40 +737,109 @@ public static class Act1SceneBuilder
                 "Assets/_Project/Art/Models/securityparking-booth-game-asset/source/Booth_Extracted/Booth.obj");
             if (boothPrefab != null)
             {
-                InstantiateFittedModel(boothPrefab, visual, "GuardHouse", Vector3.zero, 2.8f, addCollider: false);
+                // Flatten the guard area with a pad so the booth, crate and loot all use one height.
+                float padTop = HighestGround(ctx, Guard.x, Guard.y, 2.6f, 2.5f) + 0.02f;
+                ctx.GuardMark.position = new Vector3(Guard.x, padTop, Guard.y);
+                ctx.GuardGround = padTop;
+
+                // Widen the booth on X: its model doorway is only 0.8 m clear before scaling,
+                // which is too narrow for the player's 1.0 m diameter CharacterController.
+                var guardHouse = InstantiateFittedModel(boothPrefab, visual, "GuardHouse", Vector3.zero, 2.8f,
+                    ColliderKind.Mesh, new Vector3(1.4f, 1f, 1f));
+                BuildGuardPad(ctx, guardHouse, padTop);
+
                 var cratePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(
                     "Assets/_Project/Art/Models/wooden-crate-low-poly-pbr/source/Crate_Extracted/Crate/Crate.fbx");
                 if (cratePrefab != null)
-                    InstantiateFittedModel(cratePrefab, visual, "SupplyCrate", new Vector3(0f, 0.06f, 0f), 0.75f, addCollider: true);
+                {
+                    InstantiateFittedModel(cratePrefab, visual, "SupplyCrate", new Vector3(0.9f, 0.02f, -0.55f),
+                        0.75f, ColliderKind.Box);
+                }
                 else
-                    SolidMesh(visual, "SupplyCrate", new Vector3(0f, 0.4f, 0f), new Vector3(0.75f, 0.75f, 0.75f), ctx.Mat["Wood"], PrimitiveType.Cube);
+                {
+                    var crate = SolidMesh(visual, "SupplyCrate", new Vector3(0.9f, 0.4f, -0.55f),
+                        new Vector3(0.75f, 0.75f, 0.75f), ctx.Mat["Wood"], PrimitiveType.Cube);
+                    var crateBox = crate.AddComponent<BoxCollider>();
+                    crateBox.size = Vector3.one;
+                }
                 return;
             }
         }
 
-        SolidMesh(visual, "Floor", new Vector3(0f, 0.1f, 0f), new Vector3(5.5f, 0.2f, 4.5f), ctx.Mat["Wood"], PrimitiveType.Cube);
-        SolidMesh(visual, "Roof", new Vector3(0f, 2.6f, 0f), new Vector3(6f, 0.2f, 5f), ctx.Mat["Bark"], PrimitiveType.Cube);
+        ctx.GuardGround = Ground(ctx, Guard.x, Guard.y);
+        BoxSegment(visual, "Floor", new Vector3(0f, 0.1f, 0f), new Vector3(5.5f, 0.2f, 4.5f), ctx.Mat["Wood"]);
+        BoxSegment(visual, "Roof", new Vector3(0f, 2.6f, 0f), new Vector3(6f, 0.2f, 5f), ctx.Mat["Bark"]);
         SolidMesh(visual, "Table", new Vector3(0f, 0.75f, 0.2f), new Vector3(3.6f, 0.12f, 1.1f), ctx.Mat["Wood"], PrimitiveType.Cube);
         Vector3[] posts = { new Vector3(-2.4f, 1.3f, -2f), new Vector3(2.4f, 1.3f, -2f), new Vector3(-2.4f, 1.3f, 2f), new Vector3(2.4f, 1.3f, 2f) };
         for (int i = 0; i < posts.Length; i++)
-            SolidMesh(visual, "Post" + i, posts[i], new Vector3(0.18f, 2.4f, 0.18f), ctx.Mat["Wood"], PrimitiveType.Cube);
+            BoxSegment(visual, "Post" + i, posts[i], new Vector3(0.18f, 2.4f, 0.18f), ctx.Mat["Wood"]);
+    }
+
+    static float HighestGround(Ctx ctx, float x, float z, float halfX, float halfZ)
+    {
+        float highest = Ground(ctx, x, z);
+        for (int ix = -1; ix <= 1; ix++)
+        {
+            for (int iz = -1; iz <= 1; iz++)
+                highest = Mathf.Max(highest, Ground(ctx, x + ix * halfX, z + iz * halfZ));
+        }
+        return highest;
+    }
+
+    static void BuildGuardPad(Ctx ctx, GameObject guardHouse, float padTop)
+    {
+        var renderers = guardHouse.GetComponentsInChildren<Renderer>(true);
+        if (renderers.Length == 0)
+            return;
+
+        var bounds = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++)
+            bounds.Encapsulate(renderers[i].bounds);
+
+        float halfX = Mathf.Max(2.0f, bounds.extents.x + 0.35f);
+        float halfZ = Mathf.Max(2.0f, bounds.extents.z + 0.35f);
+        float centerX = bounds.center.x;
+        float centerZ = bounds.center.z;
+
+        float lowest = Ground(ctx, centerX, centerZ);
+        for (int ix = -1; ix <= 1; ix++)
+        {
+            for (int iz = -1; iz <= 1; iz++)
+                lowest = Mathf.Min(lowest, Ground(ctx, centerX + ix * halfX, centerZ + iz * halfZ));
+        }
+
+        float bottom = Mathf.Min(lowest - 0.2f, padTop - 0.25f);
+        float thickness = Mathf.Max(0.25f, padTop - bottom);
+
+        var pad = new GameObject("GuardPad");
+        pad.transform.SetParent(ctx.World, true);
+        pad.transform.position = new Vector3(centerX, padTop - thickness * 0.5f, centerZ);
+        var padVisual = Child(pad.transform, "Visual");
+        SolidMesh(padVisual, "Slab", Vector3.zero, new Vector3(halfX * 2f, thickness, halfZ * 2f), ctx.Mat["Rock"], PrimitiveType.Cube);
+        var padBox = pad.AddComponent<BoxCollider>();
+        padBox.size = new Vector3(halfX * 2f, thickness, halfZ * 2f);
     }
 
     static void PlaceGuardLoot(Ctx ctx)
     {
         if (ctx.UseIslandArt)
         {
-            float crateTop = 0.88f;
-            CreateModelPickup(ctx, ctx.GuardMark, "Map", At(ctx, Guard.x - 0.22f, Guard.y, crateTop),
-                "Assets/_Project/Art/Models/pirates-map/source/Pirates_Map.fbx", 0.35f, ctx.Mat["Map"], PrimitiveType.Cube);
-            CreateModelPickup(ctx, ctx.GuardMark, "Compass", At(ctx, Guard.x + 0.02f, Guard.y + 0.12f, crateTop),
-                "Assets/_Project/Art/Models/pirate-compass/source/M_Compass_L.fbx", 0.22f, ctx.Mat["Gold"], PrimitiveType.Cylinder);
-            CreateBandagePickup(ctx, ctx.GuardMark, At(ctx, Guard.x + 0.22f, Guard.y - 0.08f, crateTop));
+            float ground = ctx.GuardGround;
+            float crateTop = ground + 0.80f;
+            float crateX = 0.9f;
+            float crateZ = -0.55f;
 
-            CreatePickup(ctx, ctx.GuardMark, "Instruction Book", At(ctx, Guard.x - 0.65f, Guard.y + 0.3f, 0.25f), ctx.Mat["Paper"], PrimitiveType.Cube, new Vector3(0.24f, 0.08f, 0.3f));
-            CreatePickup(ctx, ctx.GuardMark, "Painkillers", At(ctx, Guard.x + 0.65f, Guard.y + 0.3f, 0.25f), ctx.Mat["White"], PrimitiveType.Capsule, new Vector3(0.14f, 0.18f, 0.14f));
-            CreatePickup(ctx, ctx.GuardMark, "Water Bottle", At(ctx, Guard.x - 0.65f, Guard.y - 0.3f, 0.25f), ctx.Mat["Water"], PrimitiveType.Cylinder, new Vector3(0.14f, 0.24f, 0.14f));
-            CreatePickup(ctx, ctx.GuardMark, "Chocolates", At(ctx, Guard.x + 0.65f, Guard.y - 0.3f, 0.25f), ctx.Mat["Chocolate"], PrimitiveType.Cube, new Vector3(0.22f, 0.08f, 0.16f));
+            CreateModelPickup(ctx, ctx.GuardMark, "Map", new Vector3(Guard.x + crateX - 0.22f, crateTop, Guard.y + crateZ),
+                "Assets/_Project/Art/Models/pirates-map/source/Pirates_Map.fbx", 0.35f, ctx.Mat["Map"], PrimitiveType.Cube);
+            CreateModelPickup(ctx, ctx.GuardMark, "Compass", new Vector3(Guard.x + crateX + 0.02f, crateTop, Guard.y + crateZ + 0.12f),
+                "Assets/_Project/Art/Models/pirate-compass/source/M_Compass_L.fbx", 0.22f, ctx.Mat["Gold"], PrimitiveType.Cylinder);
+            CreateBandagePickup(ctx, ctx.GuardMark, new Vector3(Guard.x + crateX + 0.22f, crateTop, Guard.y + crateZ - 0.08f));
+
+            float floorY = ground + 0.25f;
+            CreatePickup(ctx, ctx.GuardMark, "Instruction Book", new Vector3(Guard.x - 0.60f, floorY, Guard.y - 0.80f), ctx.Mat["Paper"], PrimitiveType.Cube, new Vector3(0.24f, 0.08f, 0.3f));
+            CreatePickup(ctx, ctx.GuardMark, "Painkillers", new Vector3(Guard.x - 0.90f, floorY, Guard.y - 0.15f), ctx.Mat["White"], PrimitiveType.Capsule, new Vector3(0.14f, 0.18f, 0.14f));
+            CreatePickup(ctx, ctx.GuardMark, "Water Bottle", new Vector3(Guard.x + 0.20f, floorY, Guard.y - 1.45f), ctx.Mat["Water"], PrimitiveType.Cylinder, new Vector3(0.14f, 0.24f, 0.14f));
+            CreatePickup(ctx, ctx.GuardMark, "Chocolates", new Vector3(Guard.x + 1.20f, floorY, Guard.y - 1.25f), ctx.Mat["Chocolate"], PrimitiveType.Cube, new Vector3(0.22f, 0.08f, 0.16f));
             return;
         }
 
@@ -1306,7 +1376,15 @@ public static class Act1SceneBuilder
         return found ? best : targetXZ;
     }
 
-    static GameObject InstantiateFittedModel(GameObject prefab, Transform parent, string name, Vector3 localPos, float targetHeight, bool addCollider)
+    enum ColliderKind
+    {
+        None,
+        Box,
+        Mesh
+    }
+
+    static GameObject InstantiateFittedModel(GameObject prefab, Transform parent, string name, Vector3 localPos,
+        float targetHeight, ColliderKind collider, Vector3? extraScale = null)
     {
         var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
         go.name = name;
@@ -1323,7 +1401,9 @@ public static class Act1SceneBuilder
             if (bounds.size.y > 0.001f)
             {
                 float scale = targetHeight / bounds.size.y;
-                go.transform.localScale *= scale;
+                Vector3 scaleVector = extraScale ?? Vector3.one;
+                go.transform.localScale = Vector3.Scale(go.transform.localScale,
+                    new Vector3(scale * scaleVector.x, scale * scaleVector.y, scale * scaleVector.z));
                 bounds = renderers[0].bounds;
                 for (int i = 1; i < renderers.Length; i++)
                     bounds.Encapsulate(renderers[i].bounds);
@@ -1333,14 +1413,36 @@ public static class Act1SceneBuilder
             go.transform.position += new Vector3(0f, bottomOffset, 0f);
         }
 
-        if (addCollider && go.GetComponentInChildren<Collider>() == null)
+        if (collider == ColliderKind.Box && go.GetComponentInChildren<Collider>() == null)
         {
             var box = go.AddComponent<BoxCollider>();
             box.center = new Vector3(0f, targetHeight * 0.5f, 0f);
             box.size = new Vector3(targetHeight, targetHeight, targetHeight);
         }
+        else if (collider == ColliderKind.Mesh)
+        {
+            AddMeshColliders(go);
+        }
 
         return go;
+    }
+
+    static void AddMeshColliders(GameObject root)
+    {
+        var filters = root.GetComponentsInChildren<MeshFilter>(true);
+        for (int i = 0; i < filters.Length; i++)
+        {
+            var filter = filters[i];
+            if (filter.sharedMesh == null)
+                continue;
+
+            var meshCollider = filter.GetComponent<MeshCollider>();
+            if (meshCollider == null)
+                meshCollider = filter.gameObject.AddComponent<MeshCollider>();
+            meshCollider.sharedMesh = filter.sharedMesh;
+            meshCollider.convex = false;
+            meshCollider.isTrigger = false;
+        }
     }
 
     static GameObject CreateModelPickup(Ctx ctx, Transform parent, string itemName, Vector3 world, string assetPath, float targetSize, Material fallbackMat, PrimitiveType fallbackShape)

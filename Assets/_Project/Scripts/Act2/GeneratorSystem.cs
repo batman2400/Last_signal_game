@@ -48,7 +48,7 @@ public class GeneratorSystem : MonoBehaviour, IInteractable
         bool hasFuel = inventory != null && inventory.GetCount(fuelItemName) > 0;
         return hasFuel
             ? "Press E to refuel and start the Generator"
-            : "Need a Fuel Can — check the Maintenance Shed";
+            : "Need a Fuel Can — check Maintenance Shed 1";
     }
 
     public void Interact(PlayerInteractor interactor)

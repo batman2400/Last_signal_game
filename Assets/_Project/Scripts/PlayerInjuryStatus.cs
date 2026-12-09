@@ -148,7 +148,7 @@ public class PlayerInjuryStatus : MonoBehaviour
         if (publishObjectives && objectiveManager != null)
         {
             objectiveManager.SetAll(
-                "Objective: Follow the trail to the Guard Post",
+                "Objective: Follow the trail to Range Post 1",
                 "Status: Healthy (Arm Splint Applied)",
                 string.Empty);
         }

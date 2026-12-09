@@ -246,7 +246,7 @@ public class Act2FlowManager : MonoBehaviour
         objectives.SetAll(
             "Objective: Find Fuel and start the Backup Generator",
             "Status: Door locked — Restore University power first",
-            "Maintenance Shed is west of the courtyard");
+            "Maintenance Shed 1 is west of the courtyard");
     }
 
     private void HandleGenerator()
@@ -264,7 +264,7 @@ public class Act2FlowManager : MonoBehaviour
             return;
 
         objectives.SetAll(
-            "Objective: Explore the University and locate the Communication Control Center",
+            "Objective: Explore the University and locate the Comms Room",
             "Status: Emergency power online",
             "Head north through the lobby");
     }

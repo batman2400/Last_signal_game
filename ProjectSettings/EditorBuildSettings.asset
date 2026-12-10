@@ -6,20 +6,17 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/_Project/Scenes/IslandVerticalSlice.unity
-    guid: 54e307c7701a8984ea08ad47246c0fd4
-  - enabled: 1
-    path: Assets/Scenes/SampleScene.unity
-    guid: 99c9720ab356a0642a771bea13969a05
-  - enabled: 1
-    path: Assets/_Project/Scenes/Act1_Forest.unity
-    guid: 0689a14455408e04c9315c81e23f3b42
+    path: Assets/_Project/Scenes/Island_Act1.unity
+    guid: 02f8b5af84c55154585e02a888923740
   - enabled: 1
     path: Assets/_Project/Scenes/Act2_University.unity
     guid: 5cc7efbf26c68124599292d1ff7582d7
   - enabled: 1
-    path: Assets/_Project/Scenes/Island_Act1.unity
-    guid: 02f8b5af84c55154585e02a888923740
+    path: Assets/_Project/Scenes/Act3_Ambush.unity
+    guid: 732ec63b71d6da741acca8615ee339b7
+  - enabled: 1
+    path: Assets/_Project/Scenes/Act4_Endgame.unity
+    guid: 798aab6207d6a2b45a64278aa8cc9a41
   m_configObjects:
     com.unity.dt.app-ui: {fileID: 11400000, guid: 1b1c20d82303e4b5781c3ef50ac1449f, type: 2}
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

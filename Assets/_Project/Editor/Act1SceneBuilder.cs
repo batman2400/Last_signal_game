@@ -93,6 +93,12 @@ public static class Act1SceneBuilder
         public ForestAnimalAI Deer;
         public CampfireSpot Campfire;
         public Transform[] Waypoints;
+        public Transform Zones;
+        public Transform CrashStart;
+        public Transform RangePost1;
+        public Transform Rations1;
+        public Transform Wildlife;
+        public Transform ArmyCamp1;
         public Transform CrashMark;
         public Transform GuardMark;
         public float GuardGround;
@@ -102,8 +108,14 @@ public static class Act1SceneBuilder
         public Transform CampMark;
     }
 
-    [MenuItem("LastSignal/Build Act 1 Forest Scene")]
+    [MenuItem("LastSignal/Build Act 1 (Island)", priority = 0)]
     public static void Build()
+    {
+        BuildOnIsland();
+    }
+
+    [MenuItem("LastSignal/Build Act 1 Forest Scene (Legacy)", priority = 100)]
+    public static void BuildLegacyForest()
     {
         if (EditorApplication.isPlaying)
         {
@@ -117,7 +129,10 @@ public static class Act1SceneBuilder
             EditorUtility.DisplayProgressBar("Last Signal", "Preparing Act 1 scene", 0.05f);
             var ctx = new Ctx();
             PrepareOutput();
-            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+            var mode = string.IsNullOrEmpty(SceneManager.GetActiveScene().path)
+                ? NewSceneMode.Single
+                : NewSceneMode.Additive;
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, mode);
             EditorSceneManager.SetActiveScene(scene);
 
             ctx.Font = FindFont();
@@ -125,7 +140,7 @@ public static class Act1SceneBuilder
             SetShadowDistance();
 
             EditorUtility.DisplayProgressBar("Last Signal", "Sculpting terrain", 0.2f);
-            ctx.World = new GameObject("World").transform;
+            ctx.World = new GameObject("Act1_Island").transform;
             ctx.Terrain = CreateTerrain(ctx);
 
             EditorUtility.DisplayProgressBar("Last Signal", "Lighting and HUD", 0.35f);
@@ -142,6 +157,9 @@ public static class Act1SceneBuilder
             BakeNavMesh(ctx);
             CreateDeer(ctx);
             Wire(ctx);
+
+            EditorUtility.DisplayProgressBar("Last Signal", "Exporting location prefabs", 0.85f);
+            ExportPrefabs(ctx);
 
             EditorUtility.DisplayProgressBar("Last Signal", "Saving scene", 0.9f);
             EditorSceneManager.MarkSceneDirty(scene);
@@ -199,7 +217,7 @@ public static class Act1SceneBuilder
                 Font = FindFont(),
                 Mat = CreateMaterials(reuseExisting: true),
                 Terrain = islandTerrain,
-                World = new GameObject("Act1World").transform,
+                World = new GameObject("Act1_Island").transform,
                 UseIslandArt = true
             };
 
@@ -226,6 +244,9 @@ public static class Act1SceneBuilder
             CreateDeer(ctx);
             Wire(ctx);
 
+            EditorUtility.DisplayProgressBar("Last Signal", "Exporting location prefabs", 0.85f);
+            ExportPrefabs(ctx);
+
             EditorUtility.DisplayProgressBar("Last Signal", "Saving Island_Act1 scene", 0.9f);
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, IslandAct1ScenePath);
@@ -248,6 +269,7 @@ public static class Act1SceneBuilder
 
         EnsureFolder("Assets/_Project/Materials/Act1");
         EnsureFolder("Assets/_Project/Settings");
+        EnsureProjectFolders();
         DeleteAsset(ScenePath);
         DeleteAsset(TerrainPath);
         DeleteAsset(LayerPath);
@@ -277,10 +299,185 @@ public static class Act1SceneBuilder
         AssetDatabase.CreateFolder(parent, leaf);
     }
 
+    static void EnsureProjectFolders()
+    {
+        string[] folders =
+        {
+            "Assets/_Project/Prefabs/Act1/RangePost1",
+            "Assets/_Project/Prefabs/Act1/ArmyCamp1",
+            "Assets/_Project/Prefabs/Act1/TrapPit",
+            "Assets/_Project/Prefabs/Act1/CrashStart",
+            "Assets/_Project/Prefabs/Act1/Rations1",
+            "Assets/_Project/Prefabs/Act1/Wildlife",
+            "Assets/_Project/Prefabs/Act2/MaintenanceShed1",
+            "Assets/_Project/Prefabs/Act2/University",
+            "Assets/_Project/Prefabs/Act2/Generator",
+            "Assets/_Project/Prefabs/Act3/RangePost2",
+            "Assets/_Project/Prefabs/Act3/CrashSite",
+            "Assets/_Project/Prefabs/Act3/NightCamp",
+            "Assets/_Project/Prefabs/Act3/Blockers",
+            "Assets/_Project/Prefabs/Act4/WeaponsDepot",
+            "Assets/_Project/Prefabs/Act4/BossArena",
+            "Assets/_Project/Prefabs/Shared/Items",
+            "Assets/_Project/Prefabs/Shared/Weapons",
+            "Assets/_Project/Prefabs/Shared/Enemies",
+            "Assets/_Project/Art/Act1/RangePost1",
+            "Assets/_Project/Art/Act2/University",
+            "Assets/_Project/Art/Act3/CrashSite",
+            "Assets/_Project/Art/Act4/WeaponsDepot"
+        };
+        for (int i = 0; i < folders.Length; i++)
+            EnsureFolder(folders[i]);
+    }
+
     static void DeleteAsset(string path)
     {
         if (AssetDatabase.LoadAssetAtPath<Object>(path) != null)
             AssetDatabase.DeleteAsset(path);
+    }
+
+    static void ExportPrefabs(Ctx ctx)
+    {
+        try
+        {
+            ExportItemPrefabs(ctx.RangePost1, "Assets/_Project/Prefabs/Act1/RangePost1");
+            ExportItemPrefabs(ctx.Rations1, "Assets/_Project/Prefabs/Act1/Rations1");
+            ExportItemPrefabs(ctx.ArmyCamp1, "Assets/_Project/Prefabs/Act1/ArmyCamp1");
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+
+            NestItemPrefabs(ctx.RangePost1, "Assets/_Project/Prefabs/Act1/RangePost1");
+            NestItemPrefabs(ctx.Rations1, "Assets/_Project/Prefabs/Act1/Rations1");
+            NestItemPrefabs(ctx.ArmyCamp1, "Assets/_Project/Prefabs/Act1/ArmyCamp1");
+
+            ExportLocationPrefab(ctx.CrashStart, "Assets/_Project/Prefabs/Act1/CrashStart/PF_CrashStart.prefab");
+            ExportLocationPrefab(ctx.RangePost1, "Assets/_Project/Prefabs/Act1/RangePost1/PF_RangePost1.prefab");
+            ExportLocationPrefab(ctx.Rations1, "Assets/_Project/Prefabs/Act1/Rations1/PF_Rations1.prefab");
+            ExportLocationPrefab(ctx.Wildlife, "Assets/_Project/Prefabs/Act1/Wildlife/PF_Wildlife.prefab");
+            ExportLocationPrefab(ctx.ArmyCamp1, "Assets/_Project/Prefabs/Act1/ArmyCamp1/PF_ArmyCamp1.prefab");
+            for (int i = 1; i <= 3; i++)
+            {
+                var trap = ctx.World.Find("TrapPit" + i);
+                if (trap != null)
+                    ExportLocationPrefab(trap, "Assets/_Project/Prefabs/Act1/TrapPit/PF_TrapPit" + i + ".prefab");
+            }
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogWarning("Act 1 prefab export skipped: " + ex.Message);
+        }
+    }
+
+    static void ExportLocationPrefab(Transform root, string path)
+    {
+        if (root == null)
+            return;
+        EnsureFolder(Path.GetDirectoryName(path).Replace('\\', '/'));
+        var localPos = root.localPosition;
+        var localRot = root.localRotation;
+        root.localPosition = Vector3.zero;
+        root.localRotation = Quaternion.identity;
+        try
+        {
+            if (PrefabUtility.IsPartOfPrefabInstance(root.gameObject))
+                PrefabUtility.SaveAsPrefabAsset(root.gameObject, path);
+            else
+                PrefabUtility.SaveAsPrefabAssetAndConnect(root.gameObject, path, InteractionMode.AutomatedAction);
+        }
+        finally
+        {
+            root.localPosition = localPos;
+            root.localRotation = localRot;
+        }
+    }
+
+    static void ExportItemPrefabs(Transform locationRoot, string locationFolder)
+    {
+        var items = locationRoot.Find("Items");
+        if (items == null)
+            return;
+        for (int i = 0; i < items.childCount; i++)
+        {
+            var item = items.GetChild(i);
+            var pickup = item.GetComponent<PickupItem>();
+            if (pickup == null)
+                continue;
+            string itemName = ReadItemName(pickup);
+            bool shared = IsSharedItem(itemName);
+            string folder = shared ? "Assets/_Project/Prefabs/Shared/Items" : locationFolder;
+            string path = folder + "/PF_Item_" + SanitizeName(itemName) + ".prefab";
+            EnsureFolder(folder);
+            var copy = Object.Instantiate(item.gameObject);
+            copy.name = item.name;
+            copy.transform.SetParent(null, false);
+            PrefabUtility.SaveAsPrefabAsset(copy, path);
+            Object.DestroyImmediate(copy);
+        }
+    }
+
+    static void NestItemPrefabs(Transform locationRoot, string locationFolder)
+    {
+        var items = locationRoot.Find("Items");
+        if (items == null)
+            return;
+        for (int i = items.childCount - 1; i >= 0; i--)
+        {
+            var item = items.GetChild(i);
+            var pickup = item.GetComponent<PickupItem>();
+            if (pickup == null)
+                continue;
+            string itemName = ReadItemName(pickup);
+            bool shared = IsSharedItem(itemName);
+            string folder = shared ? "Assets/_Project/Prefabs/Shared/Items" : locationFolder;
+            string path = folder + "/PF_Item_" + SanitizeName(itemName) + ".prefab";
+            var asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if (asset == null)
+                continue;
+            var instance = (GameObject)PrefabUtility.InstantiatePrefab(asset, items);
+            instance.name = item.name;
+            instance.transform.localPosition = item.localPosition;
+            instance.transform.localRotation = item.localRotation;
+            instance.transform.localScale = item.localScale;
+            Object.DestroyImmediate(item.gameObject);
+        }
+    }
+
+    static string ReadItemName(PickupItem pickup)
+    {
+        var so = new SerializedObject(pickup);
+        var prop = so.FindProperty("itemName");
+        return prop != null ? prop.stringValue : pickup.gameObject.name;
+    }
+
+    static bool IsSharedItem(string itemName)
+    {
+        switch (itemName)
+        {
+            case "Water Bottle":
+            case "Painkillers":
+            case "Chocolates":
+            case "Stick":
+            case "Vine":
+            case "Canned Rations":
+            case "Raw Meat":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    static string SanitizeName(string value)
+    {
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < value.Length; i++)
+        {
+            if (char.IsLetterOrDigit(value[i]))
+                sb.Append(value[i]);
+        }
+        return sb.ToString();
     }
 
     static TMP_FontAsset FindFont()
@@ -628,55 +825,95 @@ public static class Act1SceneBuilder
 
     static void CreateLandmarks(Ctx ctx)
     {
-        ctx.CrashMark = Landmark(ctx, "CrashSite", Crash, ctx.Mat["Seat"]);
+        CreateZones(ctx);
+
+        ctx.CrashStart = Location(ctx, "CrashStart", Crash, "Model_Beacon", ctx.Mat["Seat"]);
         CreateStartTree(ctx);
         CreateWreck(ctx);
+        CreateSpawn(ctx, ctx.CrashStart, "Spawn_Player", At(ctx, Crash.x + 1.6f, Crash.y + 0.2f, 6f));
 
-        ctx.GuardMark = Landmark(ctx, "GuardPost", Guard, ctx.Mat["Pole"]);
+        ctx.RangePost1 = Location(ctx, "RangePost1", Guard, "Model_Booth", ctx.Mat["Pole"]);
         CreateHut(ctx);
         PlaceGuardLoot(ctx);
         PlaceCraftMaterials(ctx);
+        CreateTrigger(ctx, ctx.RangePost1, "Trigger_Enter", Vector3.zero);
 
-        ctx.RationMark = Landmark(ctx, "SupplyRations", Rations, ctx.Mat["Leaf"]);
-        CreatePickup(ctx, ctx.RationMark, "Canned Rations", At(ctx, Rations.x - 0.4f, Rations.y, 0.4f), ctx.Mat["Olive"], PrimitiveType.Cylinder, new Vector3(0.28f, 0.18f, 0.28f));
-        CreatePickup(ctx, ctx.RationMark, "Canned Rations", At(ctx, Rations.x + 0.4f, Rations.y, 0.4f), ctx.Mat["Olive"], PrimitiveType.Cylinder, new Vector3(0.28f, 0.18f, 0.28f));
+        ctx.Rations1 = Location(ctx, "Rations1", Rations, "Model_Beacon", ctx.Mat["Leaf"]);
+        var rationItems = ctx.Rations1.Find("Items");
+        CreatePickup(ctx, rationItems, "Canned Rations", At(ctx, Rations.x - 0.4f, Rations.y, 0.4f), ctx.Mat["Olive"], PrimitiveType.Cylinder, new Vector3(0.28f, 0.18f, 0.28f), "Item_CannedRations_1");
+        CreatePickup(ctx, rationItems, "Canned Rations", At(ctx, Rations.x + 0.4f, Rations.y, 0.4f), ctx.Mat["Olive"], PrimitiveType.Cylinder, new Vector3(0.28f, 0.18f, 0.28f), "Item_CannedRations_2");
 
-        ctx.HuntMark = Landmark(ctx, "HuntingGround", Hunt, ctx.Mat["Meat"]);
+        ctx.Wildlife = Location(ctx, "Wildlife", Hunt, "Model_Beacon", ctx.Mat["Meat"]);
         ctx.Waypoints = new Transform[4];
+        var waypointRoot = Child(ctx.Wildlife, "Waypoints");
         Vector2[] rings = { new Vector2(-8f, -6f), new Vector2(8f, -4f), new Vector2(7f, 8f), new Vector2(-6f, 7f) };
         for (int i = 0; i < rings.Length; i++)
         {
             var point = new GameObject("Waypoint_" + (i + 1));
-            point.transform.SetParent(ctx.HuntMark, true);
+            point.transform.SetParent(waypointRoot, true);
             point.transform.position = At(ctx, Hunt.x + rings[i].x, Hunt.y + rings[i].y, 0f);
             ctx.Waypoints[i] = point.transform;
         }
 
-        ctx.TrapMark = Landmark(ctx, "TrapDangerZone", Traps, ctx.Mat["Hazard"]);
-        CreateTrap(ctx, Traps + new Vector2(0f, 0f), "VietnameseTrap_A");
-        CreateTrap(ctx, Traps + new Vector2(7f, 4f), "VietnameseTrap_B");
-        CreateTrap(ctx, Traps + new Vector2(-6f, 5f), "VietnameseTrap_C");
+        CreateTrap(ctx, Traps + new Vector2(0f, 0f), "TrapPit1");
+        CreateTrap(ctx, Traps + new Vector2(7f, 4f), "TrapPit2");
+        CreateTrap(ctx, Traps + new Vector2(-6f, 5f), "TrapPit3");
 
-        ctx.CampMark = Landmark(ctx, "ArmyCamp", Camp, ctx.Mat["Water"]);
+        ctx.ArmyCamp1 = Location(ctx, "ArmyCamp1", Camp, "Model_Fence", ctx.Mat["Water"]);
         CreateCamp(ctx);
     }
 
-    static Transform Landmark(Ctx ctx, string name, Vector2 xz, Material poleMat)
+    static void CreateZones(Ctx ctx)
+    {
+        ctx.Zones = new GameObject("_Zones").transform;
+        ctx.Zones.SetParent(ctx.World, true);
+        ctx.CrashMark = Zone(ctx, "Zone_CrashStart", Crash);
+        ctx.GuardMark = Zone(ctx, "Zone_RangePost1", Guard);
+        ctx.RationMark = Zone(ctx, "Zone_Rations1", Rations);
+        ctx.HuntMark = Zone(ctx, "Zone_Wildlife", Hunt);
+        ctx.TrapMark = Zone(ctx, "Zone_TrapPits", Traps);
+        ctx.CampMark = Zone(ctx, "Zone_ArmyCamp1", Camp);
+    }
+
+    static Transform Zone(Ctx ctx, string name, Vector2 xz)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(ctx.Zones, true);
+        go.transform.position = At(ctx, xz.x, xz.y, 0f);
+        return go.transform;
+    }
+
+    static Transform Location(Ctx ctx, string name, Vector2 xz, string modelName, Material poleMat)
     {
         var go = new GameObject(name);
         go.transform.SetParent(ctx.World, true);
         go.transform.position = At(ctx, xz.x, xz.y, 0f);
-        var visual = Child(go.transform, "Visual");
+        var visual = Child(go.transform, modelName);
         SolidMesh(visual, "Beacon", new Vector3(0f, 2.2f, 0f), new Vector3(0.12f, 2.2f, 0.12f), poleMat, PrimitiveType.Cylinder);
+        Child(go.transform, "Items");
         return go.transform;
+    }
+
+    static void CreateSpawn(Ctx ctx, Transform parent, string name, Vector3 world)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, true);
+        go.transform.position = world;
+    }
+
+    static void CreateTrigger(Ctx ctx, Transform parent, string name, Vector3 local)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, true);
+        go.transform.localPosition = local;
     }
 
     static void CreateStartTree(Ctx ctx)
     {
-        var tree = new GameObject("StartTree");
-        tree.transform.SetParent(ctx.World, true);
+        var tree = new GameObject("Prop_Seat");
+        tree.transform.SetParent(ctx.CrashStart, true);
         tree.transform.position = At(ctx, Crash.x, Crash.y, 0f);
-        var visual = Child(tree.transform, "Visual");
+        var visual = Child(tree.transform, "Model_Tree");
         if (!ctx.UseIslandArt)
         {
             SolidMesh(visual, "Trunk", new Vector3(0f, 4f, 0f), new Vector3(0.7f, 4f, 0.7f), ctx.Mat["Bark"], PrimitiveType.Cylinder);
@@ -693,10 +930,10 @@ public static class Act1SceneBuilder
 
     static void CreateWreck(Ctx ctx)
     {
-        var wreck = new GameObject("CrashWreck");
-        wreck.transform.SetParent(ctx.CrashMark, true);
+        var wreck = new GameObject("Model_Wreck");
+        wreck.transform.SetParent(ctx.CrashStart, true);
         wreck.transform.position = At(ctx, Crash.x - 7f, Crash.y + 5f, 0f);
-        var visual = Child(wreck.transform, "Visual");
+        var visual = Child(wreck.transform, "Model_Plane");
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/EmbersStorm - Free Piper M350 Plane/Prefabs/Piper M350.prefab");
         if (prefab != null)
         {
@@ -726,7 +963,7 @@ public static class Act1SceneBuilder
 
     static void CreateHut(Ctx ctx)
     {
-        var visual = ctx.GuardMark.Find("Visual");
+        var visual = ctx.RangePost1.Find("Model_Booth");
         if (ctx.UseIslandArt)
         {
             var beacon = visual.Find("Beacon");
@@ -739,12 +976,12 @@ public static class Act1SceneBuilder
             {
                 // Flatten the guard area with a pad so the booth, crate and loot all use one height.
                 float padTop = HighestGround(ctx, Guard.x, Guard.y, 2.6f, 2.5f) + 0.02f;
-                ctx.GuardMark.position = new Vector3(Guard.x, padTop, Guard.y);
+                ctx.RangePost1.position = new Vector3(Guard.x, padTop, Guard.y);
                 ctx.GuardGround = padTop;
 
                 // Widen the booth on X: its model doorway is only 0.8 m clear before scaling,
                 // which is too narrow for the player's 1.0 m diameter CharacterController.
-                var guardHouse = InstantiateFittedModel(boothPrefab, visual, "GuardHouse", Vector3.zero, 2.8f,
+                var guardHouse = InstantiateFittedModel(boothPrefab, visual, "Model_GuardHouse", Vector3.zero, 2.8f,
                     ColliderKind.Mesh, new Vector3(1.4f, 1f, 1f));
                 BuildGuardPad(ctx, guardHouse, padTop);
 
@@ -752,12 +989,12 @@ public static class Act1SceneBuilder
                     "Assets/_Project/Art/Models/wooden-crate-low-poly-pbr/source/Crate_Extracted/Crate/Crate.fbx");
                 if (cratePrefab != null)
                 {
-                    InstantiateFittedModel(cratePrefab, visual, "SupplyCrate", new Vector3(0.9f, 0.02f, -0.55f),
+                    InstantiateFittedModel(cratePrefab, visual, "Model_SupplyCrate", new Vector3(0.9f, 0.02f, -0.55f),
                         0.75f, ColliderKind.Box);
                 }
                 else
                 {
-                    var crate = SolidMesh(visual, "SupplyCrate", new Vector3(0.9f, 0.4f, -0.55f),
+                    var crate = SolidMesh(visual, "Model_SupplyCrate", new Vector3(0.9f, 0.4f, -0.55f),
                         new Vector3(0.75f, 0.75f, 0.75f), ctx.Mat["Wood"], PrimitiveType.Cube);
                     var crateBox = crate.AddComponent<BoxCollider>();
                     crateBox.size = Vector3.one;
@@ -767,8 +1004,8 @@ public static class Act1SceneBuilder
         }
 
         ctx.GuardGround = Ground(ctx, Guard.x, Guard.y);
-        BoxSegment(visual, "Floor", new Vector3(0f, 0.1f, 0f), new Vector3(5.5f, 0.2f, 4.5f), ctx.Mat["Wood"]);
-        BoxSegment(visual, "Roof", new Vector3(0f, 2.6f, 0f), new Vector3(6f, 0.2f, 5f), ctx.Mat["Bark"]);
+        SolidMesh(visual, "Floor", new Vector3(0f, 0.1f, 0f), new Vector3(5.5f, 0.2f, 4.5f), ctx.Mat["Wood"], PrimitiveType.Cube);
+        SolidMesh(visual, "Roof", new Vector3(0f, 2.6f, 0f), new Vector3(6f, 0.2f, 5f), ctx.Mat["Bark"], PrimitiveType.Cube);
         SolidMesh(visual, "Table", new Vector3(0f, 0.75f, 0.2f), new Vector3(3.6f, 0.12f, 1.1f), ctx.Mat["Wood"], PrimitiveType.Cube);
         Vector3[] posts = { new Vector3(-2.4f, 1.3f, -2f), new Vector3(2.4f, 1.3f, -2f), new Vector3(-2.4f, 1.3f, 2f), new Vector3(2.4f, 1.3f, 2f) };
         for (int i = 0; i < posts.Length; i++)
@@ -822,6 +1059,7 @@ public static class Act1SceneBuilder
 
     static void PlaceGuardLoot(Ctx ctx)
     {
+        var items = ctx.RangePost1.Find("Items");
         if (ctx.UseIslandArt)
         {
             float ground = ctx.GuardGround;
@@ -829,21 +1067,22 @@ public static class Act1SceneBuilder
             float crateX = 0.9f;
             float crateZ = -0.55f;
 
-            CreateModelPickup(ctx, ctx.GuardMark, "Map", new Vector3(Guard.x + crateX - 0.22f, crateTop, Guard.y + crateZ),
+            CreateModelPickup(ctx, items, "Map", new Vector3(Guard.x + crateX - 0.22f, crateTop, Guard.y + crateZ),
                 "Assets/_Project/Art/Models/pirates-map/source/Pirates_Map.fbx", 0.35f, ctx.Mat["Map"], PrimitiveType.Cube);
-            CreateModelPickup(ctx, ctx.GuardMark, "Compass", new Vector3(Guard.x + crateX + 0.02f, crateTop, Guard.y + crateZ + 0.12f),
+            CreateModelPickup(ctx, items, "Compass", new Vector3(Guard.x + crateX + 0.02f, crateTop, Guard.y + crateZ + 0.12f),
                 "Assets/_Project/Art/Models/pirate-compass/source/M_Compass_L.fbx", 0.22f, ctx.Mat["Gold"], PrimitiveType.Cylinder);
-            CreateBandagePickup(ctx, ctx.GuardMark, new Vector3(Guard.x + crateX + 0.22f, crateTop, Guard.y + crateZ - 0.08f));
+            CreateBandagePickup(ctx, items, new Vector3(Guard.x + crateX + 0.22f, crateTop, Guard.y + crateZ - 0.08f));
 
             float floorY = ground + 0.25f;
-            CreatePickup(ctx, ctx.GuardMark, "Instruction Book", new Vector3(Guard.x - 0.60f, floorY, Guard.y - 0.80f), ctx.Mat["Paper"], PrimitiveType.Cube, new Vector3(0.24f, 0.08f, 0.3f));
-            CreatePickup(ctx, ctx.GuardMark, "Painkillers", new Vector3(Guard.x - 0.90f, floorY, Guard.y - 0.15f), ctx.Mat["White"], PrimitiveType.Capsule, new Vector3(0.14f, 0.18f, 0.14f));
-            CreatePickup(ctx, ctx.GuardMark, "Water Bottle", new Vector3(Guard.x + 0.20f, floorY, Guard.y - 1.45f), ctx.Mat["Water"], PrimitiveType.Cylinder, new Vector3(0.14f, 0.24f, 0.14f));
-            CreatePickup(ctx, ctx.GuardMark, "Chocolates", new Vector3(Guard.x + 1.20f, floorY, Guard.y - 1.25f), ctx.Mat["Chocolate"], PrimitiveType.Cube, new Vector3(0.22f, 0.08f, 0.16f));
+            CreatePickup(ctx, items, "Instruction Book", new Vector3(Guard.x - 0.60f, floorY, Guard.y - 0.80f), ctx.Mat["Paper"], PrimitiveType.Cube, new Vector3(0.24f, 0.08f, 0.3f), "Item_InstructionBook");
+            CreatePickup(ctx, items, "Painkillers", new Vector3(Guard.x - 0.90f, floorY, Guard.y - 0.15f), ctx.Mat["White"], PrimitiveType.Capsule, new Vector3(0.14f, 0.18f, 0.14f), "Item_Painkillers");
+            CreatePickup(ctx, items, "Water Bottle", new Vector3(Guard.x + 0.20f, floorY, Guard.y - 1.45f), ctx.Mat["Water"], PrimitiveType.Cylinder, new Vector3(0.14f, 0.24f, 0.14f), "Item_Water");
+            CreatePickup(ctx, items, "Chocolates", new Vector3(Guard.x + 1.20f, floorY, Guard.y - 1.25f), ctx.Mat["Chocolate"], PrimitiveType.Cube, new Vector3(0.22f, 0.08f, 0.16f), "Item_Chocolates");
             return;
         }
 
         string[] names = { "Map", "Compass", "Instruction Book", "Painkillers", "Water Bottle", "Chocolates" };
+        string[] objectNames = { "Item_Map", "Item_Compass", "Item_InstructionBook", "Item_Painkillers", "Item_Water", "Item_Chocolates" };
         Material[] mats = { ctx.Mat["Map"], ctx.Mat["Gold"], ctx.Mat["Paper"], ctx.Mat["White"], ctx.Mat["Water"], ctx.Mat["Chocolate"] };
         PrimitiveType[] shapes =
         {
@@ -853,23 +1092,25 @@ public static class Act1SceneBuilder
         for (int i = 0; i < names.Length; i++)
         {
             float x = Guard.x - 1.5f + i * 0.6f;
-            CreatePickup(ctx, ctx.GuardMark, names[i], At(ctx, x, Guard.y + 0.35f, 1.05f), mats[i], shapes[i], new Vector3(0.22f, 0.22f, 0.22f));
+            CreatePickup(ctx, items, names[i], At(ctx, x, Guard.y + 0.35f, 1.05f), mats[i], shapes[i], new Vector3(0.22f, 0.22f, 0.22f), objectNames[i]);
         }
     }
 
     static void PlaceCraftMaterials(Ctx ctx)
     {
-        CreatePickup(ctx, ctx.World, "Stick", At(ctx, Guard.x - 4f, Guard.y + 6f, 0.35f), ctx.Mat["Wood"], PrimitiveType.Cylinder, new Vector3(0.08f, 0.45f, 0.08f));
-        CreatePickup(ctx, ctx.World, "Vine", At(ctx, Guard.x + 4f, Guard.y + 5f, 0.25f), ctx.Mat["Leaf"], PrimitiveType.Capsule, new Vector3(0.12f, 0.35f, 0.12f));
-        CreatePickup(ctx, ctx.World, "Vine", At(ctx, Guard.x - 2f, Guard.y - 5f, 0.25f), ctx.Mat["LeafB"], PrimitiveType.Capsule, new Vector3(0.12f, 0.35f, 0.12f));
+        var items = ctx.RangePost1.Find("Items");
+        CreatePickup(ctx, items, "Stick", At(ctx, Guard.x - 4f, Guard.y + 6f, 0.35f), ctx.Mat["Wood"], PrimitiveType.Cylinder, new Vector3(0.08f, 0.45f, 0.08f), "Item_Stick_1");
+        CreatePickup(ctx, items, "Vine", At(ctx, Guard.x + 4f, Guard.y + 5f, 0.25f), ctx.Mat["Leaf"], PrimitiveType.Capsule, new Vector3(0.12f, 0.35f, 0.12f), "Item_Vine_1");
+        CreatePickup(ctx, items, "Vine", At(ctx, Guard.x - 2f, Guard.y - 5f, 0.25f), ctx.Mat["LeafB"], PrimitiveType.Capsule, new Vector3(0.12f, 0.35f, 0.12f), "Item_Vine_2");
     }
 
     static void CreateTrap(Ctx ctx, Vector2 xz, string name)
     {
         var trap = new GameObject(name);
-        trap.transform.SetParent(ctx.TrapMark, true);
+        trap.transform.SetParent(ctx.World, true);
         trap.transform.position = At(ctx, xz.x, xz.y, 0f);
-        var visual = Child(trap.transform, "Visual");
+        var visual = Child(trap.transform, "Model_Trap");
+        Child(trap.transform, "Items");
         var leaves = SolidMesh(visual, "LeafCover", new Vector3(0f, 0.05f, 0f), new Vector3(2.1f, 0.06f, 2.1f), ctx.Mat["Leaf"], PrimitiveType.Cube);
         SolidMesh(visual, "SpikePit", new Vector3(0f, -0.7f, 0f), new Vector3(1.6f, 1.1f, 1.6f), ctx.Mat["Dirt"], PrimitiveType.Cube);
         SolidMesh(visual, "Spikes", new Vector3(0f, -0.35f, 0f), new Vector3(0.08f, 0.7f, 0.08f), ctx.Mat["Hazard"], PrimitiveType.Cube);
@@ -884,19 +1125,19 @@ public static class Act1SceneBuilder
 
     static void CreateCamp(Ctx ctx)
     {
-        var visual = ctx.CampMark.Find("Visual");
+        var visual = ctx.ArmyCamp1.Find("Model_Fence");
         float y = 0.8f;
-        BoxSegment(ctx.CampMark, "FenceNorth", new Vector3(0f, y, 8f), new Vector3(16f, 1.6f, 0.25f), ctx.Mat["Metal"]);
-        BoxSegment(ctx.CampMark, "FenceWest", new Vector3(-8f, y, 0f), new Vector3(0.25f, 1.6f, 16f), ctx.Mat["Metal"]);
-        BoxSegment(ctx.CampMark, "FenceEast", new Vector3(8f, y, 0f), new Vector3(0.25f, 1.6f, 16f), ctx.Mat["Metal"]);
-        BoxSegment(ctx.CampMark, "FenceSouthA", new Vector3(-5f, y, -8f), new Vector3(6f, 1.6f, 0.25f), ctx.Mat["Metal"]);
-        BoxSegment(ctx.CampMark, "FenceSouthB", new Vector3(5f, y, -8f), new Vector3(6f, 1.6f, 0.25f), ctx.Mat["Metal"]);
+        BoxSegment(visual, "FenceNorth", new Vector3(0f, y, 8f), new Vector3(16f, 1.6f, 0.25f), ctx.Mat["Metal"]);
+        BoxSegment(visual, "FenceWest", new Vector3(-8f, y, 0f), new Vector3(0.25f, 1.6f, 16f), ctx.Mat["Metal"]);
+        BoxSegment(visual, "FenceEast", new Vector3(8f, y, 0f), new Vector3(0.25f, 1.6f, 16f), ctx.Mat["Metal"]);
+        BoxSegment(visual, "FenceSouthA", new Vector3(-5f, y, -8f), new Vector3(6f, 1.6f, 0.25f), ctx.Mat["Metal"]);
+        BoxSegment(visual, "FenceSouthB", new Vector3(5f, y, -8f), new Vector3(6f, 1.6f, 0.25f), ctx.Mat["Metal"]);
         SolidMesh(visual, "Tent", new Vector3(-3f, 1.1f, 2f), new Vector3(3.5f, 1.8f, 2.6f), ctx.Mat["Cloth"], PrimitiveType.Cube);
 
         var fire = new GameObject("Campfire");
-        fire.transform.SetParent(ctx.CampMark, false);
+        fire.transform.SetParent(ctx.ArmyCamp1, false);
         fire.transform.localPosition = new Vector3(1.5f, 0f, -1f);
-        var fireVisual = Child(fire.transform, "Visual");
+        var fireVisual = Child(fire.transform, "Model_Campfire");
         SolidMesh(fireVisual, "Stones", new Vector3(0f, 0.15f, 0f), new Vector3(1.1f, 0.3f, 1.1f), ctx.Mat["Rock"], PrimitiveType.Cylinder);
         var flame = new GameObject("Flame");
         flame.transform.SetParent(fire.transform, false);
@@ -926,10 +1167,11 @@ public static class Act1SceneBuilder
         SetObject(ctx.Campfire, "embers", embers);
         SetObject(ctx.Campfire, "sfx", ctx.Sfx);
 
-        CreatePickup(ctx, ctx.CampMark, "Stick", At(ctx, Camp.x - 2f, Camp.y + 1f, 0.35f), ctx.Mat["Wood"], PrimitiveType.Cylinder, new Vector3(0.08f, 0.45f, 0.08f));
-        CreatePickup(ctx, ctx.CampMark, "Stick", At(ctx, Camp.x + 2.2f, Camp.y - 1f, 0.35f), ctx.Mat["Wood"], PrimitiveType.Cylinder, new Vector3(0.08f, 0.45f, 0.08f));
-        CreatePickup(ctx, ctx.CampMark, "Stick", At(ctx, Camp.x + 0.4f, Camp.y + 2.4f, 0.35f), ctx.Mat["Wood"], PrimitiveType.Cylinder, new Vector3(0.08f, 0.45f, 0.08f));
-        CreatePickup(ctx, ctx.CampMark, "Stick", At(ctx, Camp.x - 1.2f, Camp.y - 2f, 0.35f), ctx.Mat["Wood"], PrimitiveType.Cylinder, new Vector3(0.08f, 0.45f, 0.08f));
+        var items = ctx.ArmyCamp1.Find("Items");
+        CreatePickup(ctx, items, "Stick", At(ctx, Camp.x - 2f, Camp.y + 1f, 0.35f), ctx.Mat["Wood"], PrimitiveType.Cylinder, new Vector3(0.08f, 0.45f, 0.08f), "Item_Stick_1");
+        CreatePickup(ctx, items, "Stick", At(ctx, Camp.x + 2.2f, Camp.y - 1f, 0.35f), ctx.Mat["Wood"], PrimitiveType.Cylinder, new Vector3(0.08f, 0.45f, 0.08f), "Item_Stick_2");
+        CreatePickup(ctx, items, "Stick", At(ctx, Camp.x + 0.4f, Camp.y + 2.4f, 0.35f), ctx.Mat["Wood"], PrimitiveType.Cylinder, new Vector3(0.08f, 0.45f, 0.08f), "Item_Stick_3");
+        CreatePickup(ctx, items, "Stick", At(ctx, Camp.x - 1.2f, Camp.y - 2f, 0.35f), ctx.Mat["Wood"], PrimitiveType.Cylinder, new Vector3(0.08f, 0.45f, 0.08f), "Item_Stick_4");
     }
 
     static void CreateDressing(Ctx ctx)
@@ -959,7 +1201,7 @@ public static class Act1SceneBuilder
                 var bush = new GameObject("Bush");
                 bush.transform.SetParent(ctx.World, true);
                 bush.transform.position = pos;
-                SolidMesh(Child(bush.transform, "Visual"), "Leaves", new Vector3(0f, 0.35f, 0f), new Vector3(0.9f, 0.5f, 0.9f), ctx.Mat["LeafB"], PrimitiveType.Sphere);
+                SolidMesh(Child(bush.transform, "Model_Bush"), "Leaves", new Vector3(0f, 0.35f, 0f), new Vector3(0.9f, 0.5f, 0.9f), ctx.Mat["LeafB"], PrimitiveType.Sphere);
                 bushes++;
             }
             else if (rocks < 8)
@@ -967,7 +1209,7 @@ public static class Act1SceneBuilder
                 var rock = new GameObject("Rock");
                 rock.transform.SetParent(ctx.World, true);
                 rock.transform.position = pos;
-                SolidMesh(Child(rock.transform, "Visual"), "Stone", new Vector3(0f, 0.25f, 0f), new Vector3(0.8f, 0.4f, 0.6f), ctx.Mat["Rock"], PrimitiveType.Cube);
+                SolidMesh(Child(rock.transform, "Model_Rock"), "Stone", new Vector3(0f, 0.25f, 0f), new Vector3(0.8f, 0.4f, 0.6f), ctx.Mat["Rock"], PrimitiveType.Cube);
                 var box = rock.AddComponent<BoxCollider>();
                 box.size = new Vector3(0.8f, 0.4f, 0.6f);
                 box.center = new Vector3(0f, 0.25f, 0f);
@@ -981,7 +1223,7 @@ public static class Act1SceneBuilder
         var tree = new GameObject("Tree");
         tree.transform.SetParent(ctx.World, true);
         tree.transform.position = pos;
-        var visual = Child(tree.transform, "Visual");
+        var visual = Child(tree.transform, "Model_Tree");
         SolidMesh(visual, "Trunk", new Vector3(0f, 1.5f, 0f), new Vector3(0.35f, 1.5f, 0.35f), ctx.Mat["Bark"], PrimitiveType.Cylinder);
         SolidMesh(visual, "Canopy", new Vector3(0f, 3.3f, 0f), new Vector3(1.8f, 1.3f, 1.8f), leaf, PrimitiveType.Sphere);
         var col = tree.AddComponent<CapsuleCollider>();
@@ -1017,10 +1259,16 @@ public static class Act1SceneBuilder
 
     static void CreateDeer(Ctx ctx)
     {
-        var deer = new GameObject("ForestDeer");
-        deer.transform.SetParent(ctx.World, true);
-        deer.transform.position = At(ctx, Hunt.x + 2f, Hunt.y - 2f, 0f);
-        var visual = Child(deer.transform, "Visual");
+        CreateDeerAt(ctx, "Deer1", new Vector2(2f, -2f), true);
+        CreateDeerAt(ctx, "Deer2", new Vector2(-3.5f, 3f), false);
+    }
+
+    static void CreateDeerAt(Ctx ctx, string name, Vector2 offset, bool wireToFlow)
+    {
+        var deer = new GameObject(name);
+        deer.transform.SetParent(ctx.Wildlife, true);
+        deer.transform.position = At(ctx, Hunt.x + offset.x, Hunt.y + offset.y, 0f);
+        var visual = Child(deer.transform, "Model_Deer");
         SolidMesh(visual, "Body", new Vector3(0f, 0.85f, 0f), new Vector3(0.45f, 0.7f, 1.1f), ctx.Mat["Deer"], PrimitiveType.Capsule);
         SolidMesh(visual, "Head", new Vector3(0f, 1.15f, 0.55f), new Vector3(0.28f, 0.28f, 0.4f), ctx.Mat["Deer"], PrimitiveType.Sphere);
         var body = deer.AddComponent<CapsuleCollider>();
@@ -1038,11 +1286,11 @@ public static class Act1SceneBuilder
         if (NavMesh.SamplePosition(deer.transform.position, out NavMeshHit hit, 8f, NavMesh.AllAreas))
             agent.Warp(hit.position);
 
-        var meat = CreatePickup(ctx, deer.transform, "Raw Meat", deer.transform.position + new Vector3(0.4f, 0.3f, 0f), ctx.Mat["Meat"], PrimitiveType.Sphere, new Vector3(0.28f, 0.18f, 0.22f));
+        var meat = CreatePickup(ctx, deer.transform, "Raw Meat", deer.transform.position + new Vector3(0.4f, 0.3f, 0f), ctx.Mat["Meat"], PrimitiveType.Sphere, new Vector3(0.28f, 0.18f, 0.22f), "Item_RawMeat");
         meat.SetActive(false);
 
-        ctx.Deer = deer.AddComponent<ForestAnimalAI>();
-        var so = new SerializedObject(ctx.Deer);
+        var ai = deer.AddComponent<ForestAnimalAI>();
+        var so = new SerializedObject(ai);
         so.FindProperty("rawMeat").objectReferenceValue = meat;
         so.FindProperty("huntPrompt").objectReferenceValue = ctx.HuntPrompt;
         so.FindProperty("sfx").objectReferenceValue = ctx.Sfx;
@@ -1051,6 +1299,9 @@ public static class Act1SceneBuilder
         for (int i = 0; i < ctx.Waypoints.Length; i++)
             points.GetArrayElementAtIndex(i).objectReferenceValue = ctx.Waypoints[i];
         so.ApplyModifiedPropertiesWithoutUndo();
+
+        if (wireToFlow)
+            ctx.Deer = ai;
     }
 
     static void Wire(Ctx ctx)
@@ -1102,7 +1353,7 @@ public static class Act1SceneBuilder
         map.FindProperty("worldMin").vector2Value = Vector2.zero;
         map.FindProperty("worldMax").vector2Value = new Vector2(WorldSize, WorldSize);
         var markers = map.FindProperty("markers");
-        string[] labels = { "Crash Site", "Guard Post", "Supply Rations", "Hunting Ground", "Trap Danger Zone", "Army Camp" };
+        string[] labels = { "Crash Start", "Range Post 1", "Supply Rations", "Wildlife", "Trap Pits", "Army Camp 1" };
         Transform[] targets = { ctx.CrashMark, ctx.GuardMark, ctx.RationMark, ctx.HuntMark, ctx.TrapMark, ctx.CampMark };
         Color[] colors =
         {
@@ -1157,12 +1408,12 @@ public static class Act1SceneBuilder
         flow.ApplyModifiedPropertiesWithoutUndo();
     }
 
-    static GameObject CreatePickup(Ctx ctx, Transform parent, string itemName, Vector3 world, Material mat, PrimitiveType shape, Vector3 scale)
+    static GameObject CreatePickup(Ctx ctx, Transform parent, string itemName, Vector3 world, Material mat, PrimitiveType shape, Vector3 scale, string objectName = null)
     {
-        var go = new GameObject(itemName);
+        var go = new GameObject(objectName ?? ("Item_" + SanitizeName(itemName)));
         go.transform.position = world;
         go.transform.SetParent(parent, true);
-        var visual = Child(go.transform, "Visual");
+        var visual = Child(go.transform, "Model_Mesh");
         SolidMesh(visual, "Mesh", Vector3.zero, scale, mat, shape);
         var box = go.AddComponent<BoxCollider>();
         box.size = new Vector3(Mathf.Max(0.35f, scale.x), Mathf.Max(0.35f, scale.y), Mathf.Max(0.35f, scale.z));
@@ -1268,7 +1519,7 @@ public static class Act1SceneBuilder
         var go = new GameObject(name);
         go.transform.SetParent(parent, false);
         go.transform.localPosition = localPos;
-        var visual = Child(go.transform, "Visual");
+        var visual = Child(go.transform, "Model_Segment");
         SolidMesh(visual, "Mesh", Vector3.zero, size, mat, PrimitiveType.Cube);
         var box = go.AddComponent<BoxCollider>();
         box.size = size;
@@ -1451,10 +1702,10 @@ public static class Act1SceneBuilder
         if (prefab == null)
             return CreatePickup(ctx, parent, itemName, world, fallbackMat, fallbackShape, new Vector3(targetSize, targetSize, targetSize));
 
-        var go = new GameObject(itemName);
+        var go = new GameObject("Item_" + SanitizeName(itemName));
         go.transform.position = world;
         go.transform.SetParent(parent, true);
-        var visual = Child(go.transform, "Visual");
+        var visual = Child(go.transform, "Model_Mesh");
         var model = (GameObject)PrefabUtility.InstantiatePrefab(prefab, visual);
         var renderers = model.GetComponentsInChildren<Renderer>(true);
         if (renderers.Length > 0)

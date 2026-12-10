@@ -140,7 +140,7 @@ public class MissionFlowManager : MonoBehaviour
 
         if (_splintCrafted)
         {
-            objectiveManager.SetObjective("Objective: Follow the trail to the Guard Post and find a Machete");
+            objectiveManager.SetObjective("Objective: Follow the trail to Range Post 1 and find a Machete");
             return;
         }
 

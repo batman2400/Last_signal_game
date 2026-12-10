@@ -5,7 +5,7 @@ using UnityEngine.SceneManagement;
 
 public class GameStateManager : MonoBehaviour
 {
-    public const string Act1Scene = "Act1_Forest";
+    public const string Act1Scene = "Island_Act1";
     public const string Act2Scene = "Act2_University";
     public const string Act3Scene = "Act3_Ambush";
     public const string Act4Scene = "Act4_Endgame";

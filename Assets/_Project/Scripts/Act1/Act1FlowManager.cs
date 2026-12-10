@@ -266,7 +266,7 @@ public class Act1FlowManager : MonoBehaviour
             return;
 
         objectives.SetAll(
-            "Objective: Search the nearby Guard Post for supplies",
+            "Objective: Search the nearby Range Post 1 for supplies",
             "Status: Broken Arm (Sprint Disabled)",
             string.Empty);
     }
@@ -325,7 +325,7 @@ public class Act1FlowManager : MonoBehaviour
             return;
 
         objectives.SetAll(
-            "Objective: Reach the Army Camp and light a campfire with 3 Sticks",
+            "Objective: Reach Army Camp 1 and light a campfire with 3 Sticks",
             "Status: Night is falling",
             "Stay out of the trap pits");
     }
@@ -335,7 +335,7 @@ public class Act1FlowManager : MonoBehaviour
         if (_phase == Phase.Done || objectives == null || _phase == Phase.Camp)
             return;
 
-        objectives.SetHint("Night has fallen. Hunt, then reach the Army Camp.");
+        objectives.SetHint("Night has fallen. Hunt, then reach Army Camp 1.");
     }
 
     private void HandleCampfire()

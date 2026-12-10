@@ -68,6 +68,10 @@ public static class Act2SceneBuilder
         public UniversityEntrance Entrance;
         public CommsControlTerminal Comms;
         public Light[] InteriorLights;
+        public Transform Zones;
+        public Transform MaintenanceShed1;
+        public Transform Lab1;
+        public Transform CommsRoom;
         public Transform TrailMark;
         public Transform ShedMark;
         public Transform GenMark;
@@ -97,7 +101,7 @@ public static class Act2SceneBuilder
             ctx.Mat = CreateMaterials();
 
             EditorUtility.DisplayProgressBar("Last Signal", "Lighting, player, HUD", 0.25f);
-            ctx.World = new GameObject("World").transform;
+            ctx.World = new GameObject("Act2_University").transform;
             CreateLighting(ctx);
             CreateSystems(ctx);
             CreatePlayer(ctx);
@@ -108,6 +112,9 @@ public static class Act2SceneBuilder
             CreateSheds(ctx);
             CreateUniversity(ctx);
             Wire(ctx);
+
+            EditorUtility.DisplayProgressBar("Last Signal", "Exporting location prefabs", 0.85f);
+            ExportPrefabs(ctx);
 
             EditorUtility.DisplayProgressBar("Last Signal", "Saving Act 2", 0.9f);
             EditorSceneManager.MarkSceneDirty(scene);
@@ -132,6 +139,7 @@ public static class Act2SceneBuilder
         EnsureFolder(MatDir);
         EnsureFolder("Assets/_Project/Settings");
         EnsureFolder("Assets/_Project/Scenes");
+        EnsureProjectFolders();
         DeleteAsset(ScenePath);
         DeleteAsset(VolumePath);
         DeleteAsset(ParticleMatPath);
@@ -157,10 +165,185 @@ public static class Act2SceneBuilder
         AssetDatabase.CreateFolder(parent, leaf);
     }
 
+    static void EnsureProjectFolders()
+    {
+        string[] folders =
+        {
+            "Assets/_Project/Prefabs/Act1/RangePost1",
+            "Assets/_Project/Prefabs/Act1/ArmyCamp1",
+            "Assets/_Project/Prefabs/Act1/TrapPit",
+            "Assets/_Project/Prefabs/Act1/CrashStart",
+            "Assets/_Project/Prefabs/Act1/Rations1",
+            "Assets/_Project/Prefabs/Act1/Wildlife",
+            "Assets/_Project/Prefabs/Act2/MaintenanceShed1",
+            "Assets/_Project/Prefabs/Act2/University",
+            "Assets/_Project/Prefabs/Act2/Generator",
+            "Assets/_Project/Prefabs/Act3/RangePost2",
+            "Assets/_Project/Prefabs/Act3/CrashSite",
+            "Assets/_Project/Prefabs/Act3/NightCamp",
+            "Assets/_Project/Prefabs/Act3/Blockers",
+            "Assets/_Project/Prefabs/Act4/WeaponsDepot",
+            "Assets/_Project/Prefabs/Act4/BossArena",
+            "Assets/_Project/Prefabs/Shared/Items",
+            "Assets/_Project/Prefabs/Shared/Weapons",
+            "Assets/_Project/Prefabs/Shared/Enemies",
+            "Assets/_Project/Art/Act1/RangePost1",
+            "Assets/_Project/Art/Act2/University",
+            "Assets/_Project/Art/Act3/CrashSite",
+            "Assets/_Project/Art/Act4/WeaponsDepot"
+        };
+        for (int i = 0; i < folders.Length; i++)
+            EnsureFolder(folders[i]);
+    }
+
     static void DeleteAsset(string path)
     {
         if (AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(path) != null)
             AssetDatabase.DeleteAsset(path);
+    }
+
+    static void ExportPrefabs(Ctx ctx)
+    {
+        try
+        {
+            ExportItemPrefabs(ctx.MaintenanceShed1, "Assets/_Project/Prefabs/Act2/MaintenanceShed1");
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            NestItemPrefabs(ctx.MaintenanceShed1, "Assets/_Project/Prefabs/Act2/MaintenanceShed1");
+
+            ExportLocationPrefab(ctx.MaintenanceShed1, "Assets/_Project/Prefabs/Act2/MaintenanceShed1/PF_MaintenanceShed1.prefab");
+            ExportLocationPrefab(ctx.University, "Assets/_Project/Prefabs/Act2/University/PF_University.prefab");
+            ExportLocationPrefab(ctx.Lab1, "Assets/_Project/Prefabs/Act2/University/PF_Lab1.prefab");
+            ExportLocationPrefab(ctx.CommsRoom, "Assets/_Project/Prefabs/Act2/University/PF_CommsRoom.prefab");
+            var generator = ctx.World.Find("Generator");
+            if (generator != null)
+                ExportLocationPrefab(generator, "Assets/_Project/Prefabs/Act2/Generator/PF_Generator.prefab");
+            var shed = ctx.World.Find("GeneratorShed");
+            if (shed != null)
+                ExportLocationPrefab(shed, "Assets/_Project/Prefabs/Act2/Generator/PF_GeneratorShed.prefab");
+            for (int i = 1; i <= 3; i++)
+            {
+                var cell = ctx.World.Find("Cell" + i);
+                if (cell != null)
+                    ExportLocationPrefab(cell, "Assets/_Project/Prefabs/Act2/University/PF_Cell" + i + ".prefab");
+            }
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning("Act 2 prefab export skipped: " + ex.Message);
+        }
+    }
+
+    static void ExportLocationPrefab(Transform root, string path)
+    {
+        if (root == null)
+            return;
+        EnsureFolder(Path.GetDirectoryName(path).Replace('\\', '/'));
+        var localPos = root.localPosition;
+        var localRot = root.localRotation;
+        root.localPosition = Vector3.zero;
+        root.localRotation = Quaternion.identity;
+        try
+        {
+            if (PrefabUtility.IsPartOfPrefabInstance(root.gameObject))
+                PrefabUtility.SaveAsPrefabAsset(root.gameObject, path);
+            else
+                PrefabUtility.SaveAsPrefabAssetAndConnect(root.gameObject, path, InteractionMode.AutomatedAction);
+        }
+        finally
+        {
+            root.localPosition = localPos;
+            root.localRotation = localRot;
+        }
+    }
+
+    static void ExportItemPrefabs(Transform locationRoot, string locationFolder)
+    {
+        var items = locationRoot.Find("Items");
+        if (items == null)
+            return;
+        for (int i = 0; i < items.childCount; i++)
+        {
+            var item = items.GetChild(i);
+            var pickup = item.GetComponent<PickupItem>();
+            if (pickup == null)
+                continue;
+            string itemName = ReadItemName(pickup);
+            bool shared = IsSharedItem(itemName);
+            string folder = shared ? "Assets/_Project/Prefabs/Shared/Items" : locationFolder;
+            string path = folder + "/PF_Item_" + SanitizeName(itemName) + ".prefab";
+            EnsureFolder(folder);
+            var copy = UnityEngine.Object.Instantiate(item.gameObject);
+            copy.name = item.name;
+            copy.transform.SetParent(null, false);
+            PrefabUtility.SaveAsPrefabAsset(copy, path);
+            UnityEngine.Object.DestroyImmediate(copy);
+        }
+    }
+
+    static void NestItemPrefabs(Transform locationRoot, string locationFolder)
+    {
+        var items = locationRoot.Find("Items");
+        if (items == null)
+            return;
+        for (int i = items.childCount - 1; i >= 0; i--)
+        {
+            var item = items.GetChild(i);
+            var pickup = item.GetComponent<PickupItem>();
+            if (pickup == null)
+                continue;
+            string itemName = ReadItemName(pickup);
+            bool shared = IsSharedItem(itemName);
+            string folder = shared ? "Assets/_Project/Prefabs/Shared/Items" : locationFolder;
+            string path = folder + "/PF_Item_" + SanitizeName(itemName) + ".prefab";
+            var asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if (asset == null)
+                continue;
+            var instance = (GameObject)PrefabUtility.InstantiatePrefab(asset, items);
+            instance.name = item.name;
+            instance.transform.localPosition = item.localPosition;
+            instance.transform.localRotation = item.localRotation;
+            instance.transform.localScale = item.localScale;
+            UnityEngine.Object.DestroyImmediate(item.gameObject);
+        }
+    }
+
+    static string ReadItemName(PickupItem pickup)
+    {
+        var so = new SerializedObject(pickup);
+        var prop = so.FindProperty("itemName");
+        return prop != null ? prop.stringValue : pickup.gameObject.name;
+    }
+
+    static bool IsSharedItem(string itemName)
+    {
+        switch (itemName)
+        {
+            case "Water Bottle":
+            case "Painkillers":
+            case "Chocolates":
+            case "Stick":
+            case "Vine":
+            case "Canned Rations":
+            case "Raw Meat":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    static string SanitizeName(string value)
+    {
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < value.Length; i++)
+        {
+            if (char.IsLetterOrDigit(value[i]))
+                sb.Append(value[i]);
+        }
+        return sb.ToString();
     }
 
     static TMP_FontAsset FindFont()
@@ -409,6 +592,9 @@ public static class Act2SceneBuilder
 
     static void CreateApproach(Ctx ctx)
     {
+        ctx.Zones = new GameObject("_Zones").transform;
+        ctx.Zones.SetParent(ctx.World, false);
+
         Wall(ctx.World, "Ground", new Vector3(0f, -0.5f, 55f), new Vector3(90f, 1f, 150f), ctx.Mat["Concrete"]);
 
         Decal(ctx.World, "ApproachTrail", new Vector3(0f, 0.02f, 22f), new Vector3(5.4f, 0.03f, 40f), ctx.Mat["Trail"], 0f);
@@ -435,25 +621,30 @@ public static class Act2SceneBuilder
         Column(ctx, new Vector3(4.8f, 0f, 43.6f));
         PointLight(ctx.World, "EntranceLamp", new Vector3(0f, 4.7f, 44.2f), new Color(0.7f, 0.78f, 0.9f), 1.3f, 11f, true);
 
-        ctx.TrailMark = Marker(ctx, "ApproachTrail", new Vector3(0f, 1f, 14f));
-        ctx.EntranceMark = Marker(ctx, "UniversityEntranceMark", new Vector3(0f, 1f, 44f));
-        ctx.CrashMark = Marker(ctx, "CrashSiteWaypoint", new Vector3(-22f, 1f, -8f));
+        ctx.TrailMark = Marker(ctx, "Zone_ApproachTrail", new Vector3(0f, 1f, 14f));
+        ctx.EntranceMark = Marker(ctx, "Zone_UniversityEntrance", new Vector3(0f, 1f, 44f));
+        ctx.CrashMark = Marker(ctx, "Zone_CrashSite", new Vector3(-22f, 1f, -8f));
+        ctx.ShedMark = Marker(ctx, "Zone_MaintenanceShed1", new Vector3(-16f, 1f, 24f));
+        ctx.GenMark = Marker(ctx, "Zone_Generator", new Vector3(16f, 1f, 24f));
+        ctx.LabMark = Marker(ctx, "Zone_Lab1", new Vector3(10.5f, 1f, 72f));
+        ctx.PrisonMark = Marker(ctx, "Zone_PrisonCells", new Vector3(0.2f, 1f, 89f));
+        ctx.CommsMark = Marker(ctx, "Zone_CommsRoom", new Vector3(0f, 1f, 103.5f));
     }
 
     static void CreateSheds(Ctx ctx)
     {
-        BuildShed(ctx, "MaintenanceShed", -16f, 24f, true);
-        var fuel = CreatePickup(ctx, ctx.World, "Fuel Can", new Vector3(-14.4f, 0.45f, 24f), ctx.Mat["Red"], PrimitiveType.Cube, new Vector3(0.38f, 0.52f, 0.26f));
-        var fuelVisual = fuel.transform.Find("Visual");
+        ctx.MaintenanceShed1 = BuildShed(ctx, "MaintenanceShed1", -16f, 24f, true);
+        var items = ctx.MaintenanceShed1.Find("Items");
+        var fuel = CreatePickup(ctx, items, "Fuel Can", new Vector3(-14.4f, 0.45f, 24f), ctx.Mat["Red"], PrimitiveType.Cube, new Vector3(0.38f, 0.52f, 0.26f), "Item_FuelCan");
+        var fuelVisual = fuel.transform.Find("Model_Mesh");
         SolidMesh(fuelVisual, "Handle", new Vector3(0f, 0.34f, 0f), new Vector3(0.16f, 0.1f, 0.16f), ctx.Mat["Dark"], PrimitiveType.Cube);
-        ctx.ShedMark = Marker(ctx, "MaintenanceShedMark", new Vector3(-16f, 1f, 24f));
+        CreateTrigger(ctx.MaintenanceShed1, "Trigger_Enter");
 
         BuildShed(ctx, "GeneratorShed", 16f, 24f, false);
         CreateGenerator(ctx, new Vector3(14.3f, 0f, 24f));
-        ctx.GenMark = Marker(ctx, "BackupGeneratorMark", new Vector3(16f, 1f, 24f));
     }
 
-    static void BuildShed(Ctx ctx, string name, float cx, float cz, bool openingOnMaxX)
+    static Transform BuildShed(Ctx ctx, string name, float cx, float cz, bool openingOnMaxX)
     {
         var root = new GameObject(name).transform;
         root.SetParent(ctx.World, false);
@@ -482,6 +673,8 @@ public static class Act2SceneBuilder
 
         Wall(root, "Roof", new Vector3(cx, 3.52f, cz), new Vector3(hx * 2f + 0.4f, 0.24f, hz * 2f + 0.4f), ctx.Mat["Wood"]);
         PointLight(root, "ShedPractical", new Vector3(cx, 2.7f, cz), new Color(1f, 0.78f, 0.45f), 0.75f, 7f, true);
+        Child(root, "Items");
+        return root;
     }
 
     static void CreateGenerator(Ctx ctx, Vector3 pos)
@@ -489,7 +682,8 @@ public static class Act2SceneBuilder
         var go = new GameObject("Generator");
         go.transform.SetParent(ctx.World, false);
         go.transform.position = pos;
-        var visual = Child(go.transform, "Visual");
+        Child(go.transform, "Items");
+        var visual = Child(go.transform, "Model_Generator");
         SolidMesh(visual, "Body", new Vector3(0f, 0.55f, 0f), new Vector3(1.3f, 0.9f, 0.8f), ctx.Mat["Metal"], PrimitiveType.Cube);
         var bulb = SolidMesh(visual, "Indicator", new Vector3(0f, 1.15f, 0.28f), new Vector3(0.18f, 0.18f, 0.18f), ctx.Mat["Amber"], PrimitiveType.Sphere);
         var box = go.AddComponent<BoxCollider>();
@@ -515,6 +709,7 @@ public static class Act2SceneBuilder
         var uni = new GameObject("University").transform;
         uni.SetParent(ctx.World, false);
         ctx.University = uni;
+        Child(uni, "Items");
 
         const float t = 0.45f;
         const float h = 7.2f;
@@ -546,7 +741,7 @@ public static class Act2SceneBuilder
     {
         var go = new GameObject("UniversityEntrance");
         go.transform.SetParent(uni, false);
-        var visual = Child(go.transform, "Visual");
+        var visual = Child(go.transform, "Model_Doors");
         var left = new GameObject("LeftHinge").transform;
         left.SetParent(visual, false);
         left.localPosition = new Vector3(-Gap, 1.62f, South);
@@ -583,7 +778,7 @@ public static class Act2SceneBuilder
         var go = new GameObject("PowerSwitch");
         go.transform.SetParent(uni, false);
         go.transform.position = new Vector3(9.2f, 0f, 45.62f);
-        var visual = Child(go.transform, "Visual");
+        var visual = Child(go.transform, "Model_Switch");
         SolidMesh(visual, "Plate", new Vector3(0f, 1.35f, 0f), new Vector3(0.7f, 0.9f, 0.12f), ctx.Mat["MetalDark"], PrimitiveType.Cube);
         var lever = new GameObject("Lever").transform;
         lever.SetParent(visual, false);
@@ -614,9 +809,9 @@ public static class Act2SceneBuilder
         GapWallX(uni, "PrisonSouth", 80f, y, h, t, -17.6f, 17.6f, -Gap, Gap, ctx.Mat["Interior"]);
         Wall(uni, "PrisonEast", new Vector3(4f, y, 89f), new Vector3(t, h, 18.4f), ctx.Mat["Interior"]);
 
-        CreateCell(uni, "Cell_1", 81.2f, ctx);
-        CreateCell(uni, "Cell_2", 85.6f, ctx);
-        CreateCell(uni, "Cell_3", 90f, ctx);
+        CreateCell(ctx.World, "Cell1", 81.2f, ctx);
+        CreateCell(ctx.World, "Cell2", 85.6f, ctx);
+        CreateCell(ctx.World, "Cell3", 90f, ctx);
         Wall(uni, "CellSealA", new Vector3(-3.55f, y, 80.75f), new Vector3(0.2f, h, 0.9f), ctx.Mat["Bar"]);
         Wall(uni, "CellSealB", new Vector3(-3.55f, y, 85.15f), new Vector3(0.2f, h, 0.9f), ctx.Mat["Bar"]);
         Wall(uni, "CellSealC", new Vector3(-3.55f, y, 89.55f), new Vector3(0.2f, h, 0.9f), ctx.Mat["Bar"]);
@@ -639,22 +834,18 @@ public static class Act2SceneBuilder
         ctx.InteriorLights = lights.ToArray();
 
         CreateBlood(ctx, uni);
-        CreateLab(ctx, uni);
+        CreateLab(ctx, ctx.World);
         CreatePrisonStory(ctx, uni);
-        CreateComms(ctx, uni);
-
-        ctx.LabMark = Marker(ctx, "LabWingMark", new Vector3(10.5f, 1f, 72f));
-        ctx.PrisonMark = Marker(ctx, "PrisonWingMark", new Vector3(0.2f, 1f, 89f));
-        ctx.CommsMark = Marker(ctx, "CommsMark", new Vector3(0f, 1f, 103.5f));
+        CreateComms(ctx, ctx.World);
     }
 
     static void CreateBlood(Ctx ctx, Transform uni)
     {
-        var go = new GameObject("CorridorBloodTrail");
+        var go = new GameObject("Trigger_BloodTrail");
         go.transform.SetParent(uni, false);
         go.transform.position = new Vector3(0f, 0f, 72f);
         go.layer = 2;
-        var visual = Child(go.transform, "Visual");
+        var visual = Child(go.transform, "Model_BloodTrail");
         float[] z = { -6f, -3.2f, -0.4f, 2.2f, 5.1f };
         float[] x = { -0.4f, 0.35f, -0.2f, 0.45f, -0.15f };
         for (int i = 0; i < z.Length; i++)
@@ -678,6 +869,12 @@ public static class Act2SceneBuilder
 
     static void CreateLab(Ctx ctx, Transform uni)
     {
+        var lab = new GameObject("Lab1").transform;
+        lab.SetParent(uni, false);
+        lab.position = new Vector3(10.5f, 0f, 71.5f);
+        ctx.Lab1 = lab;
+        Child(lab, "Items");
+
         Vector3[] tanks =
         {
             new Vector3(8f, 0f, 67.3f),
@@ -687,10 +884,10 @@ public static class Act2SceneBuilder
         };
         for (int i = 0; i < tanks.Length; i++)
         {
-            var tank = new GameObject("ContainmentTank_" + (i + 1));
-            tank.transform.SetParent(uni, false);
+            var tank = new GameObject("Model_Tank_" + (i + 1));
+            tank.transform.SetParent(lab, true);
             tank.transform.position = tanks[i];
-            var visual = Child(tank.transform, "Visual");
+            var visual = Child(tank.transform, "Model_TankBody");
             SolidMesh(visual, "Pod", new Vector3(0f, 1.15f, 0f), new Vector3(1.15f, 1.15f, 1.15f), ctx.Mat["Tank"], PrimitiveType.Cylinder);
             SolidMesh(visual, "ShardA", new Vector3(0.7f, 0.4f, 0.35f), new Vector3(0.45f, 0.08f, 0.28f), ctx.Mat["Glass"], PrimitiveType.Cube).transform.localRotation = Quaternion.Euler(0f, 20f, 55f);
             SolidMesh(visual, "ShardB", new Vector3(-0.45f, 0.25f, -0.55f), new Vector3(0.35f, 0.06f, 0.22f), ctx.Mat["Glass"], PrimitiveType.Cube).transform.localRotation = Quaternion.Euler(10f, -15f, 40f);
@@ -700,9 +897,9 @@ public static class Act2SceneBuilder
             cap.radius = 0.62f;
         }
 
-        var go = new GameObject("BrokenContainmentLab");
-        go.transform.SetParent(uni, false);
-        go.transform.position = new Vector3(10.5f, 0f, 71.5f);
+        var go = new GameObject("Trigger_Enter");
+        go.transform.SetParent(lab, false);
+        go.transform.localPosition = Vector3.zero;
         go.layer = 2;
         var box = go.AddComponent<BoxCollider>();
         box.isTrigger = true;
@@ -722,7 +919,7 @@ public static class Act2SceneBuilder
 
     static void CreatePrisonStory(Ctx ctx, Transform uni)
     {
-        var go = new GameObject("PrisonCellsBlock");
+        var go = new GameObject("Trigger_PrisonCells");
         go.transform.SetParent(uni, false);
         go.transform.position = new Vector3(0.2f, 0f, 89f);
         go.layer = 2;
@@ -748,7 +945,8 @@ public static class Act2SceneBuilder
         float zc = (zMin + zMax) * 0.5f;
         var cell = new GameObject(name);
         cell.transform.SetParent(parent, false);
-        var visual = Child(cell.transform, "Visual");
+        Child(cell.transform, "Items");
+        var visual = Child(cell.transform, "Model_Cell");
         for (int i = 0; i < 8; i++)
         {
             float z = Mathf.Lerp(zMin + 0.18f, zMax - 0.18f, i / 7f);
@@ -766,10 +964,12 @@ public static class Act2SceneBuilder
 
     static void CreateComms(Ctx ctx, Transform uni)
     {
-        var go = new GameObject("CommsConsole");
+        var go = new GameObject("CommsRoom");
         go.transform.SetParent(uni, false);
         go.transform.position = new Vector3(0f, 0f, 105.2f);
-        var visual = Child(go.transform, "Visual");
+        ctx.CommsRoom = go.transform;
+        Child(go.transform, "Items");
+        var visual = Child(go.transform, "Model_Console");
         SolidMesh(visual, "Desk", new Vector3(0f, 0.5f, 0f), new Vector3(2.4f, 1f, 0.8f), ctx.Mat["MetalDark"], PrimitiveType.Cube);
         SolidMesh(visual, "MonitorL", new Vector3(-0.55f, 1.25f, 0.05f), new Vector3(0.7f, 0.5f, 0.08f), ctx.Mat["Dark"], PrimitiveType.Cube);
         SolidMesh(visual, "MonitorR", new Vector3(0.55f, 1.25f, 0.05f), new Vector3(0.7f, 0.5f, 0.08f), ctx.Mat["Dark"], PrimitiveType.Cube);
@@ -799,6 +999,8 @@ public static class Act2SceneBuilder
         so.FindProperty("sparkLight").objectReferenceValue = sparkLight;
         so.FindProperty("sparks").objectReferenceValue = sparks;
         so.ApplyModifiedPropertiesWithoutUndo();
+
+        CreateTrigger(go.transform, "Trigger_Enter");
     }
 
     static void Wire(Ctx ctx)
@@ -831,12 +1033,12 @@ public static class Act2SceneBuilder
         string[] labels =
         {
             "Approach Trail",
-            "Maintenance Shed (Fuel)",
-            "Backup Generator",
+            "Maintenance Shed 1 (Fuel)",
+            "Generator",
             "University Entrance",
-            "Lab Wing",
-            "Prison Wing",
-            "Comms Control Center",
+            "Lab 1",
+            "Prison Cells",
+            "Comms Room",
             CommsControlTerminal.CrashMarkerLabel
         };
         Transform[] targets =
@@ -909,7 +1111,7 @@ public static class Act2SceneBuilder
 
     static int AddBuildScene()
     {
-        const string act1 = "Assets/_Project/Scenes/Act1_Forest.unity";
+        const string act1 = "Assets/_Project/Scenes/Island_Act1.unity";
         var scenes = new List<EditorBuildSettingsScene>();
         foreach (var scene in EditorBuildSettings.scenes)
         {
@@ -950,7 +1152,7 @@ public static class Act2SceneBuilder
         var go = new GameObject(name);
         go.transform.SetParent(parent, false);
         go.transform.localPosition = center;
-        var visual = Child(go.transform, "Visual");
+        var visual = Child(go.transform, "Model_Mesh");
         SolidMesh(visual, "Mesh", Vector3.zero, size, mat, PrimitiveType.Cube);
         var box = go.AddComponent<BoxCollider>();
         box.size = size;
@@ -963,7 +1165,7 @@ public static class Act2SceneBuilder
         go.transform.SetParent(parent, false);
         go.transform.localPosition = pos;
         go.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
-        var visual = Child(go.transform, "Visual");
+        var visual = Child(go.transform, "Model_Mesh");
         SolidMesh(visual, "Mesh", Vector3.zero, scale, mat, PrimitiveType.Cube);
     }
 
@@ -972,7 +1174,7 @@ public static class Act2SceneBuilder
         var go = new GameObject("Tree");
         go.transform.SetParent(ctx.World, false);
         go.transform.position = pos;
-        var visual = Child(go.transform, "Visual");
+        var visual = Child(go.transform, "Model_Mesh");
         SolidMesh(visual, "Trunk", new Vector3(0f, 2.2f, 0f), new Vector3(0.45f, 2.2f, 0.45f), ctx.Mat["Bark"], PrimitiveType.Cylinder);
         SolidMesh(visual, "Canopy", new Vector3(0f, 4.8f, 0f), new Vector3(2.4f, 1.8f, 2.4f), ctx.Mat["Leaf"], PrimitiveType.Sphere);
         var col = go.AddComponent<CapsuleCollider>();
@@ -986,7 +1188,7 @@ public static class Act2SceneBuilder
         var go = new GameObject("Rock");
         go.transform.SetParent(ctx.World, false);
         go.transform.position = pos;
-        var visual = Child(go.transform, "Visual");
+        var visual = Child(go.transform, "Model_Mesh");
         SolidMesh(visual, "Mesh", Vector3.zero, new Vector3(0.9f, 0.55f, 0.7f), ctx.Mat["Rock"], PrimitiveType.Sphere);
         var sphere = go.AddComponent<SphereCollider>();
         sphere.radius = 0.42f;
@@ -997,7 +1199,7 @@ public static class Act2SceneBuilder
         var go = new GameObject("Column");
         go.transform.SetParent(ctx.World, false);
         go.transform.position = pos;
-        var visual = Child(go.transform, "Visual");
+        var visual = Child(go.transform, "Model_Mesh");
         SolidMesh(visual, "Shaft", new Vector3(0f, 3f, 0f), new Vector3(0.55f, 3f, 0.55f), ctx.Mat["Facade"], PrimitiveType.Cylinder);
         var col = go.AddComponent<CapsuleCollider>();
         col.center = new Vector3(0f, 3f, 0f);
@@ -1008,9 +1210,16 @@ public static class Act2SceneBuilder
     static Transform Marker(Ctx ctx, string name, Vector3 pos)
     {
         var go = new GameObject(name);
-        go.transform.SetParent(ctx.World, false);
+        go.transform.SetParent(ctx.Zones, false);
         go.transform.position = pos;
         return go.transform;
+    }
+
+    static void CreateTrigger(Transform parent, string name)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = Vector3.zero;
     }
 
     static Light PointLight(Transform parent, string name, Vector3 pos, Color color, float intensity, float range, bool enabled)
@@ -1043,12 +1252,12 @@ public static class Act2SceneBuilder
         box.size = size;
     }
 
-    static GameObject CreatePickup(Ctx ctx, Transform parent, string itemName, Vector3 world, Material mat, PrimitiveType shape, Vector3 scale)
+    static GameObject CreatePickup(Ctx ctx, Transform parent, string itemName, Vector3 world, Material mat, PrimitiveType shape, Vector3 scale, string objectName = null)
     {
-        var go = new GameObject(itemName);
+        var go = new GameObject(objectName ?? itemName);
         go.transform.SetParent(parent, false);
         go.transform.position = world;
-        var visual = Child(go.transform, "Visual");
+        var visual = Child(go.transform, "Model_Mesh");
         SolidMesh(visual, "Mesh", Vector3.zero, scale, mat, shape);
         var box = go.AddComponent<BoxCollider>();
         box.size = new Vector3(Mathf.Max(0.4f, scale.x), Mathf.Max(0.4f, scale.y), Mathf.Max(0.4f, scale.z));
@@ -1125,7 +1334,7 @@ public static class Act2SceneBuilder
         go.transform.SetParent(parent, false);
         go.transform.localPosition = pos;
         go.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
-        var visual = Child(go.transform, "Visual");
+        var visual = Child(go.transform, "Model_Mesh");
         var tmpGo = new GameObject("Letters");
         tmpGo.transform.SetParent(visual, false);
         var tmp = tmpGo.AddComponent<TextMeshPro>();

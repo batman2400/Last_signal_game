@@ -35,7 +35,12 @@ public class FlashlightController : MonoBehaviour
     {
         if (spotlight == null || Time.timeScale <= 0f)
             return;
-        if (Act2FlowManager.BlocksGameplay || Act2FlowManager.MapIsOpen)
+        if (Act2FlowManager.BlocksGameplay
+            || Act2FlowManager.MapIsOpen
+            || Act3FlowManager.BlocksGameplay
+            || Act3FlowManager.MapIsOpen
+            || Act4FlowManager.BlocksGameplay
+            || Act4FlowManager.MapIsOpen)
             return;
 
         var keyboard = Keyboard.current;

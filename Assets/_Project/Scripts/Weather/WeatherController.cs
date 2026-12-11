@@ -92,7 +92,7 @@ namespace LastSignal.Weather
         [SerializeField] Volume globalVolume;
         [SerializeField] Transform tobyWindController;
         [SerializeField, Min(0f)] float rainFollowHeight = 16f;
-        [SerializeField, Min(0f)] float rainRateAtFullIntensity = 2200f;
+        [SerializeField, Min(0f)] float rainRateAtFullIntensity = 600f;
 
         [Header("Clear preset")]
         [SerializeField] WeatherPreset clearPreset = new WeatherPreset

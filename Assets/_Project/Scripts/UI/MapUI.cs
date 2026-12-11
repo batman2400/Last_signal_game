@@ -113,7 +113,10 @@ public class MapUI : MonoBehaviour
         if (panel != null)
             panel.SetActive(false);
 
-        if (!Act1FlowManager.BlocksGameplay && !Act2FlowManager.BlocksGameplay)
+        if (!Act1FlowManager.BlocksGameplay
+            && !Act2FlowManager.BlocksGameplay
+            && !Act3FlowManager.BlocksGameplay
+            && !Act4FlowManager.BlocksGameplay)
             PushLook(true);
     }
 
@@ -121,7 +124,9 @@ public class MapUI : MonoBehaviour
     {
         return Act1FlowManager.BlocksGameplay
             || Act1FlowManager.IsReading
-            || Act2FlowManager.BlocksGameplay;
+            || Act2FlowManager.BlocksGameplay
+            || Act3FlowManager.BlocksMap
+            || Act4FlowManager.BlocksMap;
     }
 
     private static void PushLook(bool enabled)
@@ -130,6 +135,10 @@ public class MapUI : MonoBehaviour
             Act1FlowManager.Instance.SetLookEnabled(enabled);
         if (Act2FlowManager.Instance != null)
             Act2FlowManager.Instance.SetLookEnabled(enabled);
+        if (Act3FlowManager.Instance != null)
+            Act3FlowManager.Instance.SetLookEnabled(enabled);
+        if (Act4FlowManager.Instance != null)
+            Act4FlowManager.Instance.SetLookEnabled(enabled);
     }
 
     private void BuildMarkers()

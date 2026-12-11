@@ -13,6 +13,9 @@ public class PlayerVitals : MonoBehaviour
     [SerializeField] private SimpleSfxPlayer sfx;
     [SerializeField] private Image healthFill;
     [SerializeField] private Image staminaFill;
+    [SerializeField] private Image armorFill;
+    [SerializeField] private DamageVignette damageVignette;
+    [SerializeField] private float armorMitigation = 0.55f;
     [SerializeField] private float healthDrainPerSecond = 0.22f;
     [SerializeField] private float staminaDrainPerSecond = 0.4f;
     [SerializeField] private float sprintDrainPerSecond = 7f;
@@ -21,6 +24,7 @@ public class PlayerVitals : MonoBehaviour
 
     public float Health { get; private set; } = 100f;
     public float Stamina { get; private set; } = 100f;
+    public float Armor { get; private set; }
     public bool DrainActive { get; private set; }
 
     private float _baseSprint = 6f;
@@ -61,6 +65,47 @@ public class PlayerVitals : MonoBehaviour
     {
         Stamina = Mathf.Clamp(Stamina + amount, 0f, 100f);
         RefreshBars();
+    }
+
+    public void ConsumeStamina(float amount)
+    {
+        if (amount <= 0f)
+            return;
+        Stamina = Mathf.Clamp(Stamina - amount, 0f, 100f);
+        RefreshBars();
+    }
+
+    public void EquipTacticalSuit(float armorAmount = 100f)
+    {
+        Armor = Mathf.Clamp(Mathf.Max(Armor, armorAmount), 0f, 100f);
+        RefreshBars();
+    }
+
+    public void TakeDamage(float rawDamage)
+    {
+        if (_dead || rawDamage <= 0f)
+            return;
+
+        float healthDamage = rawDamage;
+        if (Armor > 0f)
+        {
+            float absorbed = Mathf.Min(Armor, rawDamage * armorMitigation);
+            Armor -= absorbed;
+            healthDamage = Mathf.Max(1f, rawDamage - absorbed);
+        }
+
+        Health = Mathf.Clamp(Health - healthDamage, 0f, 100f);
+        if (damageVignette != null)
+            damageVignette.Pulse();
+        if (sfx != null)
+            sfx.PlayPain();
+
+        RefreshBars();
+        if (Health <= 0f)
+        {
+            _dead = true;
+            onDied?.Invoke();
+        }
     }
 
     public void ApplyDamage(float healthLoss, float staminaLoss)
@@ -112,7 +157,11 @@ public class PlayerVitals : MonoBehaviour
         ApplySprintGate();
         RefreshBars();
 
-        if (Time.timeScale > 0f && !Act1FlowManager.BlocksGameplay && !Act2FlowManager.BlocksGameplay)
+        if (Time.timeScale > 0f
+            && !Act1FlowManager.BlocksGameplay
+            && !Act2FlowManager.BlocksGameplay
+            && !Act3FlowManager.BlocksGameplay
+            && !Act4FlowManager.BlocksGameplay)
             PollConsumables();
 
         if (Health <= 0f)
@@ -170,5 +219,7 @@ public class PlayerVitals : MonoBehaviour
             healthFill.fillAmount = Health / 100f;
         if (staminaFill != null)
             staminaFill.fillAmount = Stamina / 100f;
+        if (armorFill != null)
+            armorFill.fillAmount = Armor / 100f;
     }
 }

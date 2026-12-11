@@ -236,7 +236,7 @@ public static class Act1SceneBuilder
             EditorUtility.DisplayProgressBar("Last Signal", "Setting up Act 1 systems and player", 0.35f);
             CreateSystems(ctx);
             CreatePlayer(ctx);
-            ConfigureIslandCameraClip(ctx.PlayerRoot, 5000f);
+            ConfigureIslandCameraClip(ctx.PlayerRoot, 700f);
             CreateUi(ctx);
 
             EditorUtility.DisplayProgressBar("Last Signal", "Placing Act 1 landmarks on island pads", 0.55f);
@@ -663,8 +663,10 @@ public static class Act1SceneBuilder
         RenderSettings.ambientMode = AmbientMode.Flat;
         RenderSettings.ambientLight = new Color(0.52f, 0.45f, 0.34f);
         RenderSettings.fog = true;
-        RenderSettings.fogMode = FogMode.ExponentialSquared;
-        RenderSettings.fogDensity = 0.0045f;
+        // Linear fog hides the 700m far-clip edge without changing island terrain.
+        RenderSettings.fogMode = FogMode.Linear;
+        RenderSettings.fogStartDistance = 280f;
+        RenderSettings.fogEndDistance = 680f;
         RenderSettings.fogColor = new Color(0.72f, 0.58f, 0.4f);
 
         var profile = ScriptableObject.CreateInstance<VolumeProfile>();
@@ -832,23 +834,38 @@ public static class Act1SceneBuilder
     {
         CreateZones(ctx);
 
-        ctx.CrashStart = Location(ctx, "CrashStart", Crash, "Model_Beacon", ctx.Mat["Seat"]);
+        // Zone groups (distance-activated by ZoneActivator). Crash+RangePost stay always-on so
+        // early story objectives/beacons/pickups are never lost. Weather rain follows player (not zoned).
+        var zoneCrash = new GameObject("ZoneGroup_CrashStart");
+        zoneCrash.transform.SetParent(ctx.World, true);
+        var zonePost = new GameObject("ZoneGroup_RangePost1");
+        zonePost.transform.SetParent(ctx.World, true);
+        var zoneRations = new GameObject("ZoneGroup_Rations1");
+        zoneRations.transform.SetParent(ctx.World, true);
+        var zoneWildlife = new GameObject("ZoneGroup_Wildlife");
+        zoneWildlife.transform.SetParent(ctx.World, true);
+        var zoneTraps = new GameObject("ZoneGroup_TrapPits");
+        zoneTraps.transform.SetParent(ctx.World, true);
+        var zoneCamp = new GameObject("ZoneGroup_ArmyCamp1");
+        zoneCamp.transform.SetParent(ctx.World, true);
+
+        ctx.CrashStart = Location(ctx, "CrashStart", Crash, "Model_Beacon", ctx.Mat["Seat"], zoneCrash.transform);
         CreateStartTree(ctx);
         CreateWreck(ctx);
         CreateSpawn(ctx, ctx.CrashStart, "Spawn_Player", At(ctx, Crash.x + 1.6f, Crash.y + 0.2f, 6f));
 
-        ctx.RangePost1 = Location(ctx, "RangePost1", Guard, "Model_Booth", ctx.Mat["Pole"]);
+        ctx.RangePost1 = Location(ctx, "RangePost1", Guard, "Model_Booth", ctx.Mat["Pole"], zonePost.transform);
         CreateHut(ctx);
         PlaceGuardLoot(ctx);
-        PlaceCraftMaterials(ctx);
+        PlaceCraftMaterials(ctx); // Stick/Vine under CrashStart (always-on zone)
         CreateTrigger(ctx, ctx.RangePost1, "Trigger_Enter", Vector3.zero);
 
-        ctx.Rations1 = Location(ctx, "Rations1", Rations, "Model_Beacon", ctx.Mat["Leaf"]);
+        ctx.Rations1 = Location(ctx, "Rations1", Rations, "Model_Beacon", ctx.Mat["Leaf"], zoneRations.transform);
         var rationItems = ctx.Rations1.Find("Items");
         CreatePickup(ctx, rationItems, "Canned Rations", At(ctx, Rations.x - 0.4f, Rations.y, 0.4f), ctx.Mat["Olive"], PrimitiveType.Cylinder, new Vector3(0.28f, 0.18f, 0.28f), "Item_CannedRations_1");
         CreatePickup(ctx, rationItems, "Canned Rations", At(ctx, Rations.x + 0.4f, Rations.y, 0.4f), ctx.Mat["Olive"], PrimitiveType.Cylinder, new Vector3(0.28f, 0.18f, 0.28f), "Item_CannedRations_2");
 
-        ctx.Wildlife = Location(ctx, "Wildlife", Hunt, "Model_Beacon", ctx.Mat["Meat"]);
+        ctx.Wildlife = Location(ctx, "Wildlife", Hunt, "Model_Beacon", ctx.Mat["Meat"], zoneWildlife.transform);
         ctx.Waypoints = new Transform[4];
         var waypointRoot = Child(ctx.Wildlife, "Waypoints");
         Vector2[] rings = { new Vector2(-8f, -6f), new Vector2(8f, -4f), new Vector2(7f, 8f), new Vector2(-6f, 7f) };
@@ -860,12 +877,14 @@ public static class Act1SceneBuilder
             ctx.Waypoints[i] = point.transform;
         }
 
-        CreateTrap(ctx, Traps + new Vector2(0f, 0f), "TrapPit1");
-        CreateTrap(ctx, Traps + new Vector2(7f, 4f), "TrapPit2");
-        CreateTrap(ctx, Traps + new Vector2(-6f, 5f), "TrapPit3");
+        CreateTrap(ctx, Traps + new Vector2(0f, 0f), "TrapPit1", zoneTraps.transform);
+        CreateTrap(ctx, Traps + new Vector2(7f, 4f), "TrapPit2", zoneTraps.transform);
+        CreateTrap(ctx, Traps + new Vector2(-6f, 5f), "TrapPit3", zoneTraps.transform);
 
-        ctx.ArmyCamp1 = Location(ctx, "ArmyCamp1", Camp, "Model_Fence", ctx.Mat["Water"]);
+        ctx.ArmyCamp1 = Location(ctx, "ArmyCamp1", Camp, "Model_Fence", ctx.Mat["Water"], zoneCamp.transform);
         CreateCamp(ctx);
+
+        CreateZoneActivator(ctx, zoneCrash, zonePost, zoneRations, zoneWildlife, zoneTraps, zoneCamp);
     }
 
     static void CreateZones(Ctx ctx)
@@ -880,6 +899,40 @@ public static class Act1SceneBuilder
         ctx.CampMark = Zone(ctx, "Zone_ArmyCamp1", Camp);
     }
 
+    static void CreateZoneActivator(Ctx ctx, GameObject crash, GameObject rangePost, GameObject rations, GameObject wildlife, GameObject traps, GameObject camp)
+    {
+        var go = new GameObject("ZoneActivator");
+        go.transform.SetParent(ctx.World, true);
+        var activator = go.AddComponent<ZoneActivator>();
+        var so = new SerializedObject(activator);
+        so.FindProperty("checkInterval").floatValue = 0.5f;
+        var zones = so.FindProperty("zones");
+        zones.arraySize = 6;
+
+        void SetZone(int index, string name, Transform center, GameObject target, ZoneActivator.ZoneMode mode, float activate, float deactivate)
+        {
+            var z = zones.GetArrayElementAtIndex(index);
+            z.FindPropertyRelative("name").stringValue = name;
+            z.FindPropertyRelative("center").objectReferenceValue = center;
+            z.FindPropertyRelative("target").objectReferenceValue = target;
+            z.FindPropertyRelative("mode").enumValueIndex = (int)mode;
+            z.FindPropertyRelative("storyUnlocked").boolValue = mode != ZoneActivator.ZoneMode.StoryLocked;
+            z.FindPropertyRelative("activateRadius").floatValue = activate;
+            z.FindPropertyRelative("deactivateRadius").floatValue = deactivate;
+        }
+
+        // Always-on: player spawns here and must find stick/vine + reach Range Post 1.
+        SetZone(0, "CrashStart", ctx.CrashMark, crash, ZoneActivator.ZoneMode.AlwaysOn, 500f, 550f);
+        SetZone(1, "RangePost1", ctx.GuardMark, rangePost, ZoneActivator.ZoneMode.AlwaysOn, 500f, 550f);
+        // Distance zones: activate near player; object state (inventory pickup destruction, etc.)
+        // is preserved because objects remain in scene and are only SetActive toggled.
+        SetZone(2, "Rations1", ctx.RationMark, rations, ZoneActivator.ZoneMode.Distance, 500f, 550f);
+        SetZone(3, "Wildlife", ctx.HuntMark, wildlife, ZoneActivator.ZoneMode.Distance, 500f, 550f);
+        SetZone(4, "TrapPits", ctx.TrapMark, traps, ZoneActivator.ZoneMode.Distance, 500f, 550f);
+        SetZone(5, "ArmyCamp1", ctx.CampMark, camp, ZoneActivator.ZoneMode.Distance, 500f, 550f);
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
+
     static Transform Zone(Ctx ctx, string name, Vector2 xz)
     {
         var go = new GameObject(name);
@@ -888,10 +941,10 @@ public static class Act1SceneBuilder
         return go.transform;
     }
 
-    static Transform Location(Ctx ctx, string name, Vector2 xz, string modelName, Material poleMat)
+    static Transform Location(Ctx ctx, string name, Vector2 xz, string modelName, Material poleMat, Transform parent = null)
     {
         var go = new GameObject(name);
-        go.transform.SetParent(ctx.World, true);
+        go.transform.SetParent(parent != null ? parent : ctx.World, true);
         go.transform.position = At(ctx, xz.x, xz.y, 0f);
         var visual = Child(go.transform, modelName);
         SolidMesh(visual, "Beacon", new Vector3(0f, 2.2f, 0f), new Vector3(0.12f, 2.2f, 0.12f), poleMat, PrimitiveType.Cylinder);
@@ -1120,10 +1173,10 @@ public static class Act1SceneBuilder
         CreatePickupMarker(ctx, vine.transform, new Color(0.65f, 1f, 0.65f, 0.9f));
     }
 
-    static void CreateTrap(Ctx ctx, Vector2 xz, string name)
+    static void CreateTrap(Ctx ctx, Vector2 xz, string name, Transform parent = null)
     {
         var trap = new GameObject(name);
-        trap.transform.SetParent(ctx.World, true);
+        trap.transform.SetParent(parent != null ? parent : ctx.World, true);
         trap.transform.position = At(ctx, xz.x, xz.y, 0f);
         var visual = Child(trap.transform, "Model_Trap");
         Child(trap.transform, "Items");

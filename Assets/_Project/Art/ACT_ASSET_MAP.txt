@@ -1,0 +1,12 @@
+﻿# Act asset layout (story-act mapping)
+
+- Act1: Range post / Act 1 island pickups-props (existing models used by Act1).
+- Act2: Boar scene + 3 crossbow bolts.
+- Act3: Cave + bonfire.
+- Act4: University (PUBG building + racks/computers/radio).
+- Act5: Military bunker (Fort Flagler) + bunker battery + 10 bolts. Reused in Act8.
+- Act6: Crashsite cannibal attack (basketball court) + tribe/pilot assets.
+- Act7: Return to University (Radio Battery is existing gameplay item inside university).
+- Act8: Wendigo final boss comes to University; escape to Act5 bunker.
+
+Do not delete assets. Keep heavy models/textures zipped where provided; import/unpack in Unity only when wiring.

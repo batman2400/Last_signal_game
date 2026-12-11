@@ -45,6 +45,23 @@ public class PlayerInjuryStatus : MonoBehaviour
         UpdateCraftPrompt();
     }
 
+    public bool HasCraftingMaterials()
+    {
+        return inventory != null
+            && inventory.GetCount(stickItemName) >= 1
+            && inventory.GetCount(vineItemName) >= 1;
+    }
+
+    public bool TryCraftArmSplint()
+    {
+        if (!_isInjured)
+            return false;
+        if (!HasCraftingMaterials())
+            return false;
+        CraftArmSplint();
+        return !_isInjured;
+    }
+
     private void Awake()
     {
         if (firstPersonController == null)
@@ -85,7 +102,7 @@ public class PlayerInjuryStatus : MonoBehaviour
         if (publishObjectives && objectiveManager != null)
         {
             objectiveManager.SetAll(
-                "Objective: Collect 1 Stick and 1 Vine to craft an Arm Splint",
+                "Objective: Pick up the Stick and Vine in front of you",
                 "Status: Broken Arm (Sprint Disabled)",
                 string.Empty);
         }
@@ -95,18 +112,8 @@ public class PlayerInjuryStatus : MonoBehaviour
 
     private void Update()
     {
-        if (Time.timeScale == 0f || !_isInjured || !_recipeUnlocked)
-            return;
-
-        if (Keyboard.current != null && Keyboard.current.cKey.wasPressedThisFrame && HasCraftingMaterials())
-            CraftArmSplint();
-    }
-
-    private bool HasCraftingMaterials()
-    {
-        return inventory != null
-            && inventory.GetCount(stickItemName) >= 1
-            && inventory.GetCount(vineItemName) >= 1;
+        // Auto-craft is triggered by Act1FlowManager on inventory change (new story order).
+        // Manual C-key craft intentionally disabled to avoid conflicting prompts/flow.
     }
 
     private void UpdateCraftPrompt()
@@ -120,7 +127,7 @@ public class PlayerInjuryStatus : MonoBehaviour
             return;
         }
 
-        objectiveManager.SetHint(HasCraftingMaterials() ? "Press C to craft Arm Splint" : string.Empty);
+        objectiveManager.SetHint(HasCraftingMaterials() ? "Pick up both items to heal your arm" : string.Empty);
     }
 
     private void CraftArmSplint()

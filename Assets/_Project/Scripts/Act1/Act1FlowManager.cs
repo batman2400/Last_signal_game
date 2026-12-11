@@ -10,8 +10,8 @@ public class Act1FlowManager : MonoBehaviour
     private enum Phase
     {
         Intro,
+        Splint,
         Loot,
-        Craft,
         ReadMap,
         Survive,
         Camp,
@@ -54,6 +54,7 @@ public class Act1FlowManager : MonoBehaviour
     private bool _paused;
     private bool _complete;
     private bool _ending;
+    private GameObject _rangePostBeacon;
 
     private void Awake()
     {
@@ -131,6 +132,8 @@ public class Act1FlowManager : MonoBehaviour
         if (deathPanel != null) deathPanel.SetActive(false);
         if (trapPanel != null) trapPanel.SetActive(false);
         if (completePanel != null) completePanel.SetActive(false);
+        CacheRangePostBeacon();
+        SetRangePostMarkerActive(false);
         SetLookEnabled(true);
     }
 
@@ -261,42 +264,39 @@ public class Act1FlowManager : MonoBehaviour
 
     private void HandleLanded()
     {
-        _phase = Phase.Loot;
+        _phase = Phase.Splint;
         if (objectives == null)
             return;
 
         objectives.SetAll(
-            "Objective: Search the nearby Range Post 1 for supplies",
+            "Objective: Pick up the Stick and Vine in front of you",
             "Status: Broken Arm (Sprint Disabled)",
-            string.Empty);
+            "Pick up both to heal your arm");
     }
 
     private void HandleBook()
     {
-        _phase = Phase.Craft;
-        if (objectives == null)
+        // Book is optional in the new flow; keep as no-op hint refresh only before map.
+        if (_phase != Phase.Loot || objectives == null)
             return;
-
-        objectives.SetAll(
-            "Objective: Find 1 Stick and 1 Vine nearby to craft an Arm Splint",
-            "Status: Broken Arm (Sprint Disabled)",
-            string.Empty);
+        objectives.SetHint("Read the Map (M) to start survival drain");
     }
 
     private void HandleSplint()
     {
-        _phase = Phase.ReadMap;
+        _phase = Phase.Loot;
         if (vignette != null)
             vignette.ClearInjury();
         if (sfx != null)
             sfx.PlaySplint();
+        SetRangePostMarkerActive(true);
         if (objectives == null)
             return;
 
         objectives.SetAll(
-            "Objective: Press M to read the Map",
-            "Status: Healthy (Arm Splint Applied)",
-            string.Empty);
+            "Objective: Follow the trail to the post",
+            "Status: Arm healed",
+            "Range Post 1 is ahead - get map, compass, bandages, food");
     }
 
     private void HandleMap()
@@ -372,13 +372,26 @@ public class Act1FlowManager : MonoBehaviour
 
     private void HandleInventory()
     {
-        if (_phase != Phase.Craft || objectives == null || inventory == null)
+        if (_phase != Phase.Splint || objectives == null || inventory == null)
             return;
-        if (injury != null && !injury.IsInjured)
+        if (injury == null || !injury.IsInjured)
             return;
 
-        bool ready = inventory.GetCount("Stick") >= 1 && inventory.GetCount("Vine") >= 1;
-        objectives.SetHint(ready ? "Press C to craft Arm Splint" : string.Empty);
+        if (inventory.GetCount("Stick") >= 1 && inventory.GetCount("Vine") >= 1)
+        {
+            // Story order: auto-heal when both items are picked up (no C key / no book).
+            injury.TryCraftArmSplint();
+            return;
+        }
+
+        bool hasStick = inventory.GetCount("Stick") >= 1;
+        bool hasVine = inventory.GetCount("Vine") >= 1;
+        if (hasStick && !hasVine)
+            objectives.SetHint("Stick found. Pick up the Vine.");
+        else if (!hasStick && hasVine)
+            objectives.SetHint("Vine found. Pick up the Stick.");
+        else
+            objectives.SetHint("Pick up both to heal your arm");
     }
 
     private IEnumerator ReloadAfter(float seconds)
@@ -423,5 +436,31 @@ public class Act1FlowManager : MonoBehaviour
 #else
         Application.Quit();
 #endif
+    }
+
+    private void CacheRangePostBeacon()
+    {
+        if (_rangePostBeacon != null)
+            return;
+        var post = GameObject.Find("RangePost1");
+        if (post == null)
+            return;
+        var beacon = post.transform.Find("Model_Booth/Beacon");
+        if (beacon != null)
+            _rangePostBeacon = beacon.gameObject;
+    }
+
+    private void SetRangePostMarkerActive(bool active)
+    {
+        CacheRangePostBeacon();
+        if (_rangePostBeacon != null)
+            _rangePostBeacon.SetActive(active);
+
+        var post = GameObject.Find("RangePost1");
+        if (post == null)
+            return;
+        var light = post.transform.Find("Model_Booth/RangePostMarkerLight");
+        if (light != null)
+            light.gameObject.SetActive(active);
     }
 }

@@ -206,7 +206,10 @@ public static class Act1SceneBuilder
 
             WorldSize = islandTerrain.terrainData != null ? islandTerrain.terrainData.size.x : 2000f;
             Crash = FindTallTreeNear(islandTerrain, new Vector2(455f, 408f), 60f); // In the big trees near MainTrail roadside
-            Guard = Crash + new Vector2(6.5f, 4.0f); // Keep the booth clear of the intro drop zone
+            // Place Range Post 1 in view of the landing, ~110m away on the route toward Swamp_GuardPost2 marker (650,620).
+            var toGuard = (new Vector2(650f, 620f) - Crash);
+            if (toGuard.sqrMagnitude < 0.01f) toGuard = new Vector2(1f, 1f);
+            Guard = Crash + toGuard.normalized * 110f;
             Hunt = new Vector2(820f, 780f);     // Route toward Food Bunker
             Rations = new Vector2(900f, 880f);  // RiverFord_FoodBunker pad
             Traps = new Vector2(1040f, 890f);   // Route toward Army Camp
@@ -634,6 +637,8 @@ public static class Act1SceneBuilder
 
     static float Ground(Ctx ctx, float x, float z)
     {
+        if (ctx == null || ctx.Terrain == null || ctx.Terrain.terrainData == null)
+            return 0f;
         return ctx.Terrain.SampleHeight(new Vector3(x, 0f, z)) + ctx.Terrain.transform.position.y;
     }
 
@@ -964,32 +969,33 @@ public static class Act1SceneBuilder
     static void CreateHut(Ctx ctx)
     {
         var visual = ctx.RangePost1.Find("Model_Booth");
+        ctx.GuardGround = Ground(ctx, Guard.x, Guard.y);
+        ctx.RangePost1.position = new Vector3(Guard.x, ctx.GuardGround, Guard.y);
+
         if (ctx.UseIslandArt)
         {
             var beacon = visual.Find("Beacon");
             if (beacon != null)
+            {
+                // Distant marker; Act1FlowManager turns it on after splint is crafted.
                 beacon.gameObject.SetActive(false);
+                beacon.localPosition = new Vector3(0f, 3.5f, 0f);
+                beacon.localScale = new Vector3(0.18f, 3.5f, 0.18f);
+            }
 
             var boothPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(
                 "Assets/_Project/Art/Models/securityparking-booth-game-asset/source/Booth_Extracted/Booth.obj");
             if (boothPrefab != null)
             {
-                // Flatten the guard area with a pad so the booth, crate and loot all use one height.
-                float padTop = HighestGround(ctx, Guard.x, Guard.y, 2.6f, 2.5f) + 0.02f;
-                ctx.RangePost1.position = new Vector3(Guard.x, padTop, Guard.y);
-                ctx.GuardGround = padTop;
-
-                // Widen the booth on X: its model doorway is only 0.8 m clear before scaling,
-                // which is too narrow for the player's 1.0 m diameter CharacterController.
-                var guardHouse = InstantiateFittedModel(boothPrefab, visual, "Model_GuardHouse", Vector3.zero, 2.8f,
+                // Place the booth directly on terrain (no concrete pad/slab). Keep floor 0.05 m above ground.
+                InstantiateFittedModel(boothPrefab, visual, "Model_GuardHouse", new Vector3(0f, 0.05f, 0f), 2.8f,
                     ColliderKind.Mesh, new Vector3(1.4f, 1f, 1f));
-                BuildGuardPad(ctx, guardHouse, padTop);
 
                 var cratePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(
                     "Assets/_Project/Art/Models/wooden-crate-low-poly-pbr/source/Crate_Extracted/Crate/Crate.fbx");
                 if (cratePrefab != null)
                 {
-                    InstantiateFittedModel(cratePrefab, visual, "Model_SupplyCrate", new Vector3(0.9f, 0.02f, -0.55f),
+                    InstantiateFittedModel(cratePrefab, visual, "Model_SupplyCrate", new Vector3(0.9f, 0.05f, -0.55f),
                         0.75f, ColliderKind.Box);
                 }
                 else
@@ -999,17 +1005,18 @@ public static class Act1SceneBuilder
                     var crateBox = crate.AddComponent<BoxCollider>();
                     crateBox.size = Vector3.one;
                 }
+                CreateRangePostMarkerLight(ctx, visual);
                 return;
             }
         }
 
-        ctx.GuardGround = Ground(ctx, Guard.x, Guard.y);
         SolidMesh(visual, "Floor", new Vector3(0f, 0.1f, 0f), new Vector3(5.5f, 0.2f, 4.5f), ctx.Mat["Wood"], PrimitiveType.Cube);
         SolidMesh(visual, "Roof", new Vector3(0f, 2.6f, 0f), new Vector3(6f, 0.2f, 5f), ctx.Mat["Bark"], PrimitiveType.Cube);
         SolidMesh(visual, "Table", new Vector3(0f, 0.75f, 0.2f), new Vector3(3.6f, 0.12f, 1.1f), ctx.Mat["Wood"], PrimitiveType.Cube);
         Vector3[] posts = { new Vector3(-2.4f, 1.3f, -2f), new Vector3(2.4f, 1.3f, -2f), new Vector3(-2.4f, 1.3f, 2f), new Vector3(2.4f, 1.3f, 2f) };
         for (int i = 0; i < posts.Length; i++)
             BoxSegment(visual, "Post" + i, posts[i], new Vector3(0.18f, 2.4f, 0.18f), ctx.Mat["Wood"]);
+        CreateRangePostMarkerLight(ctx, visual);
     }
 
     static float HighestGround(Ctx ctx, float x, float z, float halfX, float halfZ)
@@ -1023,38 +1030,36 @@ public static class Act1SceneBuilder
         return highest;
     }
 
-    static void BuildGuardPad(Ctx ctx, GameObject guardHouse, float padTop)
+    static void CreatePickupMarker(Ctx ctx, Transform target, Color color)
     {
-        var renderers = guardHouse.GetComponentsInChildren<Renderer>(true);
-        if (renderers.Length == 0)
+        if (target == null)
             return;
+        var marker = SolidMesh(target, "Marker", new Vector3(0f, 0.55f, 0f), new Vector3(0.06f, 0.45f, 0.06f), ctx.Mat["Pole"], PrimitiveType.Cylinder);
+        var lightGo = new GameObject("HintLight");
+        lightGo.transform.SetParent(target, false);
+        lightGo.transform.localPosition = new Vector3(0f, 0.9f, 0f);
+        var light = lightGo.AddComponent<Light>();
+        light.type = LightType.Point;
+        light.color = color;
+        light.range = 3.5f;
+        light.intensity = 1.2f;
+        light.shadows = LightShadows.None;
+    }
 
-        var bounds = renderers[0].bounds;
-        for (int i = 1; i < renderers.Length; i++)
-            bounds.Encapsulate(renderers[i].bounds);
-
-        float halfX = Mathf.Max(2.0f, bounds.extents.x + 0.35f);
-        float halfZ = Mathf.Max(2.0f, bounds.extents.z + 0.35f);
-        float centerX = bounds.center.x;
-        float centerZ = bounds.center.z;
-
-        float lowest = Ground(ctx, centerX, centerZ);
-        for (int ix = -1; ix <= 1; ix++)
-        {
-            for (int iz = -1; iz <= 1; iz++)
-                lowest = Mathf.Min(lowest, Ground(ctx, centerX + ix * halfX, centerZ + iz * halfZ));
-        }
-
-        float bottom = Mathf.Min(lowest - 0.2f, padTop - 0.25f);
-        float thickness = Mathf.Max(0.25f, padTop - bottom);
-
-        var pad = new GameObject("GuardPad");
-        pad.transform.SetParent(ctx.World, true);
-        pad.transform.position = new Vector3(centerX, padTop - thickness * 0.5f, centerZ);
-        var padVisual = Child(pad.transform, "Visual");
-        SolidMesh(padVisual, "Slab", Vector3.zero, new Vector3(halfX * 2f, thickness, halfZ * 2f), ctx.Mat["Rock"], PrimitiveType.Cube);
-        var padBox = pad.AddComponent<BoxCollider>();
-        padBox.size = new Vector3(halfX * 2f, thickness, halfZ * 2f);
+    static void CreateRangePostMarkerLight(Ctx ctx, Transform visual)
+    {
+        if (visual == null)
+            return;
+        var lightGo = new GameObject("RangePostMarkerLight");
+        lightGo.transform.SetParent(visual, false);
+        lightGo.transform.localPosition = new Vector3(0f, 4.2f, 0f);
+        var light = lightGo.AddComponent<Light>();
+        light.type = LightType.Point;
+        light.color = new Color(1f, 0.92f, 0.65f, 1f);
+        light.range = 18f;
+        light.intensity = 2.2f;
+        light.shadows = LightShadows.None;
+        lightGo.SetActive(false);
     }
 
     static void PlaceGuardLoot(Ctx ctx)
@@ -1063,7 +1068,7 @@ public static class Act1SceneBuilder
         if (ctx.UseIslandArt)
         {
             float ground = ctx.GuardGround;
-            float crateTop = ground + 0.80f;
+            float crateTop = ground + 0.82f;
             float crateX = 0.9f;
             float crateZ = -0.55f;
 
@@ -1073,7 +1078,7 @@ public static class Act1SceneBuilder
                 "Assets/_Project/Art/Models/pirate-compass/source/M_Compass_L.fbx", 0.22f, ctx.Mat["Gold"], PrimitiveType.Cylinder);
             CreateBandagePickup(ctx, items, new Vector3(Guard.x + crateX + 0.22f, crateTop, Guard.y + crateZ - 0.08f));
 
-            float floorY = ground + 0.25f;
+            float floorY = ground + 0.28f;
             CreatePickup(ctx, items, "Instruction Book", new Vector3(Guard.x - 0.60f, floorY, Guard.y - 0.80f), ctx.Mat["Paper"], PrimitiveType.Cube, new Vector3(0.24f, 0.08f, 0.3f), "Item_InstructionBook");
             CreatePickup(ctx, items, "Painkillers", new Vector3(Guard.x - 0.90f, floorY, Guard.y - 0.15f), ctx.Mat["White"], PrimitiveType.Capsule, new Vector3(0.14f, 0.18f, 0.14f), "Item_Painkillers");
             CreatePickup(ctx, items, "Water Bottle", new Vector3(Guard.x + 0.20f, floorY, Guard.y - 1.45f), ctx.Mat["Water"], PrimitiveType.Cylinder, new Vector3(0.14f, 0.24f, 0.14f), "Item_Water");
@@ -1098,10 +1103,21 @@ public static class Act1SceneBuilder
 
     static void PlaceCraftMaterials(Ctx ctx)
     {
-        var items = ctx.RangePost1.Find("Items");
-        CreatePickup(ctx, items, "Stick", At(ctx, Guard.x - 4f, Guard.y + 6f, 0.35f), ctx.Mat["Wood"], PrimitiveType.Cylinder, new Vector3(0.08f, 0.45f, 0.08f), "Item_Stick_1");
-        CreatePickup(ctx, items, "Vine", At(ctx, Guard.x + 4f, Guard.y + 5f, 0.25f), ctx.Mat["Leaf"], PrimitiveType.Capsule, new Vector3(0.12f, 0.35f, 0.12f), "Item_Vine_1");
-        CreatePickup(ctx, items, "Vine", At(ctx, Guard.x - 2f, Guard.y - 5f, 0.25f), ctx.Mat["LeafB"], PrimitiveType.Capsule, new Vector3(0.12f, 0.35f, 0.12f), "Item_Vine_2");
+        // Story order: Stick + Vine must be on the ground in front of the landing spot (3-12m), visible.
+        var items = ctx.CrashStart != null ? ctx.CrashStart.Find("Items") : ctx.RangePost1.Find("Items");
+        Vector2 toPost = Guard - Crash;
+        if (toPost.sqrMagnitude < 0.01f) toPost = new Vector2(1f, 0f);
+        toPost.Normalize();
+        Vector2 side = new Vector2(-toPost.y, toPost.x);
+
+        Vector2 stickPos = Crash + toPost * 5.5f + side * 0.8f;
+        Vector2 vinePos = Crash + toPost * 7.5f - side * 1.1f;
+        var stick = CreatePickup(ctx, items, "Stick", At(ctx, stickPos.x, stickPos.y, 0.08f), ctx.Mat["Wood"], PrimitiveType.Cylinder, new Vector3(0.08f, 0.45f, 0.08f), "Item_Stick_1");
+        stick.transform.rotation = Quaternion.Euler(90f, 18f, 0f);
+        var vine = CreatePickup(ctx, items, "Vine", At(ctx, vinePos.x, vinePos.y, 0.06f), ctx.Mat["Leaf"], PrimitiveType.Capsule, new Vector3(0.12f, 0.35f, 0.12f), "Item_Vine_1");
+        vine.transform.rotation = Quaternion.Euler(90f, -22f, 0f);
+        CreatePickupMarker(ctx, stick.transform, new Color(0.85f, 0.95f, 0.75f, 0.9f));
+        CreatePickupMarker(ctx, vine.transform, new Color(0.65f, 1f, 0.65f, 0.9f));
     }
 
     static void CreateTrap(Ctx ctx, Vector2 xz, string name)

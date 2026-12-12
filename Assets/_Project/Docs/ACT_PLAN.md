@@ -1,40 +1,32 @@
-# Story Act Plan
+﻿# Act Plan
 
-This plan uses the existing island and its current markers. It adds no terrain work. The basketball court is an art asset and does not currently have a dedicated island marker; place its zone at the existing cannibal encounter marker without moving or regenerating terrain.
+All eight acts share `Island_Act1` under `IslandActs/ActN`. Keep the existing terrain and island markers unchanged. Each act zone uses `ZoneActivator` with 500 m activation / 550 m deactivation and stays `StoryLocked` until the previous act completes.
 
-## Sequence
+| Act | Story beats and items | Island marker / objective |
+|---|---|---|
+| 1 | Crash, land, reach Range Post 1, open crate, take Map and Compass; crate contains Water Bottle, Instruction Book, Chocolates, Bandages, Painkillers. Read map to begin survival drain. | `CrashSite` (400,350) -> Range Post 1 -> `BlockedRoad` |
+| 2 | Road with wrecked tank; Range Post 2 crate gives Crossbow, 3 Arrows, Lighter. | `BlockedRoad` (720,780) -> `RiverFord_FoodBunker` (900,880) |
+| 3 | Boar hunt, then cave, bonfire and cooking. Lighter + Raw Meat makes Cooked Meat. | `BearClearing` (930,1185) -> `CaveEntrance` (1566,1560) |
+| 4 | University door is locked; learn it needs power. | `UniversityAnchor` (1000,1350) -> Battery Rawlins |
+| 5 | Search Rawlins storage and take the distinct Power Battery. | `Valley_ArmyCamp` pad (1200,900) |
+| 6 | At the basketball court cannibals ambush the player. Drop the Power Battery and run; captain is killed in the scripted scene. Return, use stealth/backstabs, crossbow and 10 bolts, clear the cannibals, recover the battery. Use one cannibal model only, capped at 4-6 active enemies. | Court near (1100,1125), flattest ground within 40 m; no terrain edits. Machete is best placed at Range Post 2 so the player can learn stealth before the ambush. `CannibalCamp_Cave` remains unused. |
+| 7 | Return to University; deliver Power Battery to PowerBox and open door. Find Radio Battery in comms/server-room locker, send signal, unlock Rawlins weapon storage. | `UniversityAnchor`; then Rawlins at `Valley_ArmyCamp`. Reveal the Rawlins map marker only after Act 4 completes. |
+| 8 | Fight the Wendigo alone; rescue arrives after the kill. | Wendigo arena near (1050,1780), existing `SecondCrashField` / nearby terrain marker; no terrain edits. |
 
-| Act | Location and beats | Items / state | Current marker and objective |
-|---|---|---|---|
-| 1 | University exterior: the main door is locked. The player learns it needs power. | Power Battery is a unique item, separate from Radio Battery. | `UniversityAnchor`; objective beam points to the entrance/PowerBox. |
-| 2 | Battery Rawlins: search storage and take the Power Battery. | `Power Battery`; preserve its `Rawlins` → `Carried` state. | Use the existing `Valley_ArmyCamp` marker as the Rawlins storage zone. |
-| 3 | Return trip ambush at the basketball court. Cannibals attack; the player drops the Power Battery and runs. A short scripted scene kills the captain. | Battery becomes `DroppedAtCourt`; `captainAlive=false`. | Place the court at the current `CannibalCamp_Cave` encounter marker; do not create or move a terrain marker. |
-| 4 | Return to the court, sneak behind unaware cannibals for machete backstabs, use the crossbow, and eliminate the group. | Crossbow, 10 Crossbow Bolts, Machete; battery re-picked; `ambushCleared=true`. | Put the 10-bolt pickup at the existing `Swamp_GuardPost2` Range Post marker. Return objective targets the court. |
-| 5 | Carry the Power Battery to the University PowerBox. The door unlocks and opens; search inside. | Power Battery is consumed and becomes `Delivered`. Find the distinct `Radio Battery` in a comms/server-room locker. | `UniversityAnchor`; after powering, objective moves inside to the comms/server room. |
-| 6 | Use the comms terminal to send the rescue signal; unlock weapon storage at Rawlins. | `Radio Battery`, `signalSent=true`, `weaponStorageUnlocked=true`. | University comms target, then `Valley_ArmyCamp` / Rawlins storage. |
-| 7 | Enter the weapon storage and face the Wendigo alone. | Existing combat inventory; Wendigo encounter state. | Use the existing `WeaponCenter` marker for the boss area unless the current scene already has a more specific local encounter point. |
-| 8 | Rescue arrives after the boss encounter. | Complete/rescue state; preserve prior story flags. | Reuse the current endgame location; no new terrain marker. |
+## Item names and state
 
-## Item names
+Keep inventory names distinct: `Power Battery`, `Radio Battery`, `Lighter`, `Raw Meat`, `Cooked Meat`, `Crossbow`, `Arrow`, and `Machete`. `GameStateManager` tracks `powerBatteryLocation` (Rawlins, carried, droppedAtCourt, delivered), captain alive, ambush cleared, door powered, radio battery found, signal sent, and weapon storage unlocked across scene loads. The map shows the player in blue, next objective in yellow, and only known danger markers in red; the corner map uses a blue player dot.
 
-Keep inventory strings exact and distinct: `Power Battery`, `Radio Battery`, `Lighter`, `Raw Meat`, `Cooked Meat`, `Crossbow`, `Crossbow Bolts`, and `Machete`. Lighter and meat remain survival/cave items; they must not be substituted for either battery. The new sequence requires exactly 10 bolts at the Range Post.
+## Verification checklist
 
-## State handoff
+1. Rebuild Act 1 on the island and confirm the crash and Range Post 1 interaction flow, map, and crate contents.
+2. Build Act 2 on the island; confirm tank placement, Range Post 2 crate, 3 arrows, crossbow and lighter.
+3. Build Act 3; test boar damage/death, Raw Meat, cave entry, lighter use, cooking, and eating.
+4. Build Act 4; verify University starts locked and directs the player to Rawlins.
+5. Build Act 5; pick up Power Battery and check its saved carried state.
+6. Build Act 6; test battery drop/run, captain scene, stealth detection, backstab, crossbow bolts, enemy clear, and battery recovery.
+7. Build Act 7; test PowerBox, door, Radio Battery locker, signal, and weapon storage unlock.
+8. Build Act 8; confirm one Wendigo boss, solo arena, rescue after victory, and end screen.
+9. Run the Act Scene Audit on the open island scene; resolve FLOATING, SUNK, or MISSING SCRIPT findings.
 
-`GameStateManager` is a `DontDestroyOnLoad` singleton, so its story flags and battery location remain available across scene loads during one game session. Reset them only through `ResetProgress`. `BatteryCarry` reads/writes the Power Battery location and drop position, hides the world object while carried or delivered, and lets the player interact to pick up a dropped battery. The `PowerBox` consumes the Power Battery and records delivery/power. Radio battery pickup, terminal completion and weapon-storage access should call their matching `GameStateManager` methods when those scene interactions are connected.
-
-## Implementation / test checklist
-
-1. Build the existing island scene only; keep terrain and marker coordinates unchanged. Confirm every zone has one player and one inventory, and that act flows call the shared `ObjectiveBeam` helper for their current target.
-2. Verify the University starts locked and shows the current objective beam only.
-3. Verify Power Battery pickup at Rawlins updates state to `Carried`, survives a scene load, and appears in inventory as `Power Battery`.
-4. Trigger the basketball-court event while carrying it. Confirm the battery drops at the court, the captain-death animation hook fires once, and the player can run away.
-5. Return after the encounter. Confirm unaware cannibals can be killed with a rear machete strike; suspicious/alert enemies cannot be one-shot by that path. Check ordinary crossbow damage and exactly 10 bolts from the Range Post.
-6. Pick up the dropped battery and deliver it to the University. Confirm the item is consumed once, power persists, and the door opens.
-7. Confirm the comms locker gives `Radio Battery`, never `Power Battery`; transmit the signal and verify Rawlins weapon storage unlocks.
-8. Confirm only one Wendigo is present, no other cannibals/bosses join that arena, and rescue only follows boss completion.
-9. Check Lighter, Raw Meat and Cooked Meat remain distinct; check objective beams are yellow, unlit, translucent, about 4 m radius and 150 m high, fog-independent, and only the active target is shown.
-
-## Scene setup still needed
-
-No scenes are built by this code change. Assign `BatteryCarry` to the Power Battery world object and its court drop transform; add `CaptainDeathScene` to a court trigger, assign the captain, battery, cutscene, and animation hook; add `StealthDetection` to each cannibal using the one selected cannibal model; assign `Act3FlowManager`'s Range Post/cannibal-camp targets and `Act4FlowManager`'s University/boss/comms targets; assign the `PowerBox` and objective targets in the relevant act scenes. Connect the Radio Battery pickup, signal terminal, Rawlins storage gate and rescue trigger to their state APIs. Place only one cannibal model type in the encounter.
+No act scene was built in this cleanup. In Unity, remove the deleted standalone scenes from Build Settings by hand.

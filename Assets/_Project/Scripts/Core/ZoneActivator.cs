@@ -46,8 +46,6 @@ public class ZoneActivator : MonoBehaviour
             return;
 
         _nextCheckTime = Time.unscaledTime + checkInterval;
-        if (player == null)
-            CachePlayer();
         Evaluate(false);
     }
 
@@ -62,7 +60,7 @@ public class ZoneActivator : MonoBehaviour
             if (zone != null && zone.name == zoneName)
             {
                 zone.storyUnlocked = unlocked;
-                ApplyZone(zone, ShouldBeActive(zone), true);
+                Evaluate(true);
             }
         }
     }
@@ -111,7 +109,23 @@ public class ZoneActivator : MonoBehaviour
             }
             else if (zone.mode == ZoneMode.StoryLocked)
             {
-                shouldBeActive = zone.storyUnlocked;
+                if (!zone.storyUnlocked || !hasPlayer)
+                {
+                    shouldBeActive = false;
+                }
+                else
+                {
+                    Vector3 center = zone.center != null ? zone.center.position : zone.target.transform.position;
+                    float dx = playerPos.x - center.x;
+                    float dz = playerPos.z - center.z;
+                    float sqr = dx * dx + dz * dz;
+                    float activate = zone.activateRadius * zone.activateRadius;
+                    float deactivate = zone.deactivateRadius * zone.deactivateRadius;
+                    shouldBeActive = sqr <= activate || (sqr < deactivate && zone.isActive);
+                }
+                if (shouldBeActive && zone.name.StartsWith("Act", StringComparison.Ordinal)
+                    && int.TryParse(zone.name.Substring(3), out int act))
+                    GameStateManager.Instance?.EnterAct(act);
             }
             else if (!hasPlayer)
             {
@@ -147,14 +161,4 @@ public class ZoneActivator : MonoBehaviour
             zone.target.SetActive(shouldBeActive);
     }
 
-    private static bool ShouldBeActive(Zone zone)
-    {
-        if (zone == null)
-            return false;
-        if (zone.mode == ZoneMode.AlwaysOn)
-            return true;
-        if (zone.mode == ZoneMode.StoryLocked)
-            return zone.storyUnlocked;
-        return zone.isActive;
-    }
 }

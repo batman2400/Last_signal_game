@@ -32,6 +32,7 @@ public static class Act1SceneBuilder
 
     static Vector2 Crash = new Vector2(42f, 40f);
     static Vector2 Guard = new Vector2(72f, 62f);
+    // Retained as dressing exclusion points for the legacy standalone builder only.
     static Vector2 Hunt = new Vector2(128f, 52f);
     static Vector2 Rations = new Vector2(104f, 118f);
     static Vector2 Traps = new Vector2(146f, 108f);
@@ -42,10 +43,6 @@ public static class Act1SceneBuilder
         WorldSize = 220f;
         Crash = new Vector2(42f, 40f);
         Guard = new Vector2(72f, 62f);
-        Hunt = new Vector2(128f, 52f);
-        Rations = new Vector2(104f, 118f);
-        Traps = new Vector2(146f, 108f);
-        Camp = new Vector2(176f, 168f);
     }
 
     sealed class Ctx
@@ -56,13 +53,24 @@ public static class Act1SceneBuilder
         public TMP_FontAsset Font;
         public SimpleSfxPlayer Sfx;
         public DayNightController DayNight;
+        public ForestAnimalAI Deer;
+        public CampfireSpot Campfire;
+        public Transform[] Waypoints;
+        public Transform Rations1;
+        public Transform ArmyCamp1;
+        public Transform Wildlife;
+        public TMP_Text HuntPrompt;
+        public Transform HuntMark;
+        public Transform RationMark;
+        public Transform TrapMark;
+        public Transform CampMark;
+        public DayNightController DayNight;
         public ObjectiveManager Objectives;
         public Act1FlowManager Flow;
         public DamageVignette Vignette;
         public Volume Volume;
         public Light Sun;
         public TMP_Text Prompt;
-        public TMP_Text HuntPrompt;
         public TMP_Text ObjectiveText;
         public TMP_Text InventoryText;
         public TMP_Text CompassText;
@@ -93,22 +101,12 @@ public static class Act1SceneBuilder
         public MapUI MapUi;
         public CompassHUD Compass;
         public PlayerVitals Vitals;
-        public ForestAnimalAI Deer;
-        public CampfireSpot Campfire;
-        public Transform[] Waypoints;
         public Transform Zones;
         public Transform CrashStart;
         public Transform RangePost1;
-        public Transform Rations1;
-        public Transform Wildlife;
-        public Transform ArmyCamp1;
         public Transform CrashMark;
         public Transform GuardMark;
         public float GuardGround;
-        public Transform HuntMark;
-        public Transform RationMark;
-        public Transform TrapMark;
-        public Transform CampMark;
         public Vector2 CrashWreckPos;
         public Vector2 CrashSeatPos;
     }
@@ -158,9 +156,6 @@ public static class Act1SceneBuilder
             CreateLandmarks(ctx);
             CreateDressing(ctx);
 
-            EditorUtility.DisplayProgressBar("Last Signal", "Baking NavMesh", 0.75f);
-            BakeNavMesh(ctx);
-            CreateDeer(ctx);
             Wire(ctx);
 
             EditorUtility.DisplayProgressBar("Last Signal", "Exporting location prefabs", 0.85f);
@@ -211,6 +206,12 @@ public static class Act1SceneBuilder
 
             // Clean old Act 1 leftovers in this copied scene so rebuild never keeps stale objects.
             CleanupOldAct1Objects(scene);
+            var islandActs = GameObject.Find("IslandActs");
+            if (islandActs == null)
+                islandActs = new GameObject("IslandActs");
+            Transform oldAct1 = islandActs.transform.Find("Act1");
+            if (oldAct1 != null)
+                Object.DestroyImmediate(oldAct1.gameObject);
 
             WorldSize = islandTerrain.terrainData != null ? islandTerrain.terrainData.size.x : 2000f;
             Crash = FindTallTreeNear(islandTerrain, new Vector2(455f, 408f), 60f); // In the big trees near MainTrail roadside
@@ -242,21 +243,17 @@ public static class Act1SceneBuilder
 
             Crash = seatPos;
 
-            Hunt = new Vector2(820f, 780f);     // Route toward Food Bunker
-            Rations = new Vector2(900f, 880f);  // RiverFord_FoodBunker pad
-            Traps = new Vector2(1040f, 890f);   // Route toward Army Camp
-            Camp = new Vector2(1200f, 900f);    // Valley_ArmyCamp pad
-
             var ctx = new Ctx
             {
                 Font = FindFont(),
                 Mat = CreateMaterials(reuseExisting: true),
                 Terrain = islandTerrain,
-                World = new GameObject("Act1_Island").transform,
+                World = new GameObject("Act1").transform,
                 UseIslandArt = true,
                 CrashWreckPos = crashSpot,
                 CrashSeatPos = seatPos
             };
+            ctx.World.SetParent(islandActs.transform, true);
 
             foreach (var light in Object.FindObjectsByType<Light>())
             {
@@ -282,9 +279,6 @@ public static class Act1SceneBuilder
             cleared += ClearPathCorridor(scene, Crash, Crash + dir * 14f, 4.0f);
             Debug.Log("[Act1Builder] Route blockers disabled: " + cleared);
 
-            EditorUtility.DisplayProgressBar("Last Signal", "Baking local NavMesh for wildlife", 0.75f);
-            BakeNavMeshVolume(ctx, At(ctx, Hunt.x, Hunt.y, 0f), new Vector3(160f, 120f, 160f));
-            CreateDeer(ctx);
             Wire(ctx);
 
             EditorUtility.DisplayProgressBar("Last Signal", "Exporting location prefabs", 0.85f);
@@ -347,11 +341,8 @@ public static class Act1SceneBuilder
         string[] folders =
         {
             "Assets/_Project/Prefabs/Act1/RangePost1",
-            "Assets/_Project/Prefabs/Act1/ArmyCamp1",
             "Assets/_Project/Prefabs/Act1/TrapPit",
             "Assets/_Project/Prefabs/Act1/CrashStart",
-            "Assets/_Project/Prefabs/Act1/Rations1",
-            "Assets/_Project/Prefabs/Act1/Wildlife",
             "Assets/_Project/Prefabs/Act2/MaintenanceShed1",
             "Assets/_Project/Prefabs/Act2/University",
             "Assets/_Project/Prefabs/Act2/Generator",
@@ -407,7 +398,7 @@ public static class Act1SceneBuilder
         }
 
         // Also remove stale named leftovers anywhere in hierarchy (old slab/pad/marker remnants).
-        // Do NOT remove campfire sticks (Item_Stick_1..4) used by ArmyCamp1.
+        // Remove only stale objects from the Act 1 builder's owned hierarchy.
         var all = Resources.FindObjectsOfTypeAll<GameObject>();
         for (int i = 0; i < all.Length; i++)
         {
@@ -437,26 +428,13 @@ public static class Act1SceneBuilder
         try
         {
             ExportItemPrefabs(ctx.RangePost1, "Assets/_Project/Prefabs/Act1/RangePost1");
-            ExportItemPrefabs(ctx.Rations1, "Assets/_Project/Prefabs/Act1/Rations1");
-            ExportItemPrefabs(ctx.ArmyCamp1, "Assets/_Project/Prefabs/Act1/ArmyCamp1");
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
 
             NestItemPrefabs(ctx.RangePost1, "Assets/_Project/Prefabs/Act1/RangePost1");
-            NestItemPrefabs(ctx.Rations1, "Assets/_Project/Prefabs/Act1/Rations1");
-            NestItemPrefabs(ctx.ArmyCamp1, "Assets/_Project/Prefabs/Act1/ArmyCamp1");
 
             ExportLocationPrefab(ctx.CrashStart, "Assets/_Project/Prefabs/Act1/CrashStart/PF_CrashStart.prefab");
             ExportLocationPrefab(ctx.RangePost1, "Assets/_Project/Prefabs/Act1/RangePost1/PF_RangePost1.prefab");
-            ExportLocationPrefab(ctx.Rations1, "Assets/_Project/Prefabs/Act1/Rations1/PF_Rations1.prefab");
-            ExportLocationPrefab(ctx.Wildlife, "Assets/_Project/Prefabs/Act1/Wildlife/PF_Wildlife.prefab");
-            ExportLocationPrefab(ctx.ArmyCamp1, "Assets/_Project/Prefabs/Act1/ArmyCamp1/PF_ArmyCamp1.prefab");
-            for (int i = 1; i <= 3; i++)
-            {
-                var trap = ctx.World.Find("TrapPit" + i);
-                if (trap != null)
-                    ExportLocationPrefab(trap, "Assets/_Project/Prefabs/Act1/TrapPit/PF_TrapPit" + i + ".prefab");
-            }
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
@@ -708,10 +686,6 @@ public static class Act1SceneBuilder
                 n += Mathf.PerlinNoise(wx * 0.06f, wz * 0.06f) * 0.05f;
                 n = Flatten(n, wx, wz, Crash.x, Crash.y, 18f, 0.16f);
                 n = Flatten(n, wx, wz, Guard.x, Guard.y, 14f, 0.17f);
-                n = Flatten(n, wx, wz, Hunt.x, Hunt.y, 20f, 0.18f);
-                n = Flatten(n, wx, wz, Rations.x, Rations.y, 10f, 0.17f);
-                n = Flatten(n, wx, wz, Camp.x, Camp.y, 18f, 0.16f);
-                n = Flatten(n, wx, wz, Traps.x, Traps.y, 14f, 0.11f);
                 heights[y, x] = Mathf.Clamp01(n);
             }
         }
@@ -800,6 +774,7 @@ public static class Act1SceneBuilder
     static void CreateSystems(Ctx ctx)
     {
         var systems = new GameObject("Act1Systems");
+        systems.transform.SetParent(ctx.World, true);
         ctx.Sfx = systems.AddComponent<SimpleSfxPlayer>();
         ctx.DayNight = systems.AddComponent<DayNightController>();
         ctx.Objectives = systems.AddComponent<ObjectiveManager>();
@@ -913,7 +888,7 @@ public static class Act1SceneBuilder
         ctx.TrapPanel.SetActive(false);
 
         ctx.Complete = Panel(ctx, "ActCompletePanel", canvasGo.transform, new Color(0.02f, 0.04f, 0.03f, 0.82f));
-        Label(ctx, "CompleteTitle", ctx.Complete.transform, "ACT 1 COMPLETE — Survived the First Night", new Vector2(0.5f, 0.5f), new Vector2(0f, 40f), new Vector2(1400f, 80f), 40f, new Color(1f, 0.9f, 0.65f), TextAlignmentOptions.Center);
+        Label(ctx, "CompleteTitle", ctx.Complete.transform, "ACT 1 COMPLETE — Follow the road to Range Post 2", new Vector2(0.5f, 0.5f), new Vector2(0f, 40f), new Vector2(1400f, 80f), 40f, new Color(1f, 0.9f, 0.65f), TextAlignmentOptions.Center);
         ctx.CompleteHint = Label(ctx, "CompleteHint", ctx.Complete.transform, "R  Replay Act 1\nN  Act 2", new Vector2(0.5f, 0.5f), new Vector2(0f, -50f), new Vector2(600f, 100f), 28f, Color.white, TextAlignmentOptions.Center);
         ctx.Complete.SetActive(false);
 
@@ -947,20 +922,12 @@ public static class Act1SceneBuilder
     {
         CreateZones(ctx);
 
-        // Zone groups (distance-activated by ZoneActivator). Crash+RangePost stay always-on so
-        // early story objectives/beacons/pickups are never lost. Weather rain follows player (not zoned).
+        // Act 1 contains only the crash and Range Post 1 zones. Later story zones
+        // are authored by their act builders and remain story-locked until unlocked.
         var zoneCrash = new GameObject("ZoneGroup_CrashStart");
         zoneCrash.transform.SetParent(ctx.World, true);
         var zonePost = new GameObject("ZoneGroup_RangePost1");
         zonePost.transform.SetParent(ctx.World, true);
-        var zoneRations = new GameObject("ZoneGroup_Rations1");
-        zoneRations.transform.SetParent(ctx.World, true);
-        var zoneWildlife = new GameObject("ZoneGroup_Wildlife");
-        zoneWildlife.transform.SetParent(ctx.World, true);
-        var zoneTraps = new GameObject("ZoneGroup_TrapPits");
-        zoneTraps.transform.SetParent(ctx.World, true);
-        var zoneCamp = new GameObject("ZoneGroup_ArmyCamp1");
-        zoneCamp.transform.SetParent(ctx.World, true);
 
         ctx.CrashStart = Location(ctx, "CrashStart", Crash, "Model_Beacon", ctx.Mat["Seat"], zoneCrash.transform);
         CreateStartTree(ctx);
@@ -973,31 +940,7 @@ public static class Act1SceneBuilder
         CreateTrigger(ctx, ctx.RangePost1, "Trigger_Enter", Vector3.zero);
         CreateGuidePath(ctx, Crash, Guard);
 
-        ctx.Rations1 = Location(ctx, "Rations1", Rations, "Model_Beacon", ctx.Mat["Leaf"], zoneRations.transform);
-        var rationItems = ctx.Rations1.Find("Items");
-        CreatePickup(ctx, rationItems, "Canned Rations", At(ctx, Rations.x - 0.4f, Rations.y, 0.4f), ctx.Mat["Olive"], PrimitiveType.Cylinder, new Vector3(0.28f, 0.18f, 0.28f), "Item_CannedRations_1");
-        CreatePickup(ctx, rationItems, "Canned Rations", At(ctx, Rations.x + 0.4f, Rations.y, 0.4f), ctx.Mat["Olive"], PrimitiveType.Cylinder, new Vector3(0.28f, 0.18f, 0.28f), "Item_CannedRations_2");
-
-        ctx.Wildlife = Location(ctx, "Wildlife", Hunt, "Model_Beacon", ctx.Mat["Meat"], zoneWildlife.transform);
-        ctx.Waypoints = new Transform[4];
-        var waypointRoot = Child(ctx.Wildlife, "Waypoints");
-        Vector2[] rings = { new Vector2(-8f, -6f), new Vector2(8f, -4f), new Vector2(7f, 8f), new Vector2(-6f, 7f) };
-        for (int i = 0; i < rings.Length; i++)
-        {
-            var point = new GameObject("Waypoint_" + (i + 1));
-            point.transform.SetParent(waypointRoot, true);
-            point.transform.position = At(ctx, Hunt.x + rings[i].x, Hunt.y + rings[i].y, 0f);
-            ctx.Waypoints[i] = point.transform;
-        }
-
-        CreateTrap(ctx, Traps + new Vector2(0f, 0f), "TrapPit1", zoneTraps.transform);
-        CreateTrap(ctx, Traps + new Vector2(7f, 4f), "TrapPit2", zoneTraps.transform);
-        CreateTrap(ctx, Traps + new Vector2(-6f, 5f), "TrapPit3", zoneTraps.transform);
-
-        ctx.ArmyCamp1 = Location(ctx, "ArmyCamp1", Camp, "Model_Fence", ctx.Mat["Water"], zoneCamp.transform);
-        CreateCamp(ctx);
-
-        CreateZoneActivator(ctx, zoneCrash, zonePost, zoneRations, zoneWildlife, zoneTraps, zoneCamp);
+        CreateZoneActivator(ctx, zoneCrash, zonePost);
     }
 
     static void CreateZones(Ctx ctx)
@@ -1006,13 +949,9 @@ public static class Act1SceneBuilder
         ctx.Zones.SetParent(ctx.World, true);
         ctx.CrashMark = Zone(ctx, "Zone_CrashStart", Crash);
         ctx.GuardMark = Zone(ctx, "Zone_RangePost1", Guard);
-        ctx.RationMark = Zone(ctx, "Zone_Rations1", Rations);
-        ctx.HuntMark = Zone(ctx, "Zone_Wildlife", Hunt);
-        ctx.TrapMark = Zone(ctx, "Zone_TrapPits", Traps);
-        ctx.CampMark = Zone(ctx, "Zone_ArmyCamp1", Camp);
     }
 
-    static void CreateZoneActivator(Ctx ctx, GameObject crash, GameObject rangePost, GameObject rations, GameObject wildlife, GameObject traps, GameObject camp)
+    static void CreateZoneActivator(Ctx ctx, GameObject crash, GameObject rangePost)
     {
         var go = new GameObject("ZoneActivator");
         go.transform.SetParent(ctx.World, true);
@@ -1020,7 +959,7 @@ public static class Act1SceneBuilder
         var so = new SerializedObject(activator);
         so.FindProperty("checkInterval").floatValue = 0.5f;
         var zones = so.FindProperty("zones");
-        zones.arraySize = 6;
+        zones.arraySize = 2;
 
         void SetZone(int index, string name, Transform center, GameObject target, ZoneActivator.ZoneMode mode, float activate, float deactivate)
         {
@@ -1034,15 +973,9 @@ public static class Act1SceneBuilder
             z.FindPropertyRelative("deactivateRadius").floatValue = deactivate;
         }
 
-        // Always-on: player spawns here and must reach Range Post 1.
+        // The player starts in Act 1; Range Post 1 is distance-activated at the standard 500/550m radii.
         SetZone(0, "CrashStart", ctx.CrashMark, crash, ZoneActivator.ZoneMode.AlwaysOn, 500f, 550f);
-        SetZone(1, "RangePost1", ctx.GuardMark, rangePost, ZoneActivator.ZoneMode.AlwaysOn, 500f, 550f);
-        // Distance zones: activate near player; object state (inventory pickup destruction, etc.)
-        // is preserved because objects remain in scene and are only SetActive toggled.
-        SetZone(2, "Rations1", ctx.RationMark, rations, ZoneActivator.ZoneMode.Distance, 500f, 550f);
-        SetZone(3, "Wildlife", ctx.HuntMark, wildlife, ZoneActivator.ZoneMode.Distance, 500f, 550f);
-        SetZone(4, "TrapPits", ctx.TrapMark, traps, ZoneActivator.ZoneMode.Distance, 500f, 550f);
-        SetZone(5, "ArmyCamp1", ctx.CampMark, camp, ZoneActivator.ZoneMode.Distance, 500f, 550f);
+        SetZone(1, "RangePost1", ctx.GuardMark, rangePost, ZoneActivator.ZoneMode.Distance, 500f, 550f);
         so.ApplyModifiedPropertiesWithoutUndo();
     }
 
@@ -1630,29 +1563,26 @@ public static class Act1SceneBuilder
         map.FindProperty("metersPerWorldUnit").floatValue = 1f;
         map.FindProperty("maximumZoom").floatValue = 8f;
         var markers = map.FindProperty("markers");
-        string[] labels = { "Crash", "Post 1", "Rations", "Wildlife", "Traps", "Camp 1" };
-        Transform[] targets = { ctx.CrashMark, ctx.GuardMark, ctx.RationMark, ctx.HuntMark, ctx.TrapMark, ctx.CampMark };
-        Color[] colors =
+        string[] labels = { "Crash Site", "Range Post 1", "Blocked Road", "Range Post 2", "Bear Clearing", "Cave Entrance", "University", "Rawlins", "Weapon Storage" };
+        Transform[] targets =
         {
-            new Color(1f, 0.45f, 0.15f),
-            new Color(1f, 0.85f, 0.2f),
-            new Color(0.4f, 0.9f, 0.35f),
-            new Color(0.9f, 0.45f, 0.25f),
-            new Color(1f, 0.2f, 0.15f),
-            new Color(0.45f, 0.7f, 1f)
+            ctx.CrashMark, ctx.GuardMark,
+            FindSceneMarker("BlockedRoad"), FindSceneMarker("RiverFord_FoodBunker"),
+            FindSceneMarker("BearClearing"), FindSceneMarker("CaveEntrance"),
+            FindSceneMarker("UniversityAnchor"), FindSceneMarker("Valley_ArmyCamp"),
+            FindSceneMarker("WeaponCenter")
         };
+        bool[] hidden = { false, false, false, true, true, true, true, true, true };
         markers.arraySize = labels.Length;
         for (int i = 0; i < labels.Length; i++)
         {
             var element = markers.GetArrayElementAtIndex(i);
             element.FindPropertyRelative("label").stringValue = labels[i];
             element.FindPropertyRelative("worldTarget").objectReferenceValue = targets[i];
-            element.FindPropertyRelative("color").colorValue = colors[i];
-            element.FindPropertyRelative("kind").enumValueIndex = i == 3 || i == 4
-                ? (int)MapUI.MarkerKind.Danger
-                : (int)MapUI.MarkerKind.Place;
-            element.FindPropertyRelative("known").boolValue = i != 3 && i != 4;
-            element.FindPropertyRelative("startHidden").boolValue = false;
+            element.FindPropertyRelative("color").colorValue = new Color(0.42f, 0.34f, 0.23f, 1f);
+            element.FindPropertyRelative("kind").enumValueIndex = (int)MapUI.MarkerKind.Place;
+            element.FindPropertyRelative("known").boolValue = !hidden[i];
+            element.FindPropertyRelative("startHidden").boolValue = hidden[i];
         }
         map.ApplyModifiedPropertiesWithoutUndo();
         MapEditorSetup.ConfigureSharedMap(ctx.MapUi, ctx.Fpc.transform);
@@ -1675,9 +1605,6 @@ public static class Act1SceneBuilder
         flow.FindProperty("readable").objectReferenceValue = ctx.BookUi;
         flow.FindProperty("map").objectReferenceValue = ctx.MapUi;
         flow.FindProperty("vitals").objectReferenceValue = ctx.Vitals;
-        flow.FindProperty("animal").objectReferenceValue = ctx.Deer;
-        flow.FindProperty("dayNight").objectReferenceValue = ctx.DayNight;
-        flow.FindProperty("campfire").objectReferenceValue = ctx.Campfire;
         flow.FindProperty("sfx").objectReferenceValue = ctx.Sfx;
         flow.FindProperty("vignette").objectReferenceValue = ctx.Vignette;
         flow.FindProperty("inputs").objectReferenceValue = ctx.Inputs;
@@ -1689,6 +1616,12 @@ public static class Act1SceneBuilder
         flow.FindProperty("trapText").objectReferenceValue = ctx.TrapText;
         flow.FindProperty("completeHint").objectReferenceValue = ctx.CompleteHint;
         flow.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    static Transform FindSceneMarker(string name)
+    {
+        GameObject marker = GameObject.Find(name);
+        return marker != null ? marker.transform : null;
     }
 
     static GameObject CreatePickup(Ctx ctx, Transform parent, string itemName, Vector3 world, Material mat, PrimitiveType shape, Vector3 scale, string objectName = null)

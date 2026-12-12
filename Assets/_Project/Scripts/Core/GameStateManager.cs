@@ -12,10 +12,16 @@ public class GameStateManager : MonoBehaviour
         DroppedAtCourt,
         Delivered
     }
-    public const string Act1Scene = "Island_Act1";
-    public const string Act2Scene = "Act2_University";
-    public const string Act3Scene = "Act3_Ambush";
-    public const string Act4Scene = "Act4_Endgame";
+    public const string IslandScene = "Island_Act1";
+    // Compatibility aliases: all eight story acts run in the shared island scene.
+    public const string Act1Scene = IslandScene;
+    public const string Act2Scene = IslandScene;
+    public const string Act3Scene = IslandScene;
+    public const string Act4Scene = IslandScene;
+    public const string Act5Scene = IslandScene;
+    public const string Act6Scene = IslandScene;
+    public const string Act7Scene = IslandScene;
+    public const string Act8Scene = IslandScene;
 
     public static GameStateManager Instance { get; private set; }
 
@@ -33,6 +39,17 @@ public class GameStateManager : MonoBehaviour
     public bool RadioBatteryFound { get; private set; }
     public bool SignalSent { get; private set; }
     public bool WeaponStorageUnlocked { get; private set; }
+
+    public void EnterAct(int act)
+    {
+        CurrentAct = Mathf.Clamp(act, 1, 8);
+        if (CurrentAct >= 5)
+        {
+            var map = FindAnyObjectByType<MapUI>();
+            if (map != null)
+                map.RevealMarker("Rawlins");
+        }
+    }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Bootstrap()
@@ -185,13 +202,7 @@ public class GameStateManager : MonoBehaviour
     private void NoteScene(string sceneName)
     {
         CurrentSceneName = sceneName;
-        if (sceneName == Act1Scene)
+        if (sceneName == IslandScene && CurrentAct == 0)
             CurrentAct = 1;
-        else if (sceneName == Act2Scene)
-            CurrentAct = 2;
-        else if (sceneName == Act3Scene)
-            CurrentAct = 3;
-        else if (sceneName == Act4Scene)
-            CurrentAct = 4;
     }
 }

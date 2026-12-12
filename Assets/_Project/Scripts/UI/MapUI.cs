@@ -148,7 +148,10 @@ public class MapUI : MonoBehaviour
         {
             MapMarker marker = _registeredMarkers[i];
             if (string.Equals(marker.label, label, StringComparison.OrdinalIgnoreCase))
+            {
                 marker.known = true;
+                marker.startHidden = false;
+            }
         }
     }
 
@@ -356,6 +359,8 @@ public class MapUI : MonoBehaviour
         BuildObjectiveSymbol();
         BuildMarkerPool();
         RegisterSerializedMarkers();
+        if (GameStateManager.Instance != null && GameStateManager.Instance.CurrentAct >= 5)
+            RevealMarker("Rawlins");
         _zoom = GetDefaultZoom();
         UpdateWholeIslandButton();
         UpdateScaleBar(true);

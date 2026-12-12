@@ -12,8 +12,6 @@ public class Act1FlowManager : MonoBehaviour
         Intro,
         Loot,
         ReadMap,
-        Survive,
-        Camp,
         Done
     }
 
@@ -24,9 +22,6 @@ public class Act1FlowManager : MonoBehaviour
     [SerializeField] private ReadableItemUI readable;
     [SerializeField] private MapUI map;
     [SerializeField] private PlayerVitals vitals;
-    [SerializeField] private ForestAnimalAI animal;
-    [SerializeField] private DayNightController dayNight;
-    [SerializeField] private CampfireSpot campfire;
     [SerializeField] private SimpleSfxPlayer sfx;
     [SerializeField] private DamageVignette vignette;
     [SerializeField] private StarterAssetsInputs inputs;
@@ -55,14 +50,9 @@ public class Act1FlowManager : MonoBehaviour
     private bool _complete;
     private bool _ending;
     private GameObject _rangePostBeacon;
-    private GameObject _rationsBeacon;
     private Transform _rangePostTransform;
     private Transform _act2MapTarget;
     private SupplyCrate _supplyCrate;
-    private Transform _rationsMapTarget;
-    private Transform _wildlifeMapTarget;
-    private Transform _campMapTarget;
-    private bool _rationsCollected;
     private bool _arrivedAtRangePost;
 
     private void Awake()
@@ -134,7 +124,6 @@ public class Act1FlowManager : MonoBehaviour
         SetRangePostMarkerActive(false);
         ConfigureRangePostWallColliders();
         SetupRangePostSupplies();
-        SetupNextLocationBeacon();
         if (_phase == Phase.Intro)
             ObjectiveBeam.Clear();
         SetLookEnabled(true);
@@ -323,65 +312,6 @@ public class Act1FlowManager : MonoBehaviour
             "Find the wrecked tank at Blocked Road");
     }
 
-    private void HandleHunted()
-    {
-        _phase = Phase.Camp;
-        if (map != null)
-        {
-            map.RevealMarker("Wildlife");
-            map.RevealMarker("Traps");
-        }
-        SetNextMapObjective(_campMapTarget, "Army Camp 1");
-        if (dayNight != null)
-            dayNight.NotifyAnimalHunted();
-        if (campfire != null)
-            campfire.NotifyHunted();
-        if (objectives == null)
-            return;
-
-        objectives.SetAll(
-            "Objective: Reach Army Camp 1 and light a campfire with 3 Sticks",
-            "Status: Night is falling",
-            "Stay out of the trap pits");
-    }
-
-    private void HandleNight()
-    {
-        if (_phase == Phase.Done || objectives == null || _phase == Phase.Camp)
-            return;
-
-        objectives.SetHint("Night has fallen. Hunt, then reach Army Camp 1.");
-    }
-
-    private void HandleCampfire()
-    {
-        _phase = Phase.Done;
-        _complete = true;
-        if (map != null)
-            map.ClearMapObjective();
-        var state = GameStateManager.Instance;
-        if (state != null)
-        {
-            state.GrantGear("Map");
-            state.GrantGear("Compass");
-            state.MarkSurvivalDrainStarted();
-        }
-
-        Time.timeScale = 0f;
-        if (completePanel != null)
-            completePanel.SetActive(true);
-        if (completeHint != null)
-            completeHint.text = "R  Replay Act 1\nN  Act 2";
-        SetLookEnabled(false);
-        if (objectives != null)
-        {
-            objectives.SetAll(
-                "Objective: Act 1 complete",
-                "Status: Survived the first night",
-                "R replay, N for Act 2");
-        }
-    }
-
     private void HandleDeath()
     {
         FailAndReload("You Died", false);
@@ -474,9 +404,6 @@ public class Act1FlowManager : MonoBehaviour
     private void CacheMapObjectiveTargets()
     {
         _act2MapTarget = FindLocation("BlockedRoad", "PF_BlockedRoad");
-        _rationsMapTarget = FindLocation("Rations1", "PF_Rations1");
-        _wildlifeMapTarget = animal != null ? animal.transform : FindLocation("Wildlife", "PF_Wildlife");
-        _campMapTarget = FindLocation("ArmyCamp1", "PF_ArmyCamp1");
     }
 
     private Transform FindLocation(string sceneName, string prefabName)
@@ -703,20 +630,6 @@ public class Act1FlowManager : MonoBehaviour
                 return found;
         }
         return null;
-    }
-
-    private void SetupNextLocationBeacon()
-    {
-        GameObject nextLocation = GameObject.Find("Rations1");
-        if (nextLocation == null)
-            nextLocation = GameObject.Find("PF_Rations1");
-        if (nextLocation == null)
-            return;
-
-        Transform marker = FindChild(nextLocation.transform, "GuideBeacon_Rations1");
-        _rationsBeacon = marker != null ? marker.gameObject : null;
-        if (_rationsBeacon != null)
-            _rationsBeacon.SetActive(false);
     }
 
     private void CheckRangePostArrival()

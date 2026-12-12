@@ -275,8 +275,10 @@ public static class Act1SceneBuilder
 
             EditorUtility.DisplayProgressBar("Last Signal", "Placing Act 1 landmarks on island pads", 0.55f);
             CreateLandmarks(ctx);
-            // Clear small rock/pebble colliders along the landing->Range Post 1 guide route.
-            ClearPathCorridor(scene, Crash, Guard, 2.0f);
+            // Clear small blockers along landing->Range Post 1 route (fix invisible-wall blockers).
+            ClearPathCorridor(scene, Crash, Guard, 3.5f);
+            // Also clear immediate spawn/landing pocket.
+            ClearPathCorridor(scene, Crash, Crash + ((Guard - Crash).normalized * 12f), 3.5f);
 
             EditorUtility.DisplayProgressBar("Last Signal", "Baking local NavMesh for wildlife", 0.75f);
             BakeNavMeshVolume(ctx, At(ctx, Hunt.x, Hunt.y, 0f), new Vector3(160f, 120f, 160f));
@@ -2077,9 +2079,7 @@ public static class Act1SceneBuilder
         SolidMesh(Child(trunk.transform, "Model_Trunk"), "Trunk", Vector3.zero, new Vector3(0.5f, 2.2f, 0.5f), ctx.Mat["Bark"], PrimitiveType.Cylinder);
         var brokenTop = SolidMesh(Child(trunk.transform, "Model_Top"), "BrokenTop", new Vector3(0f, 1.8f, 0.2f), new Vector3(1.2f, 0.8f, 1.2f), ctx.Mat["LeafB"], PrimitiveType.Sphere);
         brokenTop.transform.localScale = new Vector3(1.2f, 0.6f, 1.2f);
-        var col = trunk.AddComponent<BoxCollider>();
-        col.center = new Vector3(0f, 0.8f, 0f);
-        col.size = new Vector3(0.8f, 4.2f, 0.8f);
+        // Visual-only: no collider (prevents invisible walls on/near route).
     }
 
     static void CreateDebrisBox(Ctx ctx, Transform parent, string name, Vector2 pos, Vector3 size, Quaternion rot)
@@ -2089,12 +2089,7 @@ public static class Act1SceneBuilder
         go.transform.position = At(ctx, pos.x, pos.y, size.y * 0.5f + 0.05f);
         go.transform.rotation = rot;
         SolidMesh(Child(go.transform, "Model"), "Mesh", Vector3.zero, size, ctx.Mat["Metal"], PrimitiveType.Cube);
-        // Small/simple collider for large debris only; keep lightweight.
-        if (size.x * size.z > 4f)
-        {
-            var col = go.AddComponent<BoxCollider>();
-            col.size = size;
-        }
+        // Visual-only: no collider (prevents invisible walls).
     }
 
     static void DisableImportedColliders(GameObject root)
@@ -2120,23 +2115,61 @@ public static class Act1SceneBuilder
         if (root == null) return;
         var renderers = root.GetComponentsInChildren<Renderer>(true);
         if (renderers.Length == 0) return;
-        Bounds b = renderers[0].bounds;
-        for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
 
+        // Build collider in root-local space. Avoid world-AABB sizing on rotated wrecks (causes oversized invisible walls).
+        bool has = false;
+        Bounds local = new Bounds(Vector3.zero, Vector3.zero);
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            var r = renderers[i];
+            var mf = r.GetComponent<MeshFilter>();
+            if (mf != null && mf.sharedMesh != null)
+            {
+                Bounds lb = mf.sharedMesh.bounds;
+                Vector3 c = lb.center;
+                Vector3 e = lb.extents;
+                Vector3[] corners =
+                {
+                    c+new Vector3(e.x,e.y,e.z), c+new Vector3(-e.x,e.y,e.z), c+new Vector3(e.x,-e.y,e.z), c+new Vector3(-e.x,-e.y,e.z),
+                    c+new Vector3(e.x,e.y,-e.z), c+new Vector3(-e.x,e.y,-e.z), c+new Vector3(e.x,-e.y,-e.z), c+new Vector3(-e.x,-e.y,-e.z)
+                };
+                for (int k = 0; k < corners.Length; k++)
+                {
+                    Vector3 lp = root.transform.InverseTransformPoint(r.transform.TransformPoint(corners[k]));
+                    if (!has) { local = new Bounds(lp, Vector3.zero); has = true; }
+                    else local.Encapsulate(lp);
+                }
+            }
+            else
+            {
+                Bounds wb = r.bounds;
+                Vector3 min = wb.min;
+                Vector3 max = wb.max;
+                Vector3[] corners =
+                {
+                    new Vector3(min.x,min.y,min.z), new Vector3(max.x,min.y,min.z), new Vector3(min.x,max.y,min.z), new Vector3(max.x,max.y,min.z),
+                    new Vector3(min.x,min.y,max.z), new Vector3(max.x,min.y,max.z), new Vector3(min.x,max.y,max.z), new Vector3(max.x,max.y,max.z)
+                };
+                for (int k = 0; k < corners.Length; k++)
+                {
+                    Vector3 lp = root.transform.InverseTransformPoint(corners[k]);
+                    if (!has) { local = new Bounds(lp, Vector3.zero); has = true; }
+                    else local.Encapsulate(lp);
+                }
+            }
+        }
+
+        if (!has) return;
         var box = root.GetComponent<BoxCollider>();
         if (box == null) box = root.AddComponent<BoxCollider>();
         box.isTrigger = false;
-        box.center = root.transform.InverseTransformPoint(b.center);
-        Vector3 lossy = root.transform.lossyScale;
-        box.size = new Vector3(
-            b.size.x / Mathf.Max(0.001f, Mathf.Abs(lossy.x)),
-            b.size.y / Mathf.Max(0.001f, Mathf.Abs(lossy.y)),
-            b.size.z / Mathf.Max(0.001f, Mathf.Abs(lossy.z)));
+        box.center = local.center;
+        box.size = local.size;
     }
 
     static void ClearPathCorridor(Scene scene, Vector2 from, Vector2 to, float radius)
     {
-        // Gameplay unblocker: disable colliders on small scene props blocking the guided route.
+        // Gameplay unblocker: disable small non-trigger colliders blocking the guided route.
         // Do not delete source assets/objects; copied scene only.
         var all = Resources.FindObjectsOfTypeAll<GameObject>();
         for (int i = 0; i < all.Length; i++)
@@ -2146,8 +2179,16 @@ public static class Act1SceneBuilder
             if (go.hideFlags != HideFlags.None) continue;
 
             string n = go.name.ToLowerInvariant();
-            bool candidate = n.Contains("rock") || n.Contains("pebble") || n.Contains("stone") || n.Contains("boulder") || n.Contains("debris");
-            if (!candidate) continue;
+            string path = GetTransformPath(go.transform).ToLowerInvariant();
+            if (n.Contains("terrain") || n.Contains("water") || n.Contains("ocean") || n.Contains("player") ||
+                n.Contains("armature") || n.Contains("capsule") ||
+                path.Contains("rangepost1") || path.Contains("armycamp1") || path.Contains("rations1") ||
+                path.Contains("wildlife") || path.Contains("trap") || path.Contains("campfire") ||
+                path.Contains("crashstart") || path.Contains("act1systems") || path.Contains("guidepath") ||
+                n.Contains("item_") || n.Contains("trigger") || n.Contains("spawn") || n.Contains("deer") ||
+                n.Contains("maincamera") || n.Contains("canvas") || n.Contains("eventsystem"))
+                continue;
+            if (go.GetComponentInParent<CharacterController>() != null) continue;
 
             Vector3 pos = go.transform.position;
             float dist = DistanceToSegment(new Vector2(pos.x, pos.z), from, to);
@@ -2156,12 +2197,12 @@ public static class Act1SceneBuilder
             var cols = go.GetComponentsInChildren<Collider>(true);
             for (int c = 0; c < cols.Length; c++)
             {
-                // Only clear small blockers; avoid disabling huge terrain/structure colliders.
                 var col = cols[c];
-                if (col == null) continue;
+                if (col == null || !col.enabled || col.isTrigger) continue;
                 Bounds b = col.bounds;
                 float maxSize = Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));
-                if (maxSize <= 3.0f)
+                // Only clear small/medium blockers; avoid disabling huge structures/terrain chunks.
+                if (maxSize <= 6.0f)
                     col.enabled = false;
             }
         }
@@ -2175,6 +2216,18 @@ public static class Act1SceneBuilder
         float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / lenSq);
         Vector2 proj = a + ab * t;
         return Vector2.Distance(p, proj);
+    }
+
+    static string GetTransformPath(Transform t)
+    {
+        if (t == null) return string.Empty;
+        string path = t.name;
+        while (t.parent != null)
+        {
+            t = t.parent;
+            path = t.name + "/" + path;
+        }
+        return path;
     }
 
     static Vector2 FindTallTreeNear(Terrain terrain, Vector2 targetXZ, float maxRadius)

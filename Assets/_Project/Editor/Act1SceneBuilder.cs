@@ -26,6 +26,9 @@ public static class Act1SceneBuilder
     const string VolumePath = "Assets/_Project/Settings/Act1VolumeProfile.asset";
     const string ParticleMatPath = "Assets/_Project/Materials/Act1/FlameParticle.mat";
     static float WorldSize = 220f;
+    const float WreckScale = 3f;
+    const float WreckSideOffset = 32f;
+    const float CrashLineLength = 60f;
 
     static Vector2 Crash = new Vector2(42f, 40f);
     static Vector2 Guard = new Vector2(72f, 62f);
@@ -107,6 +110,7 @@ public static class Act1SceneBuilder
         public Transform TrapMark;
         public Transform CampMark;
         public Vector2 CrashWreckPos;
+        public Vector2 CrashSeatPos;
     }
 
     [MenuItem("LastSignal/Build Act 1 (Island)", priority = 0)]
@@ -210,13 +214,34 @@ public static class Act1SceneBuilder
 
             WorldSize = islandTerrain.terrainData != null ? islandTerrain.terrainData.size.x : 2000f;
             Crash = FindTallTreeNear(islandTerrain, new Vector2(455f, 408f), 60f); // In the big trees near MainTrail roadside
-            // Pick a flatter crash/wreck spot near the start tree (reduces buried wreck on slope).
-            var crashSpot = FindFlatSpot(islandTerrain, Crash, 40f, 3f);
-            if (Vector2.Distance(Crash, crashSpot) < 8f)
-                crashSpot = Crash + (crashSpot - Crash + new Vector2(1f, 0f)).normalized * 10f;
 
             // Place Range Post 1 60-100m from landing, on flat dry ground, visible line-of-sight.
-            Guard = FindRangePostSite(islandTerrain, Crash, crashSpot);
+            // Temporary wreck hint used only for site scoring; final wreck/seat placed after path direction is known.
+            Guard = FindRangePostSite(islandTerrain, Crash, Crash + new Vector2(10f, 0f));
+            Vector2 pathDir = (Guard - Crash);
+            if (pathDir.sqrMagnitude < 0.01f) pathDir = new Vector2(1f, 0f);
+            pathDir.Normalize();
+            Vector2 side = new Vector2(-pathDir.y, pathDir.x);
+
+            // Seat/tree = where player was thrown out (landing). Keep before wreck along crash line.
+            Vector2 seatPos = FindFlatSpot(islandTerrain, Crash, 8f, 2f);
+
+            // Wreck goes to SIDE of walking path (landing->RangePost1), not on it.
+            // Pick side with flatter ground; keep >= WreckSideOffset from path line.
+            Vector2 leftBase = seatPos + pathDir * 18f + side * WreckSideOffset;
+            Vector2 rightBase = seatPos + pathDir * 18f - side * WreckSideOffset;
+            Vector2 left = FindFlatSpot(islandTerrain, leftBase, 40f, 4f);
+            Vector2 right = FindFlatSpot(islandTerrain, rightBase, 40f, 4f);
+            bool useLeft = TerrainSlope(islandTerrain, left) <= TerrainSlope(islandTerrain, right);
+            Vector2 crashSpot = useLeft ? left : right;
+            Vector2 chosenSide = useLeft ? side : -side;
+            float signed = Vector2.Dot(crashSpot - seatPos, chosenSide);
+            if (signed < WreckSideOffset)
+                crashSpot += chosenSide * (WreckSideOffset - signed);
+            crashSpot = FindFlatSpot(islandTerrain, crashSpot, 12f, 3f);
+
+            Crash = seatPos;
+
             Hunt = new Vector2(820f, 780f);     // Route toward Food Bunker
             Rations = new Vector2(900f, 880f);  // RiverFord_FoodBunker pad
             Traps = new Vector2(1040f, 890f);   // Route toward Army Camp
@@ -229,7 +254,8 @@ public static class Act1SceneBuilder
                 Terrain = islandTerrain,
                 World = new GameObject("Act1_Island").transform,
                 UseIslandArt = true,
-                CrashWreckPos = crashSpot
+                CrashWreckPos = crashSpot,
+                CrashSeatPos = seatPos
             };
 
             foreach (var light in Object.FindObjectsByType<Light>())
@@ -1050,9 +1076,10 @@ public static class Act1SceneBuilder
 
     static void CreateStartTree(Ctx ctx)
     {
+        Vector2 seatPos = ctx.CrashSeatPos.sqrMagnitude > 0.01f ? ctx.CrashSeatPos : Crash;
         var tree = new GameObject("Prop_Seat");
         tree.transform.SetParent(ctx.CrashStart, true);
-        tree.transform.position = At(ctx, Crash.x, Crash.y, 0f);
+        tree.transform.position = At(ctx, seatPos.x, seatPos.y, 0f);
         var visual = Child(tree.transform, "Model_Tree");
         if (!ctx.UseIslandArt)
         {
@@ -1070,44 +1097,57 @@ public static class Act1SceneBuilder
 
     static void CreateWreck(Ctx ctx)
     {
+        Vector2 wreckPos = ctx.CrashWreckPos.sqrMagnitude > 0.01f ? ctx.CrashWreckPos : new Vector2(Crash.x - 7f, Crash.y + 5f);
+        Vector2 seatPos = ctx.CrashSeatPos.sqrMagnitude > 0.01f ? ctx.CrashSeatPos : Crash;
+        Vector2 crashDir = (wreckPos - seatPos);
+        if (crashDir.sqrMagnitude < 0.01f) crashDir = (Guard - Crash);
+        if (crashDir.sqrMagnitude < 0.01f) crashDir = new Vector2(1f, 0f);
+        crashDir.Normalize();
+
         var wreck = new GameObject("Model_Wreck");
         wreck.transform.SetParent(ctx.CrashStart, true);
-        Vector2 wreckPos = ctx.CrashWreckPos.sqrMagnitude > 0.01f ? ctx.CrashWreckPos : new Vector2(Crash.x - 7f, Crash.y + 5f);
         wreck.transform.position = At(ctx, wreckPos.x, wreckPos.y, 0f);
-        wreck.transform.rotation = Quaternion.Euler(8f, 35f, -12f); // slightly tilted, not buried
+        wreck.transform.rotation = Quaternion.LookRotation(new Vector3(crashDir.x, 0f, crashDir.y), Vector3.up) * Quaternion.Euler(6f, 0f, -10f);
 
         var visual = Child(wreck.transform, "Model_Plane");
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/EmbersStorm - Free Piper M350 Plane/Prefabs/Piper M350.prefab");
         if (prefab != null)
         {
             var plane = (GameObject)PrefabUtility.InstantiatePrefab(prefab, visual);
+            plane.name = "Piper_M350_Wreck";
             plane.transform.localPosition = Vector3.zero;
             plane.transform.localRotation = Quaternion.identity;
-            var renderers = plane.GetComponentsInChildren<Renderer>();
+            var renderers = plane.GetComponentsInChildren<Renderer>(true);
             if (renderers.Length > 0)
             {
                 var bounds = renderers[0].bounds;
                 for (int i = 1; i < renderers.Length; i++)
                     bounds.Encapsulate(renderers[i].bounds);
-                float max = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
-                if (max > 0.01f && (max < 3f || max > 24f))
-                    plane.transform.localScale *= 10f / max;
+                float length = Mathf.Max(bounds.size.x, bounds.size.z);
+                // Target ~25-30m overall length (~3x small plane). WreckScale is the multiplier knob.
+                float targetLength = 28f * (WreckScale / 3f);
+                float scale = length > 0.01f ? (targetLength / length) : WreckScale;
+                scale = Mathf.Clamp(scale, 0.5f, 6f);
+                plane.transform.localScale *= scale;
             }
 
-            // Keep visuals/colliders stable: disable imported colliders; add one simple box if needed.
-            var colliders = plane.GetComponentsInChildren<Collider>();
-            for (int i = 0; i < colliders.Length; i++)
-                colliders[i].enabled = false;
+            // Keep simple box colliders only (disable imported mesh colliders).
+            DisableImportedColliders(plane);
         }
         else
         {
-            SolidMesh(visual, "Fuselage", new Vector3(0f, 0.6f, 0f), new Vector3(1.4f, 1.2f, 6f), ctx.Mat["Metal"], PrimitiveType.Cube);
-            SolidMesh(visual, "Wing", new Vector3(0f, 0.8f, -0.2f), new Vector3(5.2f, 0.15f, 1.4f), ctx.Mat["Metal"], PrimitiveType.Cube);
+            // Fallback ~3x wreck: ~28m long, ~25m wing span.
+            var fuselage = SolidMesh(visual, "Fuselage", new Vector3(0f, 1.2f, 0f), new Vector3(3.6f, 2.4f, 28f), ctx.Mat["Metal"], PrimitiveType.Cube);
+            SolidMesh(visual, "Wing", new Vector3(0f, 1.5f, -1.5f), new Vector3(25f, 0.35f, 4.5f), ctx.Mat["Metal"], PrimitiveType.Cube);
+            SolidMesh(visual, "Tail", new Vector3(0f, 2.6f, -12.5f), new Vector3(8f, 0.3f, 3.5f), ctx.Mat["Metal"], PrimitiveType.Cube);
+            AddSimpleBoxCollider(wreck, new Vector3(0f, 1.3f, 0f), new Vector3(8f, 3.0f, 28f));
         }
 
+        // Simple box collider around final wreck bounds.
+        AddSimpleBoxColliderForRenderers(wreck);
+
         LiftAboveTerrain(ctx, wreck.transform, 0.1f);
-        // Small grounded fire marker near wreck.
-        CreateGroundedPrimitive(ctx, ctx.CrashStart, "Fire", new Vector3(wreckPos.x + 1.2f, 0f, wreckPos.y - 1.4f), new Vector3(1.2f, 0.45f, 1.2f), ctx.Mat["Hazard"], PrimitiveType.Cube, 0.05f);
+        CreateCrashStory(ctx, seatPos, wreckPos, crashDir);
     }
 
     static void CreateHut(Ctx ctx)
@@ -1343,6 +1383,8 @@ public static class Act1SceneBuilder
         int bushes = 0;
         int rocks = 0;
         int guard = 0;
+        Vector2 wreckPos = ctx.CrashWreckPos.sqrMagnitude > 0.01f ? ctx.CrashWreckPos : Crash;
+        Vector2 seatPos = ctx.CrashSeatPos.sqrMagnitude > 0.01f ? ctx.CrashSeatPos : Crash;
         while ((trees < 26 || bushes < 14 || rocks < 8) && guard < 500)
         {
             guard++;
@@ -1351,6 +1393,9 @@ public static class Act1SceneBuilder
             var point = new Vector2(x, z);
             if (Near(point, Crash, 10f) || Near(point, Guard, 8f) || Near(point, Hunt, 8f) || Near(point, Rations, 5f) || Near(point, Traps, 6f) || Near(point, Camp, 12f))
                 continue;
+            if (Near(point, wreckPos, 35f)) continue;
+            if (DistanceToSegment(point, seatPos, wreckPos) < 8f) continue;
+            if (DistanceToSegment(point, Crash, Guard) < 4f) continue;
 
             var pos = At(ctx, x, z, 0f);
             if (trees < 26)
@@ -1948,6 +1993,135 @@ public static class Act1SceneBuilder
             r.sharedMaterial = ctx.Mat["Dirt"];
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
+    }
+
+    static void CreateCrashStory(Ctx ctx, Vector2 seatPos, Vector2 wreckPos, Vector2 crashDir)
+    {
+        var story = new GameObject("CrashStory").transform;
+        story.SetParent(ctx.CrashStart, true);
+        Vector2 side = new Vector2(-crashDir.y, crashDir.x);
+
+        // Dragged/cleared strip from seat toward wreck (simple grounded dirt patches).
+        int stripCount = 10;
+        float stripLen = Mathf.Min(CrashLineLength, Vector2.Distance(seatPos, wreckPos) + 10f);
+        Vector2 stripStart = seatPos + crashDir * 3f;
+        Vector2 stripEnd = seatPos + crashDir * stripLen;
+        for (int i = 0; i < stripCount; i++)
+        {
+            float t = i / (float)(stripCount - 1);
+            Vector2 p = Vector2.Lerp(stripStart, stripEnd, t);
+            p += side * Mathf.Sin(i * 0.8f) * 1.2f;
+            var strip = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            strip.name = "CrashStrip";
+            Object.DestroyImmediate(strip.GetComponent<Collider>());
+            strip.transform.SetParent(story, true);
+            strip.transform.position = At(ctx, p.x, p.y, 0.02f);
+            strip.transform.rotation = Quaternion.Euler(0f, Mathf.Atan2(crashDir.x, crashDir.y) * Mathf.Rad2Deg + (i % 2 == 0 ? -8f : 8f), 0f);
+            strip.transform.localScale = new Vector3(2.2f, 0.05f, 4.5f);
+            var r = strip.GetComponent<Renderer>();
+            r.sharedMaterial = ctx.Mat["Dirt"];
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        // Broken/fallen trunks (simple primitives, no big colliders on path; wreck side only).
+        CreateFallenTrunk(ctx, story, wreckPos + side * 6f + crashDir * 4f, crashDir, 35f);
+        CreateFallenTrunk(ctx, story, wreckPos - side * 7f - crashDir * 2f, crashDir, -20f);
+        CreateFallenTrunk(ctx, story, seatPos + side * 5f + crashDir * 12f, crashDir, 70f);
+
+        // Scattered debris near wreck (small boxes). Keep off walking path by placing around wreck side.
+        CreateDebrisBox(ctx, story, "Debris_Tail", wreckPos - crashDir * 14f + side * 3f, new Vector3(5f, 0.8f, 3.5f), Quaternion.Euler(12f, 20f, -18f));
+        CreateDebrisBox(ctx, story, "Debris_Wing", wreckPos + side * 12f - crashDir * 2f, new Vector3(8f, 0.25f, 2.8f), Quaternion.Euler(4f, -15f, 25f));
+        CreateDebrisBox(ctx, story, "Debris_Luggage1", wreckPos + crashDir * 6f - side * 4f, new Vector3(0.9f, 0.5f, 0.7f), Quaternion.Euler(0f, 25f, 0f));
+        CreateDebrisBox(ctx, story, "Debris_Luggage2", wreckPos + crashDir * 8f - side * 2.5f, new Vector3(0.8f, 0.45f, 0.6f), Quaternion.Euler(0f, -10f, 8f));
+        CreateDebrisBox(ctx, story, "Debris_Panel", wreckPos - crashDir * 5f - side * 6f, new Vector3(1.8f, 0.12f, 1.2f), Quaternion.Euler(8f, 40f, 0f));
+
+        // Dim fire marker + light smoke (small limits, no shadows).
+        Vector3 firePos = At(ctx, wreckPos.x + crashDir.x * 4f + side.x * 2f, wreckPos.y + crashDir.y * 4f + side.y * 2f, 0.05f);
+        CreateGroundedPrimitive(ctx, story, "FireMarker", new Vector3(firePos.x, 0f, firePos.z), new Vector3(1.2f, 0.35f, 1.2f), ctx.Mat["Hazard"], PrimitiveType.Cube, 0.05f);
+        var smokeGo = new GameObject("CrashSmoke");
+        smokeGo.transform.SetParent(story, true);
+        smokeGo.transform.position = firePos + Vector3.up * 0.3f;
+        var particleMat = MakeParticleMaterial();
+        var ps = MakeParticles(smokeGo, particleMat, new Color(0.35f, 0.35f, 0.35f, 0.35f), 12f, 0.55f, 2.2f);
+        var main = ps.main;
+        main.maxParticles = 30;
+        main.startLifetime = 2.2f;
+        main.startSpeed = 0.35f;
+        var emission = ps.emission;
+        emission.rateOverTime = 6f;
+        var shape = ps.shape;
+        shape.radius = 0.35f;
+        var renderer = smokeGo.GetComponent<ParticleSystemRenderer>();
+        if (renderer != null)
+        {
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+        }
+
+        var fireLight = new GameObject("CrashFireLight").AddComponent<Light>();
+        fireLight.transform.SetParent(story, true);
+        fireLight.transform.position = firePos + Vector3.up * 0.8f;
+        fireLight.type = LightType.Point;
+        fireLight.color = new Color(1f, 0.45f, 0.15f);
+        fireLight.range = 8f;
+        fireLight.intensity = 1.2f;
+        fireLight.shadows = LightShadows.None;
+    }
+
+    static void CreateFallenTrunk(Ctx ctx, Transform parent, Vector2 pos, Vector2 crashDir, float yawOffset)
+    {
+        var trunk = new GameObject("FallenTrunk");
+        trunk.transform.SetParent(parent, true);
+        trunk.transform.position = At(ctx, pos.x, pos.y, 0.35f);
+        trunk.transform.rotation = Quaternion.Euler(90f, Mathf.Atan2(crashDir.x, crashDir.y) * Mathf.Rad2Deg + yawOffset, 0f);
+        SolidMesh(Child(trunk.transform, "Model_Trunk"), "Trunk", Vector3.zero, new Vector3(0.5f, 2.2f, 0.5f), ctx.Mat["Bark"], PrimitiveType.Cylinder);
+        var brokenTop = SolidMesh(Child(trunk.transform, "Model_Top"), "BrokenTop", new Vector3(0f, 1.8f, 0.2f), new Vector3(1.2f, 0.8f, 1.2f), ctx.Mat["LeafB"], PrimitiveType.Sphere);
+        brokenTop.transform.localScale = new Vector3(1.2f, 0.6f, 1.2f);
+        var col = trunk.AddComponent<BoxCollider>();
+        col.center = new Vector3(0f, 0.8f, 0f);
+        col.size = new Vector3(0.8f, 4.2f, 0.8f);
+    }
+
+    static void CreateDebrisBox(Ctx ctx, Transform parent, string name, Vector2 pos, Vector3 size, Quaternion rot)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, true);
+        go.transform.position = At(ctx, pos.x, pos.y, size.y * 0.5f + 0.05f);
+        go.transform.rotation = rot;
+        SolidMesh(Child(go.transform, "Model"), "Mesh", Vector3.zero, size, ctx.Mat["Metal"], PrimitiveType.Cube);
+        // Small/simple collider for large debris only; keep lightweight.
+        if (size.x * size.z > 4f)
+        {
+            var col = go.AddComponent<BoxCollider>();
+            col.size = size;
+        }
+    }
+
+    static void DisableImportedColliders(GameObject root)
+    {
+        if (root == null) return;
+        var colliders = root.GetComponentsInChildren<Collider>(true);
+        for (int i = 0; i < colliders.Length; i++)
+            colliders[i].enabled = false;
+    }
+
+    static void AddSimpleBoxColliderForRenderers(GameObject root)
+    {
+        if (root == null) return;
+        var renderers = root.GetComponentsInChildren<Renderer>(true);
+        if (renderers.Length == 0) return;
+        Bounds b = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
+
+        var box = root.GetComponent<BoxCollider>();
+        if (box == null) box = root.AddComponent<BoxCollider>();
+        box.isTrigger = false;
+        box.center = root.transform.InverseTransformPoint(b.center);
+        Vector3 lossy = root.transform.lossyScale;
+        box.size = new Vector3(
+            b.size.x / Mathf.Max(0.001f, Mathf.Abs(lossy.x)),
+            b.size.y / Mathf.Max(0.001f, Mathf.Abs(lossy.y)),
+            b.size.z / Mathf.Max(0.001f, Mathf.Abs(lossy.z)));
     }
 
     static void ClearPathCorridor(Scene scene, Vector2 from, Vector2 to, float radius)

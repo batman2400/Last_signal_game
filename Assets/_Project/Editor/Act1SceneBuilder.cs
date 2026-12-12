@@ -1180,14 +1180,14 @@ public static class Act1SceneBuilder
         // Avoid imported closed-mesh booth colliders that can block entry.
         SolidMesh(visual, "Floor", new Vector3(0f, 0.1f, 0f), new Vector3(5.5f, 0.2f, 4.5f), ctx.Mat["Wood"], PrimitiveType.Cube);
         SolidMesh(visual, "Roof", new Vector3(0f, 2.6f, 0f), new Vector3(6f, 0.2f, 5f), ctx.Mat["Bark"], PrimitiveType.Cube);
-        // Back + side walls; front wall split leaves a ~1.7m-wide door opening.
+        // Back + side walls; front wall split leaves a 1.4m-wide door opening.
         BoxSegment(visual, "WallBack", new Vector3(0f, 1.3f, 2.15f), new Vector3(5.5f, 2.4f, 0.2f), ctx.Mat["Wood"]);
         BoxSegment(visual, "WallLeft", new Vector3(-2.65f, 1.3f, 0f), new Vector3(0.2f, 2.4f, 4.5f), ctx.Mat["Wood"]);
         BoxSegment(visual, "WallRight", new Vector3(2.65f, 1.3f, 0f), new Vector3(0.2f, 2.4f, 4.5f), ctx.Mat["Wood"]);
-        BoxSegment(visual, "WallFrontLeft", new Vector3(-1.8f, 1.3f, -2.15f), new Vector3(1.9f, 2.4f, 0.2f), ctx.Mat["Wood"]);
-        BoxSegment(visual, "WallFrontRight", new Vector3(1.8f, 1.3f, -2.15f), new Vector3(1.9f, 2.4f, 0.2f), ctx.Mat["Wood"]);
-        // Lintel bottom at 2.3m above local floor base (floor top is 0.2) => clear opening ~2.1m.
-        BoxSegment(visual, "DoorLintel", new Vector3(0f, 2.45f, -2.15f), new Vector3(1.7f, 0.3f, 0.2f), ctx.Mat["Wood"]);
+        BoxSegment(visual, "WallFrontLeft", new Vector3(-1.675f, 1.3f, -2.15f), new Vector3(1.95f, 2.4f, 0.2f), ctx.Mat["Wood"]);
+        BoxSegment(visual, "WallFrontRight", new Vector3(1.675f, 1.3f, -2.15f), new Vector3(1.95f, 2.4f, 0.2f), ctx.Mat["Wood"]);
+        // Floor top is 0.2m; lintel bottom is 2.4m for a 2.2m clear opening.
+        BoxSegment(visual, "DoorLintel", new Vector3(0f, 2.55f, -2.15f), new Vector3(1.4f, 0.3f, 0.2f), ctx.Mat["Wood"]);
         // Table moved to side so center doorway/path is clear.
         SolidMesh(visual, "Table", new Vector3(-1.4f, 0.75f, 0.8f), new Vector3(1.8f, 0.12f, 0.8f), ctx.Mat["Wood"], PrimitiveType.Cube);
 
@@ -1268,25 +1268,29 @@ public static class Act1SceneBuilder
         if (items == null)
             return;
 
-        // Place loot inside the shelter, off the center doorway line (door faces local -Z).
-        float floorY = ctx.GuardGround + 0.25f;
-        float tableTopY = ctx.GuardGround + 0.81f;
+        Transform booth = ctx.RangePost1.Find("Model_Booth");
+        if (booth == null)
+            return;
 
-        // Keep the supply crate on the ground beside the table.
+        // Keep the crate on the floor beside the table, outside the doorway line.
         Transform contents = CreateRangePostSupplyCrate(ctx, items,
-            new Vector3(Guard.x - 1.4f, ctx.GuardGround, Guard.y + 0.8f));
+            booth.TransformPoint(new Vector3(1.35f, 0.2f, 0.65f)));
+        Transform table = booth.Find("Table");
+        Vector3 tableCenter = table != null ? table.position : booth.TransformPoint(new Vector3(-1.4f, 0.81f, 0.8f));
+        Vector3 tableRight = table != null ? table.right : booth.right;
+        Vector3 tableUp = table != null ? table.up : booth.up;
 
-        GameObject mapPickup = CreateModelPickup(ctx, items, "Map", new Vector3(Guard.x - 2.05f, tableTopY, Guard.y + 0.8f),
+        GameObject mapPickup = CreateModelPickup(ctx, items, "Map", tableCenter - tableRight * 0.42f + tableUp * 0.12f,
             "Assets/_Project/Art/Models/pirates-map/source/Pirates_Map.fbx", 0.35f, ctx.Mat["Map"], PrimitiveType.Cube);
-        GameObject compassPickup = CreateModelPickup(ctx, items, "Compass", new Vector3(Guard.x - 1.48f, tableTopY, Guard.y + 0.8f),
+        GameObject compassPickup = CreateModelPickup(ctx, items, "Compass", tableCenter + tableRight * 0.42f + tableUp * 0.12f,
             "Assets/_Project/Art/Models/pirate-compass/source/M_Compass_L.fbx", 0.22f, ctx.Mat["Gold"], PrimitiveType.Cylinder);
 
-        // Map, compass, book, bandages, medicine, water, and chocolates all go in the crate.
-        CreateBandagePickup(ctx, items, new Vector3(Guard.x - 1.5f, tableTopY, Guard.y + 0.8f));
-        CreatePickup(ctx, items, "Instruction Book", new Vector3(Guard.x - 1.2f, tableTopY, Guard.y + 0.55f), ctx.Mat["Paper"], PrimitiveType.Cube, new Vector3(0.24f, 0.08f, 0.3f), "Item_InstructionBook");
-        CreatePickup(ctx, items, "Painkillers", new Vector3(Guard.x - 1.0f, floorY, Guard.y + 0.2f), ctx.Mat["White"], PrimitiveType.Capsule, new Vector3(0.14f, 0.18f, 0.14f), "Item_Painkillers");
-        CreatePickup(ctx, items, "Water Bottle", new Vector3(Guard.x - 0.4f, floorY, Guard.y + 1.4f), ctx.Mat["Water"], PrimitiveType.Cylinder, new Vector3(0.14f, 0.24f, 0.14f), "Item_Water");
-        CreatePickup(ctx, items, "Chocolates", new Vector3(Guard.x + 0.2f, floorY, Guard.y + 1.5f), ctx.Mat["Chocolate"], PrimitiveType.Cube, new Vector3(0.22f, 0.08f, 0.16f), "Item_Chocolates");
+        Vector3 cratePos = contents.parent.position;
+        CreateBandagePickup(ctx, items, cratePos);
+        CreatePickup(ctx, items, "Instruction Book", cratePos, ctx.Mat["Paper"], PrimitiveType.Cube, new Vector3(0.24f, 0.08f, 0.3f), "Item_InstructionBook");
+        CreatePickup(ctx, items, "Painkillers", cratePos, ctx.Mat["White"], PrimitiveType.Capsule, new Vector3(0.14f, 0.18f, 0.14f), "Item_Painkillers");
+        CreatePickup(ctx, items, "Water Bottle", cratePos, ctx.Mat["Water"], PrimitiveType.Cylinder, new Vector3(0.14f, 0.24f, 0.14f), "Item_Water");
+        CreatePickup(ctx, items, "Chocolates", cratePos, ctx.Mat["Chocolate"], PrimitiveType.Cube, new Vector3(0.22f, 0.08f, 0.16f), "Item_Chocolates");
 
         PickupItem[] pickups = items.GetComponentsInChildren<PickupItem>(true);
         int packedIndex = 0;
@@ -1319,41 +1323,15 @@ public static class Act1SceneBuilder
 
         var visual = new GameObject("CrateModel").transform;
         visual.SetParent(crate.transform, false);
-        var crateModel = AssetDatabase.LoadAssetAtPath<GameObject>(
-            "Assets/_Project/Art/models/wooden-crate-low-poly-pbr/source/Crate_Extracted/Crate/Crate.fbx");
-        if (crateModel != null)
-        {
-            var model = (GameObject)PrefabUtility.InstantiatePrefab(crateModel, visual);
-            var renderers = model.GetComponentsInChildren<Renderer>(true);
-            var crateMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Materials/OrganiserPack/M_WoodenCrate.mat");
-            if (crateMaterial != null)
-            {
-                for (int i = 0; i < renderers.Length; i++)
-                    renderers[i].sharedMaterial = crateMaterial;
-            }
-            if (renderers.Length > 0)
-            {
-                var bounds = renderers[0].bounds;
-                for (int i = 1; i < renderers.Length; i++)
-                    bounds.Encapsulate(renderers[i].bounds);
-                float longestSide = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
-                if (longestSide > 0.001f)
-                    model.transform.localScale *= 0.78f / longestSide;
-
-                bounds = renderers[0].bounds;
-                for (int i = 1; i < renderers.Length; i++)
-                    bounds.Encapsulate(renderers[i].bounds);
-                model.transform.position += new Vector3(
-                    crate.transform.position.x - bounds.center.x,
-                    crate.transform.position.y - bounds.min.y,
-                    crate.transform.position.z - bounds.center.z);
-            }
-        }
-        else
-        {
-            SolidMesh(visual, "CrateFallback", new Vector3(0f, 0.3f, 0f),
-                new Vector3(0.78f, 0.6f, 0.78f), ctx.Mat["Wood"], PrimitiveType.Cube);
-        }
+        SolidMesh(visual, "CrateBottom", new Vector3(0f, 0.08f, 0f), new Vector3(0.82f, 0.16f, 0.82f), ctx.Mat["Wood"], PrimitiveType.Cube);
+        SolidMesh(visual, "CrateFront", new Vector3(0f, 0.34f, -0.36f), new Vector3(0.82f, 0.52f, 0.1f), ctx.Mat["Wood"], PrimitiveType.Cube);
+        SolidMesh(visual, "CrateBack", new Vector3(0f, 0.34f, 0.36f), new Vector3(0.82f, 0.52f, 0.1f), ctx.Mat["Wood"], PrimitiveType.Cube);
+        SolidMesh(visual, "CrateLeft", new Vector3(-0.36f, 0.34f, 0f), new Vector3(0.1f, 0.52f, 0.62f), ctx.Mat["Wood"], PrimitiveType.Cube);
+        SolidMesh(visual, "CrateRight", new Vector3(0.36f, 0.34f, 0f), new Vector3(0.1f, 0.52f, 0.62f), ctx.Mat["Wood"], PrimitiveType.Cube);
+        var lidPivot = new GameObject("LidHinge").transform;
+        lidPivot.SetParent(crate.transform, false);
+        lidPivot.localPosition = new Vector3(0f, 0.6f, 0.36f);
+        SolidMesh(lidPivot, "Lid", new Vector3(0f, 0f, -0.36f), new Vector3(0.82f, 0.08f, 0.76f), ctx.Mat["Wood"], PrimitiveType.Cube);
 
         var collider = crate.AddComponent<BoxCollider>();
         collider.center = new Vector3(0f, 0.3f, 0f);
@@ -1364,6 +1342,7 @@ public static class Act1SceneBuilder
         var interactable = crate.AddComponent<SupplyCrate>();
         var serialized = new SerializedObject(interactable);
         serialized.FindProperty("contentsRoot").objectReferenceValue = contents;
+        serialized.FindProperty("lidPivot").objectReferenceValue = lidPivot;
         serialized.ApplyModifiedPropertiesWithoutUndo();
         contents.gameObject.SetActive(false);
         return contents;

@@ -6,6 +6,7 @@ public class PlayerInteractor : MonoBehaviour
 {
     [SerializeField] private float interactRange = 3.2f;
     [SerializeField] private float interactRadius = 0.2f;
+    [SerializeField] private Camera viewCamera;
     [SerializeField] private TMP_Text promptText;
     [SerializeField] private GameObject crosshair;
     [SerializeField] private LayerMask interactableLayers = ~0;
@@ -13,6 +14,14 @@ public class PlayerInteractor : MonoBehaviour
     [SerializeField] private GameObject[] hideWhenActive;
 
     private readonly RaycastHit[] _hitBuffer = new RaycastHit[16];
+
+    private void Awake()
+    {
+        if (viewCamera == null)
+            viewCamera = GetComponentInChildren<Camera>(true);
+        if (viewCamera == null)
+            viewCamera = Camera.main;
+    }
 
     private bool OverlayBlocking()
     {
@@ -74,11 +83,10 @@ public class PlayerInteractor : MonoBehaviour
 
     private IInteractable FindLookedAtInteractable()
     {
-        Camera cam = Camera.main;
-        if (cam == null)
+        if (viewCamera == null)
             return null;
 
-        Ray ray = cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+        Ray ray = viewCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
         int hitCount = Physics.SphereCastNonAlloc(
             ray,
             interactRadius,
@@ -131,4 +139,5 @@ public class PlayerInteractor : MonoBehaviour
 
         return bestTarget;
     }
+
 }

@@ -7,16 +7,29 @@ using UnityEngine.InputSystem;
 [DefaultExecutionOrder(50)]
 public class Act2FlowManager : MonoBehaviour
 {
+    private enum Act2Phase
+    {
+        FindBattery,
+        PowerBuilding,
+        EnterUniversity,
+        ExploreUniversity,
+        Complete
+    }
+
     [SerializeField] private ObjectiveManager objectives;
     [SerializeField] private MapUI map;
     [SerializeField] private CompassHUD compass;
     [SerializeField] private SimpleInventory inventory;
     [SerializeField] private PlayerVitals vitals;
     [SerializeField] private StarterAssetsInputs inputs;
-    [SerializeField] private GeneratorSystem generator;
-    [SerializeField] private PowerSwitch powerSwitch;
+    [SerializeField] private PowerBox powerBox;
     [SerializeField] private UniversityEntrance entrance;
     [SerializeField] private CommsControlTerminal comms;
+    [SerializeField] private Transform batteryTarget;
+    [SerializeField] private Transform powerBoxTarget;
+    [SerializeField] private Transform entranceTarget;
+    [SerializeField] private Transform commsTarget;
+    [SerializeField] private Transform crashTarget;
     [SerializeField] private GameObject pausePanel;
     [SerializeField] private GameObject deathPanel;
     [SerializeField] private GameObject completePanel;
@@ -39,10 +52,8 @@ public class Act2FlowManager : MonoBehaviour
     private bool _paused;
     private bool _complete;
     private bool _ending;
-    private bool _doorNoted;
-    private bool _generatorRunning;
-    private bool _powered;
     private bool _commsDone;
+    private Act2Phase _phase;
     private int _subtitleToken;
 
     private void Awake()
@@ -58,10 +69,8 @@ public class Act2FlowManager : MonoBehaviour
 
     private void OnEnable()
     {
-        if (generator != null)
-            generator.onGeneratorFueled.AddListener(HandleGenerator);
-        if (powerSwitch != null)
-            powerSwitch.onPowerRestored.AddListener(HandlePower);
+        if (powerBox != null)
+            powerBox.onPowerRestored.AddListener(HandlePowerRestored);
         if (entrance != null)
             entrance.onLockedAttempt.AddListener(HandleDoorLocked);
         if (comms != null)
@@ -74,10 +83,8 @@ public class Act2FlowManager : MonoBehaviour
 
     private void OnDisable()
     {
-        if (generator != null)
-            generator.onGeneratorFueled.RemoveListener(HandleGenerator);
-        if (powerSwitch != null)
-            powerSwitch.onPowerRestored.RemoveListener(HandlePower);
+        if (powerBox != null)
+            powerBox.onPowerRestored.RemoveListener(HandlePowerRestored);
         if (entrance != null)
             entrance.onLockedAttempt.RemoveListener(HandleDoorLocked);
         if (comms != null)
@@ -114,19 +121,23 @@ public class Act2FlowManager : MonoBehaviour
         if (compass != null)
             compass.EnableCompass();
 
-        if (objectives != null)
-        {
-            objectives.SetAll(
-                "Objective: Follow the approach trail to the University",
-                "Status: Map and Compass carried from the forest",
-                "F / L flashlight");
-        }
+        GameStateManager state = GameStateManager.Instance;
+        if ((state != null && state.Act2PowerRestored) || (powerBox != null && powerBox.IsPowered))
+            SetPhase(Act2Phase.EnterUniversity);
+        else if (inventory != null && inventory.GetCount("Power Battery") > 0)
+            SetPhase(Act2Phase.PowerBuilding);
+        else
+            SetPhase(Act2Phase.FindBattery);
 
         SetLookEnabled(true);
     }
 
     private void Update()
     {
+        if (!_ending && _phase == Act2Phase.EnterUniversity && entrance != null && inventory != null
+            && entrance.transform.InverseTransformPoint(inventory.transform.position).z >= 49f)
+            SetPhase(Act2Phase.ExploreUniversity);
+
         var keyboard = Keyboard.current;
         if (keyboard == null || _ending)
             return;
@@ -233,40 +244,16 @@ public class Act2FlowManager : MonoBehaviour
 
     private void HandleDoorLocked()
     {
-        if (_doorNoted || _powered || _commsDone || objectives == null)
+        if (_phase != Act2Phase.FindBattery || objectives == null)
             return;
 
-        _doorNoted = true;
-        if (_generatorRunning || (generator != null && generator.IsRunning))
-        {
-            ShowSwitchObjective();
-            return;
-        }
-
-        objectives.SetAll(
-            "Objective: Find Fuel and start the Backup Generator",
-            "Status: Door locked — Restore University power first",
-            "Maintenance Shed 1 is west of the courtyard");
+        SetPhase(Act2Phase.FindBattery);
     }
 
-    private void HandleGenerator()
+    private void HandlePowerRestored()
     {
-        _generatorRunning = true;
-        if (_powered || _commsDone)
-            return;
-        ShowSwitchObjective();
-    }
-
-    private void HandlePower()
-    {
-        _powered = true;
-        if (_commsDone || objectives == null)
-            return;
-
-        objectives.SetAll(
-            "Objective: Explore the University and locate the Comms Room",
-            "Status: Emergency power online",
-            "Head north through the lobby");
+        if (!_commsDone)
+            SetPhase(Act2Phase.EnterUniversity);
     }
 
     private void HandleComms()
@@ -275,6 +262,9 @@ public class Act2FlowManager : MonoBehaviour
             return;
 
         _commsDone = true;
+        _phase = Act2Phase.Complete;
+        if (map != null)
+            map.SetMapObjective(crashTarget, "Crash Site");
         if (objectives != null)
         {
             objectives.SetAll(
@@ -309,23 +299,38 @@ public class Act2FlowManager : MonoBehaviour
 
     private void HandleInventory()
     {
-        if (_powered || _generatorRunning || _commsDone || !_doorNoted || objectives == null || inventory == null)
+        if (_phase != Act2Phase.FindBattery || inventory == null)
             return;
-        if (inventory.GetCount("Fuel Can") <= 0)
-            return;
-
-        objectives.SetHint("Press E on the Backup Generator");
+        if (inventory.GetCount("Power Battery") > 0)
+            SetPhase(Act2Phase.PowerBuilding);
     }
 
-    private void ShowSwitchObjective()
+    private void SetPhase(Act2Phase phase)
     {
-        if (objectives == null)
-            return;
-
-        objectives.SetAll(
-            "Objective: Flip the Main Power Switch to energize the University",
-            "Status: Backup generator running",
-            "Breaker alcove is east of the entrance");
+        _phase = phase;
+        switch (phase)
+        {
+            case Act2Phase.FindBattery:
+                if (objectives != null)
+                    objectives.SetAll("Objective: Find a Power Battery", "Status: The University entrance has no power", "Check Maintenance Shed 1");
+                if (map != null) map.SetMapObjective(batteryTarget, "Power Battery");
+                break;
+            case Act2Phase.PowerBuilding:
+                if (objectives != null)
+                    objectives.SetAll("Objective: Power the University", "Status: Power Battery acquired", "Install it in the Power Box beside the entrance");
+                if (map != null) map.SetMapObjective(powerBoxTarget, "Power Box");
+                break;
+            case Act2Phase.EnterUniversity:
+                if (objectives != null)
+                    objectives.SetAll("Objective: Enter the University", "Status: Emergency power online", "The main entrance is unlocked");
+                if (map != null) map.SetMapObjective(entranceTarget, "University Entrance");
+                break;
+            case Act2Phase.ExploreUniversity:
+                if (objectives != null)
+                    objectives.SetAll("Objective: Locate the Comms Room", "Status: Inside the University", "Follow the north corridor");
+                if (map != null) map.SetMapObjective(commsTarget, "Comms Room");
+                break;
+        }
     }
 
     private void TogglePause()

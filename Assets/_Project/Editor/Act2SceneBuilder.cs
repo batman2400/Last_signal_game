@@ -25,7 +25,7 @@ public static class Act2SceneBuilder
     const float West = -18f;
     const float East = 18f;
     const float Gap = 1.6f;
-    const float DoorTop = 3.3f;
+    const float DoorTop = 2.2f;
 
     sealed class Ctx
     {
@@ -63,8 +63,7 @@ public static class Act2SceneBuilder
         public PlayerVitals Vitals;
         public MapUI MapUi;
         public CompassHUD Compass;
-        public GeneratorSystem Generator;
-        public PowerSwitch Power;
+        public PowerBox PowerBox;
         public UniversityEntrance Entrance;
         public CommsControlTerminal Comms;
         public Light[] InteriorLights;
@@ -625,7 +624,7 @@ public static class Act2SceneBuilder
         ctx.EntranceMark = Marker(ctx, "Zone_UniversityEntrance", new Vector3(0f, 1f, 44f));
         ctx.CrashMark = Marker(ctx, "Zone_CrashSite", new Vector3(-22f, 1f, -8f));
         ctx.ShedMark = Marker(ctx, "Zone_MaintenanceShed1", new Vector3(-16f, 1f, 24f));
-        ctx.GenMark = Marker(ctx, "Zone_Generator", new Vector3(16f, 1f, 24f));
+        ctx.GenMark = Marker(ctx, "Zone_PowerBox", new Vector3(2.1f, 1f, 45.6f));
         ctx.LabMark = Marker(ctx, "Zone_Lab1", new Vector3(10.5f, 1f, 72f));
         ctx.PrisonMark = Marker(ctx, "Zone_PrisonCells", new Vector3(0.2f, 1f, 89f));
         ctx.CommsMark = Marker(ctx, "Zone_CommsRoom", new Vector3(0f, 1f, 103.5f));
@@ -635,13 +634,11 @@ public static class Act2SceneBuilder
     {
         ctx.MaintenanceShed1 = BuildShed(ctx, "MaintenanceShed1", -16f, 24f, true);
         var items = ctx.MaintenanceShed1.Find("Items");
-        var fuel = CreatePickup(ctx, items, "Fuel Can", new Vector3(-14.4f, 0.45f, 24f), ctx.Mat["Red"], PrimitiveType.Cube, new Vector3(0.38f, 0.52f, 0.26f), "Item_FuelCan");
-        var fuelVisual = fuel.transform.Find("Model_Mesh");
-        SolidMesh(fuelVisual, "Handle", new Vector3(0f, 0.34f, 0f), new Vector3(0.16f, 0.1f, 0.16f), ctx.Mat["Dark"], PrimitiveType.Cube);
+        var battery = CreatePickup(ctx, items, "Power Battery", new Vector3(-14.4f, 0.42f, 24f), ctx.Mat["Amber"], PrimitiveType.Cube, new Vector3(0.34f, 0.48f, 0.24f), "Item_PowerBattery");
+        var batteryVisual = battery.transform.Find("Model_Mesh");
+        SolidMesh(batteryVisual, "Terminal", new Vector3(0f, 0.27f, 0f), new Vector3(0.15f, 0.07f, 0.13f), ctx.Mat["MetalDark"], PrimitiveType.Cube);
+        PointLight(battery.transform, "BatteryHintLight", new Vector3(0f, 0.55f, 0f), new Color(0.35f, 0.9f, 1f), 0.65f, 2.6f, true);
         CreateTrigger(ctx.MaintenanceShed1, "Trigger_Enter");
-
-        BuildShed(ctx, "GeneratorShed", 16f, 24f, false);
-        CreateGenerator(ctx, new Vector3(14.3f, 0f, 24f));
     }
 
     static Transform BuildShed(Ctx ctx, string name, float cx, float cz, bool openingOnMaxX)
@@ -677,48 +674,30 @@ public static class Act2SceneBuilder
         return root;
     }
 
-    static void CreateGenerator(Ctx ctx, Vector3 pos)
-    {
-        var go = new GameObject("Generator");
-        go.transform.SetParent(ctx.World, false);
-        go.transform.position = pos;
-        Child(go.transform, "Items");
-        var visual = Child(go.transform, "Model_Generator");
-        SolidMesh(visual, "Body", new Vector3(0f, 0.55f, 0f), new Vector3(1.3f, 0.9f, 0.8f), ctx.Mat["Metal"], PrimitiveType.Cube);
-        var bulb = SolidMesh(visual, "Indicator", new Vector3(0f, 1.15f, 0.28f), new Vector3(0.18f, 0.18f, 0.18f), ctx.Mat["Amber"], PrimitiveType.Sphere);
-        var box = go.AddComponent<BoxCollider>();
-        box.center = new Vector3(0f, 0.6f, 0f);
-        box.size = new Vector3(1.4f, 1.3f, 0.95f);
-        var hum = go.AddComponent<AudioSource>();
-        hum.playOnAwake = false;
-        hum.loop = true;
-        hum.spatialBlend = 1f;
-        var status = PointLight(go.transform, "StatusLight", new Vector3(0f, 1.35f, 0.2f), new Color(1f, 0.62f, 0.12f), 1.4f, 4.5f, false);
-        ctx.Generator = go.AddComponent<GeneratorSystem>();
-        var so = new SerializedObject(ctx.Generator);
-        so.FindProperty("fuelItemName").stringValue = "Fuel Can";
-        so.FindProperty("statusLight").objectReferenceValue = status;
-        so.FindProperty("indicatorRenderer").objectReferenceValue = bulb.GetComponent<Renderer>();
-        so.FindProperty("humSource").objectReferenceValue = hum;
-        so.FindProperty("sfx").objectReferenceValue = ctx.Sfx;
-        so.ApplyModifiedPropertiesWithoutUndo();
-    }
-
     static void CreateUniversity(Ctx ctx)
     {
         var uni = new GameObject("University").transform;
         uni.SetParent(ctx.World, false);
+        uni.position = new Vector3(0f, SampleSceneGroundY(ctx.World, 0f, 77f), 0f);
         ctx.University = uni;
         Child(uni, "Items");
 
         const float t = 0.45f;
         const float h = 7.2f;
-        GapWallX(uni, "ShellSouth", South, 3.6f, h, t, West, East, -Gap, Gap, ctx.Mat["Facade"]);
-        Wall(uni, "ShellLintel", new Vector3(0f, (DoorTop + h) * 0.5f, South), new Vector3(3.3f, h - DoorTop, t), ctx.Mat["Facade"]);
-        Wall(uni, "ShellWest", new Vector3(West, 3.6f, (South + North) * 0.5f), new Vector3(t, h, North - South), ctx.Mat["Facade"]);
-        Wall(uni, "ShellEast", new Vector3(East, 3.6f, (South + North) * 0.5f), new Vector3(t, h, North - South), ctx.Mat["Facade"]);
-        Wall(uni, "ShellNorth", new Vector3(0f, 3.6f, North), new Vector3(East - West, h, t), ctx.Mat["Facade"]);
-        Wall(uni, "Roof", new Vector3(0f, 7.28f, 77f), new Vector3(36.8f, 0.28f, 62.4f), ctx.Mat["Facade"]);
+        bool hasBuildingModel = TryCreateUniversityModel(uni);
+        if (hasBuildingModel)
+        {
+            CreateUniversityCollision(uni);
+        }
+        else
+        {
+            GapWallX(uni, "ShellSouth", South, 3.6f, h, t, West, East, -0.7f, 0.7f, ctx.Mat["Facade"]);
+            Wall(uni, "ShellLintel", new Vector3(0f, (DoorTop + h) * 0.5f, South), new Vector3(1.4f, h - DoorTop, t), ctx.Mat["Facade"]);
+            Wall(uni, "ShellWest", new Vector3(West, 3.6f, (South + North) * 0.5f), new Vector3(t, h, North - South), ctx.Mat["Facade"]);
+            Wall(uni, "ShellEast", new Vector3(East, 3.6f, (South + North) * 0.5f), new Vector3(t, h, North - South), ctx.Mat["Facade"]);
+            Wall(uni, "ShellNorth", new Vector3(0f, 3.6f, North), new Vector3(East - West, h, t), ctx.Mat["Facade"]);
+            Wall(uni, "Roof", new Vector3(0f, 7.28f, 77f), new Vector3(36.8f, 0.28f, 62.4f), ctx.Mat["Facade"]);
+        }
         Decal(uni, "InteriorFloor", new Vector3(0f, 0.015f, 77f), new Vector3(35.2f, 0.02f, 61.2f), ctx.Mat["Interior"], 0f);
         Wall(uni, "InteriorCeiling", new Vector3(0f, 4.08f, 77f), new Vector3(35.4f, 0.22f, 61.6f), ctx.Mat["Ceiling"]);
 
@@ -733,8 +712,110 @@ public static class Act2SceneBuilder
         WorldSign(ctx, uni, "UniversitySign", "UNIVERSITY", new Vector3(0f, 5.85f, 45.62f), 180f);
 
         CreateEntrance(ctx, uni);
-        CreateAlcove(ctx, uni);
+        CreatePowerBox(ctx, uni);
         CreateInterior(ctx, uni);
+        SetBuildingBatchingStatic(uni);
+    }
+
+    static bool TryCreateUniversityModel(Transform university)
+    {
+        const string modelFolder = "Assets/_Project/Art/Act2/University";
+        string[] modelGuids = AssetDatabase.FindAssets("t:Model", new[] { modelFolder });
+        for (int i = 0; i < modelGuids.Length; i++)
+        {
+            string path = AssetDatabase.GUIDToAssetPath(modelGuids[i]);
+            GameObject asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if (asset == null)
+                continue;
+
+            GameObject instance = PrefabUtility.InstantiatePrefab(asset, university) as GameObject;
+            if (instance == null)
+                continue;
+            instance.name = "PUBG_University_Exterior";
+            Renderer[] renderers = instance.GetComponentsInChildren<Renderer>(true);
+            if (renderers.Length == 0)
+            {
+                instance.SetActive(false);
+                continue;
+            }
+
+            Bounds bounds = renderers[0].bounds;
+            for (int r = 1; r < renderers.Length; r++)
+                bounds.Encapsulate(renderers[r].bounds);
+            if (bounds.size.x < 0.01f || bounds.size.y < 0.01f || bounds.size.z < 0.01f)
+                continue;
+
+            float fit = Mathf.Min((East - West) / bounds.size.x, (North - South) / bounds.size.z, 7.2f / bounds.size.y);
+            instance.transform.localScale *= fit;
+            bounds = renderers[0].bounds;
+            for (int r = 1; r < renderers.Length; r++)
+                bounds.Encapsulate(renderers[r].bounds);
+            instance.transform.position += new Vector3(-bounds.center.x, -bounds.min.y, 77f - bounds.center.z);
+
+            Collider[] importedColliders = instance.GetComponentsInChildren<Collider>(true);
+            for (int c = 0; c < importedColliders.Length; c++)
+                importedColliders[c].enabled = false;
+            Transform[] parts = instance.GetComponentsInChildren<Transform>(true);
+            for (int p = 0; p < parts.Length; p++)
+            {
+                if (parts[p].name.IndexOf("door", StringComparison.OrdinalIgnoreCase) >= 0)
+                    parts[p].gameObject.SetActive(false);
+            }
+            return true;
+        }
+
+        return false;
+    }
+
+    static float SampleSceneGroundY(Transform world, float x, float z)
+    {
+        Terrain[] terrains = Terrain.activeTerrains;
+        for (int i = 0; i < terrains.Length; i++)
+        {
+            Terrain terrain = terrains[i];
+            if (terrain == null || terrain.gameObject.scene != world.gameObject.scene)
+                continue;
+            Vector3 point = new Vector3(x, 0f, z);
+            Vector3 origin = terrain.transform.position;
+            Vector3 size = terrain.terrainData.size;
+            if (point.x < origin.x || point.x > origin.x + size.x || point.z < origin.z || point.z > origin.z + size.z)
+                continue;
+            point.y = terrain.SampleHeight(point) + origin.y;
+            return point.y;
+        }
+        return 0f;
+    }
+
+    static void CreateUniversityCollision(Transform university)
+    {
+        const float h = 7.2f;
+        const float t = 0.45f;
+        AddBuildingCollider(university, "WallCollisionWest", new Vector3(West - t * 0.5f, h * 0.5f, 77f), new Vector3(t, h, North - South));
+        AddBuildingCollider(university, "WallCollisionEast", new Vector3(East + t * 0.5f, h * 0.5f, 77f), new Vector3(t, h, North - South));
+        AddBuildingCollider(university, "WallCollisionNorth", new Vector3(0f, h * 0.5f, North + t * 0.5f), new Vector3(East - West, h, t));
+        AddBuildingCollider(university, "WallCollisionSouthLeft", new Vector3((West - 0.7f) * 0.5f, h * 0.5f, South), new Vector3(West + 0.7f, h, t));
+        AddBuildingCollider(university, "WallCollisionSouthRight", new Vector3((East + 0.7f) * 0.5f, h * 0.5f, South), new Vector3(East - 0.7f, h, t));
+        AddBuildingCollider(university, "WallCollisionDoorHeader", new Vector3(0f, (h + DoorTop) * 0.5f, South), new Vector3(1.4f, h - DoorTop, t));
+    }
+
+    static void AddBuildingCollider(Transform parent, string name, Vector3 center, Vector3 size)
+    {
+        var wall = new GameObject(name);
+        wall.transform.SetParent(parent, false);
+        wall.transform.localPosition = center;
+        wall.AddComponent<BoxCollider>().size = size;
+    }
+
+    static void SetBuildingBatchingStatic(Transform building)
+    {
+        Renderer[] renderers = building.GetComponentsInChildren<Renderer>(true);
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            if (renderers[i].GetComponentInParent<UniversityEntrance>() != null
+                || renderers[i].GetComponentInParent<PowerBox>() != null)
+                continue;
+            GameObjectUtility.SetStaticEditorFlags(renderers[i].gameObject, StaticEditorFlags.BatchingStatic);
+        }
     }
 
     static void CreateEntrance(Ctx ctx, Transform uni)
@@ -744,20 +825,20 @@ public static class Act2SceneBuilder
         var visual = Child(go.transform, "Model_Doors");
         var left = new GameObject("LeftHinge").transform;
         left.SetParent(visual, false);
-        left.localPosition = new Vector3(-Gap, 1.62f, South);
-        SolidMesh(left, "Door", new Vector3(0.78f, 0f, 0.02f), new Vector3(1.5f, 3.15f, 0.12f), ctx.Mat["Door"], PrimitiveType.Cube);
+        left.localPosition = new Vector3(-0.7f, 0f, South);
+        SolidMesh(left, "Door", new Vector3(0.35f, 1.1f, 0.02f), new Vector3(0.7f, 2.2f, 0.12f), ctx.Mat["Door"], PrimitiveType.Cube);
         var right = new GameObject("RightHinge").transform;
         right.SetParent(visual, false);
-        right.localPosition = new Vector3(Gap, 1.62f, South);
-        SolidMesh(right, "Door", new Vector3(-0.78f, 0f, 0.02f), new Vector3(1.5f, 3.15f, 0.12f), ctx.Mat["Door"], PrimitiveType.Cube);
+        right.localPosition = new Vector3(0.7f, 0f, South);
+        SolidMesh(right, "Door", new Vector3(-0.35f, 1.1f, 0.02f), new Vector3(0.7f, 2.2f, 0.12f), ctx.Mat["Door"], PrimitiveType.Cube);
 
         var blocker = go.AddComponent<BoxCollider>();
-        blocker.center = new Vector3(0f, 1.6f, South);
-        blocker.size = new Vector3(3.3f, 3.2f, 0.55f);
+        blocker.center = new Vector3(0f, 1.1f, South);
+        blocker.size = new Vector3(1.4f, 2.2f, 0.55f);
         var approach = go.AddComponent<BoxCollider>();
         approach.isTrigger = true;
-        approach.center = new Vector3(0f, 1.2f, 43.3f);
-        approach.size = new Vector3(4.2f, 2.4f, 3.4f);
+        approach.center = new Vector3(0f, 1.1f, 43.5f);
+        approach.size = new Vector3(4.2f, 2.2f, 3.2f);
 
         ctx.Entrance = go.AddComponent<UniversityEntrance>();
         var so = new SerializedObject(ctx.Entrance);
@@ -768,32 +849,25 @@ public static class Act2SceneBuilder
         so.ApplyModifiedPropertiesWithoutUndo();
     }
 
-    static void CreateAlcove(Ctx ctx, Transform uni)
+    static void CreatePowerBox(Ctx ctx, Transform uni)
     {
-        const float h = 3.3f;
-        Wall(uni, "AlcoveWest", new Vector3(7f, h * 0.5f, 44.1f), new Vector3(0.3f, h, 3.8f), ctx.Mat["Facade"]);
-        Wall(uni, "AlcoveEast", new Vector3(11.6f, h * 0.5f, 44.1f), new Vector3(0.3f, h, 3.8f), ctx.Mat["Facade"]);
-        Wall(uni, "AlcoveRoof", new Vector3(9.3f, 3.35f, 44.1f), new Vector3(4.8f, 0.2f, 4f), ctx.Mat["Facade"]);
-
-        var go = new GameObject("PowerSwitch");
+        var go = new GameObject("PowerBox");
         go.transform.SetParent(uni, false);
-        go.transform.position = new Vector3(9.2f, 0f, 45.62f);
-        var visual = Child(go.transform, "Model_Switch");
-        SolidMesh(visual, "Plate", new Vector3(0f, 1.35f, 0f), new Vector3(0.7f, 0.9f, 0.12f), ctx.Mat["MetalDark"], PrimitiveType.Cube);
-        var lever = new GameObject("Lever").transform;
-        lever.SetParent(visual, false);
-        lever.localPosition = new Vector3(0f, 1.45f, -0.08f);
-        lever.localRotation = Quaternion.Euler(35f, 0f, 0f);
-        SolidMesh(lever, "Handle", new Vector3(0f, 0.22f, 0f), new Vector3(0.08f, 0.42f, 0.08f), ctx.Mat["Amber"], PrimitiveType.Cube);
-        var box = go.AddComponent<BoxCollider>();
-        box.center = new Vector3(0f, 1.35f, -0.05f);
-        box.size = new Vector3(0.8f, 1f, 0.4f);
-        ctx.Power = go.AddComponent<PowerSwitch>();
-        var so = new SerializedObject(ctx.Power);
-        so.FindProperty("lever").objectReferenceValue = lever;
-        so.FindProperty("sfx").objectReferenceValue = ctx.Sfx;
-        so.FindProperty("generator").objectReferenceValue = ctx.Generator;
+        go.transform.localPosition = new Vector3(1.65f, 0f, 45.55f);
+        var visual = Child(go.transform, "Model_PowerBox");
+        SolidMesh(visual, "Housing", new Vector3(0f, 1.05f, 0f), new Vector3(0.7f, 1.2f, 0.32f), ctx.Mat["MetalDark"], PrimitiveType.Cube);
+        var indicator = SolidMesh(visual, "Indicator", new Vector3(0f, 1.45f, -0.18f), new Vector3(0.17f, 0.17f, 0.08f), ctx.Mat["Amber"], PrimitiveType.Sphere);
+        var collider = go.AddComponent<BoxCollider>();
+        collider.center = new Vector3(0f, 1.05f, 0f);
+        collider.size = new Vector3(0.9f, 1.4f, 0.55f);
+        Light indicatorLight = PointLight(go.transform, "PowerBoxIndicator", new Vector3(0f, 1.55f, -0.24f), new Color(0.3f, 0.95f, 0.65f), 1.2f, 3f, false);
+        ctx.PowerBox = go.AddComponent<PowerBox>();
+        var so = new SerializedObject(ctx.PowerBox);
+        so.FindProperty("inventory").objectReferenceValue = ctx.Inventory;
         so.FindProperty("entrance").objectReferenceValue = ctx.Entrance;
+        so.FindProperty("indicatorLight").objectReferenceValue = indicatorLight;
+        so.FindProperty("indicatorRenderer").objectReferenceValue = indicator.GetComponent<Renderer>();
+        so.FindProperty("sfx").objectReferenceValue = ctx.Sfx;
         so.ApplyModifiedPropertiesWithoutUndo();
     }
 
@@ -824,12 +898,12 @@ public static class Act2SceneBuilder
 
         var lights = new List<Light>
         {
-            PointLight(uni, "LightLobby", new Vector3(0f, 3.45f, 55f), new Color(0.78f, 0.9f, 0.78f), 2.4f, 16f, false),
-            PointLight(uni, "LightCorridor", new Vector3(0f, 3.45f, 72f), new Color(0.7f, 0.86f, 0.75f), 1.8f, 12f, false),
+            PointLight(uni, "LightLobby", new Vector3(0f, 3.45f, 55f), new Color(0.78f, 0.9f, 0.78f), 2.4f, 7f, false),
+            PointLight(uni, "LightCorridor", new Vector3(0f, 3.45f, 72f), new Color(0.7f, 0.86f, 0.75f), 1.8f, 6f, false),
             PointLight(uni, "LightLabCyan", new Vector3(8f, 3.3f, 69f), new Color(0.35f, 0.9f, 0.95f), 1.7f, 7f, false),
             PointLight(uni, "LightLabGreen", new Vector3(13f, 3.3f, 74.5f), new Color(0.4f, 1f, 0.5f), 1.5f, 7f, false),
-            PointLight(uni, "LightPrison", new Vector3(0.3f, 3.4f, 89f), new Color(0.9f, 0.62f, 0.38f), 1.25f, 11f, false),
-            PointLight(uni, "LightComms", new Vector3(0f, 3.4f, 103f), new Color(0.8f, 0.86f, 0.9f), 2f, 9f, false)
+            PointLight(uni, "LightPrison", new Vector3(0.3f, 3.4f, 89f), new Color(0.9f, 0.62f, 0.38f), 1.25f, 7f, false),
+            PointLight(uni, "LightComms", new Vector3(0f, 3.4f, 103f), new Color(0.8f, 0.86f, 0.9f), 2f, 7f, false)
         };
         ctx.InteriorLights = lights.ToArray();
 
@@ -1033,8 +1107,8 @@ public static class Act2SceneBuilder
         string[] labels =
         {
             "Approach Trail",
-            "Maintenance Shed 1 (Fuel)",
-            "Generator",
+            "Maintenance Shed 1",
+            "Power Box",
             "University Entrance",
             "Lab 1",
             "Prison Cells",
@@ -1082,8 +1156,8 @@ public static class Act2SceneBuilder
         vitals.FindProperty("staminaDrainPerSecond").floatValue = 0.14f;
         vitals.ApplyModifiedPropertiesWithoutUndo();
 
-        var lights = new SerializedObject(ctx.Power);
-        var array = lights.FindProperty("interiorLights");
+        var lights = new SerializedObject(ctx.PowerBox);
+        var array = lights.FindProperty("buildingLights");
         array.arraySize = ctx.InteriorLights.Length;
         for (int i = 0; i < ctx.InteriorLights.Length; i++)
             array.GetArrayElementAtIndex(i).objectReferenceValue = ctx.InteriorLights[i];
@@ -1096,10 +1170,14 @@ public static class Act2SceneBuilder
         flow.FindProperty("inventory").objectReferenceValue = ctx.Inventory;
         flow.FindProperty("vitals").objectReferenceValue = ctx.Vitals;
         flow.FindProperty("inputs").objectReferenceValue = ctx.Inputs;
-        flow.FindProperty("generator").objectReferenceValue = ctx.Generator;
-        flow.FindProperty("powerSwitch").objectReferenceValue = ctx.Power;
+        flow.FindProperty("powerBox").objectReferenceValue = ctx.PowerBox;
         flow.FindProperty("entrance").objectReferenceValue = ctx.Entrance;
         flow.FindProperty("comms").objectReferenceValue = ctx.Comms;
+        flow.FindProperty("batteryTarget").objectReferenceValue = ctx.ShedMark;
+        flow.FindProperty("powerBoxTarget").objectReferenceValue = ctx.PowerBox.transform;
+        flow.FindProperty("entranceTarget").objectReferenceValue = ctx.EntranceMark;
+        flow.FindProperty("commsTarget").objectReferenceValue = ctx.CommsMark;
+        flow.FindProperty("crashTarget").objectReferenceValue = ctx.CrashMark;
         flow.FindProperty("pausePanel").objectReferenceValue = ctx.Pause;
         flow.FindProperty("deathPanel").objectReferenceValue = ctx.Death;
         flow.FindProperty("completePanel").objectReferenceValue = ctx.Complete;

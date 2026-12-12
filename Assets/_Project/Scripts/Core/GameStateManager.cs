@@ -17,6 +17,7 @@ public class GameStateManager : MonoBehaviour
     public int CurrentAct { get; private set; }
     public string CurrentSceneName { get; private set; }
     public bool SurvivalDrainStarted { get; private set; }
+    public bool Act2PowerRestored { get; private set; }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Bootstrap()
@@ -77,6 +78,11 @@ public class GameStateManager : MonoBehaviour
         SurvivalDrainStarted = true;
     }
 
+    public void MarkAct2PowerRestored()
+    {
+        Act2PowerRestored = true;
+    }
+
     public void ApplyGearTo(SimpleInventory inventory)
     {
         if (inventory == null)
@@ -93,6 +99,7 @@ public class GameStateManager : MonoBehaviour
     {
         _gear.Clear();
         SurvivalDrainStarted = false;
+        Act2PowerRestored = false;
         CurrentAct = 0;
     }
 

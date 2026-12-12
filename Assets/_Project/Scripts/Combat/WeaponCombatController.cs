@@ -282,7 +282,11 @@ public class WeaponCombatController : MonoBehaviour
         }
 
         if (bestTarget != null)
-            bestTarget.TakeDamage(42f, bestPoint, false);
+        {
+            CannibalAI cannibal = bestTarget as CannibalAI;
+            if (cannibal == null || !cannibal.TryBackstab(transform, bestPoint))
+                bestTarget.TakeDamage(42f, bestPoint, false);
+        }
     }
 
     private void FireCrossbow()

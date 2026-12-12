@@ -28,7 +28,7 @@ public sealed class PowerBox : MonoBehaviour, IInteractable
         }
 
         GameStateManager state = GameStateManager.Instance;
-        if (state != null && state.Act2PowerRestored)
+        if (state != null && (state.DoorPowered || state.Act2PowerRestored))
             ApplyPower(false);
         else
             SetPowerVisuals(false);
@@ -54,7 +54,10 @@ public sealed class PowerBox : MonoBehaviour, IInteractable
 
         GameStateManager state = GameStateManager.Instance;
         if (state != null)
+        {
             state.MarkAct2PowerRestored();
+            state.SetPowerBatteryState(GameStateManager.PowerBatteryLocation.Delivered);
+        }
         ApplyPower(true);
         onPowerRestored?.Invoke();
     }

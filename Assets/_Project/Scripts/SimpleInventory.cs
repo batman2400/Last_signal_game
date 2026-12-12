@@ -77,6 +77,9 @@ public class SimpleInventory : MonoBehaviour
         else
             _items[itemName] = amount;
 
+        if (itemName == "Radio Battery")
+            GameStateManager.Instance?.MarkRadioBatteryFound();
+
         RefreshUI();
         OnInventoryChanged?.Invoke();
     }

@@ -5,6 +5,13 @@ using UnityEngine.SceneManagement;
 
 public class GameStateManager : MonoBehaviour
 {
+    public enum PowerBatteryLocation
+    {
+        Rawlins,
+        Carried,
+        DroppedAtCourt,
+        Delivered
+    }
     public const string Act1Scene = "Island_Act1";
     public const string Act2Scene = "Act2_University";
     public const string Act3Scene = "Act3_Ambush";
@@ -18,6 +25,14 @@ public class GameStateManager : MonoBehaviour
     public string CurrentSceneName { get; private set; }
     public bool SurvivalDrainStarted { get; private set; }
     public bool Act2PowerRestored { get; private set; }
+    public PowerBatteryLocation PowerBatteryState { get; private set; } = PowerBatteryLocation.Rawlins;
+    public Vector3 PowerBatteryDropPosition { get; private set; }
+    public bool CaptainAlive { get; private set; } = true;
+    public bool AmbushCleared { get; private set; }
+    public bool DoorPowered { get; private set; }
+    public bool RadioBatteryFound { get; private set; }
+    public bool SignalSent { get; private set; }
+    public bool WeaponStorageUnlocked { get; private set; }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Bootstrap()
@@ -81,7 +96,21 @@ public class GameStateManager : MonoBehaviour
     public void MarkAct2PowerRestored()
     {
         Act2PowerRestored = true;
+        DoorPowered = true;
     }
+
+    public void SetPowerBatteryState(PowerBatteryLocation location, Vector3 dropPosition = default)
+    {
+        PowerBatteryState = location;
+        if (location == PowerBatteryLocation.DroppedAtCourt)
+            PowerBatteryDropPosition = dropPosition;
+    }
+
+    public void MarkCaptainKilled() => CaptainAlive = false;
+    public void MarkAmbushCleared() => AmbushCleared = true;
+    public void MarkRadioBatteryFound() => RadioBatteryFound = true;
+    public void MarkSignalSent() => SignalSent = true;
+    public void UnlockWeaponStorage() => WeaponStorageUnlocked = true;
 
     public void ApplyGearTo(SimpleInventory inventory)
     {
@@ -93,6 +122,9 @@ public class GameStateManager : MonoBehaviour
             if (inventory.GetCount(item) <= 0)
                 inventory.AddItem(item, 1);
         }
+
+        if (PowerBatteryState == PowerBatteryLocation.Carried && inventory.GetCount(BatteryCarry.ItemName) <= 0)
+            inventory.AddItem(BatteryCarry.ItemName, 1);
     }
 
     public void ResetProgress()
@@ -100,6 +132,14 @@ public class GameStateManager : MonoBehaviour
         _gear.Clear();
         SurvivalDrainStarted = false;
         Act2PowerRestored = false;
+        PowerBatteryState = PowerBatteryLocation.Rawlins;
+        PowerBatteryDropPosition = Vector3.zero;
+        CaptainAlive = true;
+        AmbushCleared = false;
+        DoorPowered = false;
+        RadioBatteryFound = false;
+        SignalSent = false;
+        WeaponStorageUnlocked = false;
         CurrentAct = 0;
     }
 

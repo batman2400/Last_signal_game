@@ -19,6 +19,7 @@ public class CannibalAI : MonoBehaviour, IDamageable
     [SerializeField] private bool useLeash = true;
     [SerializeField] private SimpleSfxPlayer sfx;
     [SerializeField] private Transform visualRoot;
+    [SerializeField] private StealthDetection stealthDetection;
 
     public UnityEvent onDied = new UnityEvent();
     public UnityEvent onLeashReset = new UnityEvent();
@@ -122,6 +123,20 @@ public class CannibalAI : MonoBehaviour, IDamageable
             _fsm.SetState(_chase);
     }
 
+    public bool TryBackstab(Transform attacker, Vector3 hitPoint)
+    {
+        if (IsDead || attacker == null || stealthDetection == null || !stealthDetection.IsUnaware)
+            return false;
+
+        Vector3 toAttacker = attacker.position - transform.position;
+        toAttacker.y = 0f;
+        if (toAttacker.sqrMagnitude < 0.001f || Vector3.Dot(transform.forward, toAttacker.normalized) > -0.35f)
+            return false;
+
+        TakeDamage(maxHealth, hitPoint, false);
+        return true;
+    }
+
     private void EnsureInitialized()
     {
         if (_initialized)
@@ -131,6 +146,8 @@ public class CannibalAI : MonoBehaviour, IDamageable
         _spawnPos = transform.position;
         _health = maxHealth;
         _agent = GetComponent<NavMeshAgent>();
+        if (stealthDetection == null)
+            stealthDetection = GetComponent<StealthDetection>();
 
         var playerController = FindAnyObjectByType<FirstPersonController>();
         if (playerController != null)
@@ -253,8 +270,20 @@ public class CannibalAI : MonoBehaviour, IDamageable
             if (_ai._player == null)
                 return;
 
-            if (_ai.PlayerDistance() <= _ai.alertRadius && !_ai.ExceededLeash())
+            if (_ai.ExceededLeash())
+                return;
+
+            if (_ai.stealthDetection != null)
+            {
+                if (_ai.stealthDetection.State == StealthDetection.DetectionState.Alert)
+                    _ai._fsm.SetState(_ai._chase);
+                else if (_ai.stealthDetection.State == StealthDetection.DetectionState.Suspicious)
+                    _ai._fsm.SetState(_ai._alert);
+            }
+            else if (_ai.PlayerDistance() <= _ai.alertRadius)
+            {
                 _ai._fsm.SetState(_ai._alert);
+            }
         }
     }
 
@@ -277,6 +306,15 @@ public class CannibalAI : MonoBehaviour, IDamageable
         {
             if (_ai._player != null)
                 _ai.FacePoint(_ai._player.position);
+
+            if (_ai.stealthDetection != null)
+            {
+                if (_ai.stealthDetection.State == StealthDetection.DetectionState.Alert)
+                    _ai._fsm.SetState(_ai._chase);
+                else if (_ai.stealthDetection.IsUnaware)
+                    _ai._fsm.SetState(_ai._idleFeed);
+                return;
+            }
 
             _timer += Time.deltaTime;
             if (_timer >= 0.45f)

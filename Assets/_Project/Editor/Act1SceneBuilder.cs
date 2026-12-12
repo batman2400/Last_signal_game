@@ -275,10 +275,12 @@ public static class Act1SceneBuilder
 
             EditorUtility.DisplayProgressBar("Last Signal", "Placing Act 1 landmarks on island pads", 0.55f);
             CreateLandmarks(ctx);
-            // Clear small blockers along landing->Range Post 1 route (fix invisible-wall blockers).
-            ClearPathCorridor(scene, Crash, Guard, 3.5f);
+            // Clear blockers along landing->Range Post 1 route (fix invisible-wall blockers).
+            int cleared = ClearPathCorridor(scene, Crash, Guard, 4.0f);
             // Also clear immediate spawn/landing pocket.
-            ClearPathCorridor(scene, Crash, Crash + ((Guard - Crash).normalized * 12f), 3.5f);
+            Vector2 dir = (Guard - Crash).sqrMagnitude > 0.001f ? (Guard - Crash).normalized : Vector2.right;
+            cleared += ClearPathCorridor(scene, Crash, Crash + dir * 14f, 4.0f);
+            Debug.Log("[Act1Builder] Route blockers disabled: " + cleared);
 
             EditorUtility.DisplayProgressBar("Last Signal", "Baking local NavMesh for wildlife", 0.75f);
             BakeNavMeshVolume(ctx, At(ctx, Hunt.x, Hunt.y, 0f), new Vector3(160f, 120f, 160f));
@@ -2167,10 +2169,12 @@ public static class Act1SceneBuilder
         box.size = local.size;
     }
 
-    static void ClearPathCorridor(Scene scene, Vector2 from, Vector2 to, float radius)
+    static int ClearPathCorridor(Scene scene, Vector2 from, Vector2 to, float radius)
     {
-        // Gameplay unblocker: disable small non-trigger colliders blocking the guided route.
+        // Gameplay unblocker: disable non-trigger colliders blocking the guided route.
+        // Uses collider-bounds proximity (not transform origin) to catch offset/invisible colliders.
         // Do not delete source assets/objects; copied scene only.
+        int disabled = 0;
         var all = Resources.FindObjectsOfTypeAll<GameObject>();
         for (int i = 0; i < all.Length; i++)
         {
@@ -2184,38 +2188,53 @@ public static class Act1SceneBuilder
                 n.Contains("armature") || n.Contains("capsule") ||
                 path.Contains("rangepost1") || path.Contains("armycamp1") || path.Contains("rations1") ||
                 path.Contains("wildlife") || path.Contains("trap") || path.Contains("campfire") ||
-                path.Contains("crashstart") || path.Contains("act1systems") || path.Contains("guidepath") ||
+                path.Contains("act1systems") || path.Contains("guidepath") ||
                 n.Contains("item_") || n.Contains("trigger") || n.Contains("spawn") || n.Contains("deer") ||
                 n.Contains("maincamera") || n.Contains("canvas") || n.Contains("eventsystem"))
                 continue;
             if (go.GetComponentInParent<CharacterController>() != null) continue;
-
-            Vector3 pos = go.transform.position;
-            float dist = DistanceToSegment(new Vector2(pos.x, pos.z), from, to);
-            if (dist > radius) continue;
 
             var cols = go.GetComponentsInChildren<Collider>(true);
             for (int c = 0; c < cols.Length; c++)
             {
                 var col = cols[c];
                 if (col == null || !col.enabled || col.isTrigger) continue;
+
                 Bounds b = col.bounds;
+                Vector2 center2 = new Vector2(b.center.x, b.center.z);
+                Vector2 segClosest = ClosestPointOnSegment(center2, from, to);
+                Vector2 boundsClosest = new Vector2(Mathf.Clamp(segClosest.x, b.min.x, b.max.x), Mathf.Clamp(segClosest.y, b.min.z, b.max.z));
+                float dist = Vector2.Distance(segClosest, boundsClosest);
+                if (dist > radius) continue;
+
                 float maxSize = Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));
-                // Only clear small/medium blockers; avoid disabling huge structures/terrain chunks.
-                if (maxSize <= 6.0f)
+                bool nameHint = n.Contains("rock") || n.Contains("pebble") || n.Contains("stone") || n.Contains("boulder") ||
+                                n.Contains("debris") || n.Contains("cliff") || n.Contains("wall") || n.Contains("fence") ||
+                                n.Contains("log") || n.Contains("trunk") || n.Contains("wreck") || n.Contains("plane") ||
+                                n.Contains("barrier") || n.Contains("block") || n.Contains("cube") || n.Contains("mesh");
+                if (maxSize <= 20f || nameHint)
+                {
                     col.enabled = false;
+                    disabled++;
+                    Debug.Log("[Act1Builder] Disabled route blocker collider: " + path + " (" + col.GetType().Name + ", size " + maxSize.ToString("F1") + "m)");
+                }
             }
         }
+        return disabled;
     }
 
     static float DistanceToSegment(Vector2 p, Vector2 a, Vector2 b)
     {
+        return Vector2.Distance(p, ClosestPointOnSegment(p, a, b));
+    }
+
+    static Vector2 ClosestPointOnSegment(Vector2 p, Vector2 a, Vector2 b)
+    {
         Vector2 ab = b - a;
         float lenSq = ab.sqrMagnitude;
-        if (lenSq < 0.0001f) return Vector2.Distance(p, a);
+        if (lenSq < 0.0001f) return a;
         float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / lenSq);
-        Vector2 proj = a + ab * t;
-        return Vector2.Distance(p, proj);
+        return a + ab * t;
     }
 
     static string GetTransformPath(Transform t)

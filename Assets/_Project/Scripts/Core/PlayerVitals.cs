@@ -180,7 +180,8 @@ public class PlayerVitals : MonoBehaviour
         if (injury != null && injury.IsInjured)
             return;
 
-        firstPersonController.SprintSpeed = Stamina > 1f ? _baseSprint : firstPersonController.MoveSpeed;
+        float targetSprint = Mathf.Max(_baseSprint, firstPersonController.MoveSpeed * 1.5f);
+        firstPersonController.SprintSpeed = Stamina > 1f ? targetSprint : firstPersonController.MoveSpeed;
     }
 
     private void PollConsumables()

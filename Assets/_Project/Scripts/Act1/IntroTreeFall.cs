@@ -20,6 +20,8 @@ public class IntroTreeFall : MonoBehaviour
     public UnityEvent onLanded;
 
     private float _savedGravity = -15f;
+    private float _savedMoveSpeed = 12f;
+    private float _savedSprintSpeed = 18f;
     private bool _buckled = true;
     private bool _landed;
     private float _fallTimer;
@@ -29,6 +31,8 @@ public class IntroTreeFall : MonoBehaviour
         if (controller != null)
         {
             _savedGravity = controller.Gravity < -0.1f ? controller.Gravity : -15f;
+            _savedMoveSpeed = controller.MoveSpeed > 0.1f ? controller.MoveSpeed : 12f;
+            _savedSprintSpeed = controller.SprintSpeed > 0.1f ? controller.SprintSpeed : 18f;
             controller.Gravity = 0f;
             controller.MoveSpeed = 0f;
             controller.SprintSpeed = 0f;
@@ -124,6 +128,13 @@ public class IntroTreeFall : MonoBehaviour
         // Act 1 story: land healthy (no broken arm/splint). Keep interactor enabled.
         if (injury != null && injury.IsInjured)
             injury.ForceHeal();
+
+        if (controller != null)
+        {
+            controller.MoveSpeed = Mathf.Max(_savedMoveSpeed, 12f);
+            controller.SprintSpeed = Mathf.Max(_savedSprintSpeed, controller.MoveSpeed * 1.5f);
+        }
+
         if (interactor != null)
             interactor.enabled = true;
 

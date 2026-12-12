@@ -37,6 +37,7 @@ public class Act1FlowManager : MonoBehaviour
     [SerializeField] private TMP_Text deathText;
     [SerializeField] private TMP_Text trapText;
     [SerializeField] private TMP_Text completeHint;
+    [SerializeField, Min(1f)] private float rangePostArrivalRadius = 5f;
 
     public static Act1FlowManager Instance { get; private set; }
 
@@ -54,6 +55,13 @@ public class Act1FlowManager : MonoBehaviour
     private bool _complete;
     private bool _ending;
     private GameObject _rangePostBeacon;
+    private GameObject _rationsBeacon;
+    private Transform _rangePostTransform;
+    private Transform _rationsMapTarget;
+    private Transform _wildlifeMapTarget;
+    private Transform _campMapTarget;
+    private bool _rationsCollected;
+    private bool _arrivedAtRangePost;
 
     private void Awake()
     {
@@ -130,12 +138,18 @@ public class Act1FlowManager : MonoBehaviour
         if (trapPanel != null) trapPanel.SetActive(false);
         if (completePanel != null) completePanel.SetActive(false);
         CacheRangePostBeacon();
+        CacheMapObjectiveTargets();
         SetRangePostMarkerActive(false);
+        ConfigureRangePostWallColliders();
+        SetupRangePostSupplies();
+        SetupNextLocationBeacon();
         SetLookEnabled(true);
     }
 
     private void Update()
     {
+        CheckRangePostArrival();
+
         var keyboard = Keyboard.current;
         if (keyboard == null || _ending)
             return;
@@ -268,6 +282,7 @@ public class Act1FlowManager : MonoBehaviour
         if (vignette != null)
             vignette.ClearInjury();
         SetRangePostMarkerActive(true);
+        SetNextMapObjective(_rangePostTransform, "Range Post 1");
         if (objectives == null)
             return;
 
@@ -290,6 +305,7 @@ public class Act1FlowManager : MonoBehaviour
     private void HandleMap()
     {
         _phase = Phase.Survive;
+        SetNextMapObjective(_rationsMapTarget, "Rations");
         if (vitals != null)
             vitals.BeginSurvivalDrain();
         GameStateManager.Instance?.MarkSurvivalDrainStarted();
@@ -305,6 +321,12 @@ public class Act1FlowManager : MonoBehaviour
     private void HandleHunted()
     {
         _phase = Phase.Camp;
+        if (map != null)
+        {
+            map.RevealMarker("Wildlife");
+            map.RevealMarker("Traps");
+        }
+        SetNextMapObjective(_campMapTarget, "Army Camp 1");
         if (dayNight != null)
             dayNight.NotifyAnimalHunted();
         if (campfire != null)
@@ -330,6 +352,8 @@ public class Act1FlowManager : MonoBehaviour
     {
         _phase = Phase.Done;
         _complete = true;
+        if (map != null)
+            map.ClearMapObjective();
         var state = GameStateManager.Instance;
         if (state != null)
         {
@@ -360,7 +384,16 @@ public class Act1FlowManager : MonoBehaviour
 
     private void HandleInventory()
     {
-        // Stick/Vine splint step removed from story. Keep handler harmless.
+        if (_phase != Phase.Survive || _rationsCollected || inventory == null
+            || inventory.GetCount("Canned Rations") <= 0)
+            return;
+
+        _rationsCollected = true;
+        if (map != null)
+        {
+            map.RevealMarker("Wildlife");
+            SetNextMapObjective(_wildlifeMapTarget, "Wildlife");
+        }
     }
 
     private IEnumerator ReloadAfter(float seconds)
@@ -409,14 +442,39 @@ public class Act1FlowManager : MonoBehaviour
 
     private void CacheRangePostBeacon()
     {
-        if (_rangePostBeacon != null)
-            return;
         var post = GameObject.Find("RangePost1");
         if (post == null)
+            post = GameObject.Find("PF_RangePost1");
+        if (post == null)
             return;
-        var beacon = post.transform.Find("Model_Booth/Beacon");
+
+        _rangePostTransform = post.transform;
+        var beacon = FindChild(post.transform, "GuideBeacon");
+        if (beacon == null)
+            beacon = post.transform.Find("Model_Booth/RangePostMarkerLight");
         if (beacon != null)
             _rangePostBeacon = beacon.gameObject;
+    }
+
+    private void CacheMapObjectiveTargets()
+    {
+        _rationsMapTarget = FindLocation("Rations1", "PF_Rations1");
+        _wildlifeMapTarget = animal != null ? animal.transform : FindLocation("Wildlife", "PF_Wildlife");
+        _campMapTarget = FindLocation("ArmyCamp1", "PF_ArmyCamp1");
+    }
+
+    private Transform FindLocation(string sceneName, string prefabName)
+    {
+        GameObject location = GameObject.Find(sceneName);
+        if (location == null)
+            location = GameObject.Find(prefabName);
+        return location != null ? location.transform : null;
+    }
+
+    private void SetNextMapObjective(Transform target, string label)
+    {
+        if (map != null && target != null)
+            map.SetMapObjective(target, label);
     }
 
     private void SetRangePostMarkerActive(bool active)
@@ -427,9 +485,232 @@ public class Act1FlowManager : MonoBehaviour
 
         var post = GameObject.Find("RangePost1");
         if (post == null)
+            post = GameObject.Find("PF_RangePost1");
+        if (post == null)
             return;
         var light = post.transform.Find("Model_Booth/RangePostMarkerLight");
         if (light != null)
             light.gameObject.SetActive(active);
+    }
+
+    private void ConfigureRangePostWallColliders()
+    {
+        if (_rangePostTransform == null)
+            CacheRangePostBeacon();
+        if (_rangePostTransform == null)
+            return;
+
+        string[] wallNames = { "WallBack", "WallLeft", "WallRight", "WallFrontLeft", "WallFrontRight", "DoorLintel" };
+        for (int i = 0; i < wallNames.Length; i++)
+        {
+            Transform wall = FindChild(_rangePostTransform, wallNames[i]);
+            if (wall == null)
+                continue;
+
+            BoxCollider box = wall.GetComponent<BoxCollider>();
+            if (box == null)
+                box = wall.gameObject.AddComponent<BoxCollider>();
+            box.enabled = true;
+            box.isTrigger = false;
+        }
+    }
+
+    private void SetupRangePostSupplies()
+    {
+        if (_rangePostTransform == null)
+            CacheRangePostBeacon();
+        if (_rangePostTransform == null)
+            return;
+
+        Transform itemsRoot = _rangePostTransform.Find("Items");
+        Transform booth = FindChild(_rangePostTransform, "Model_Booth");
+        if (itemsRoot == null || booth == null)
+            return;
+
+        Transform crate = FindCrate(_rangePostTransform);
+        if (crate == null)
+        {
+            var crateObject = new GameObject("SupplyCrate");
+            crate = crateObject.transform;
+            crate.SetParent(itemsRoot, false);
+            crate.SetPositionAndRotation(booth.TransformPoint(new Vector3(-1.4f, 0.81f, 0.8f)), booth.rotation);
+
+            GameObject crateModel = Resources.Load<GameObject>("RangePostSupplyCrate/Crate");
+            if (crateModel != null)
+            {
+                GameObject model = Instantiate(crateModel, crate);
+                model.name = "CrateModel";
+                model.transform.localPosition = Vector3.zero;
+                model.transform.localRotation = Quaternion.identity;
+                Renderer[] renderers = model.GetComponentsInChildren<Renderer>(true);
+                Material crateMaterial = Resources.Load<Material>("RangePostSupplyCrate/M_WoodenCrate");
+                if (crateMaterial != null)
+                {
+                    for (int i = 0; i < renderers.Length; i++)
+                        renderers[i].sharedMaterial = crateMaterial;
+                }
+                if (renderers.Length > 0)
+                {
+                    Bounds bounds = renderers[0].bounds;
+                    for (int i = 1; i < renderers.Length; i++)
+                        bounds.Encapsulate(renderers[i].bounds);
+                    float longestSide = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
+                    if (longestSide > 0.001f)
+                        model.transform.localScale *= 0.78f / longestSide;
+
+                    bounds = renderers[0].bounds;
+                    for (int i = 1; i < renderers.Length; i++)
+                        bounds.Encapsulate(renderers[i].bounds);
+                    model.transform.position += new Vector3(
+                        crate.position.x - bounds.center.x,
+                        crate.position.y - bounds.min.y,
+                        crate.position.z - bounds.center.z);
+                }
+            }
+        }
+
+        crate.SetParent(itemsRoot, true);
+        if (crate.GetComponent<Collider>() == null)
+        {
+            var collider = crate.gameObject.AddComponent<BoxCollider>();
+            collider.center = new Vector3(0f, 0.3f, 0f);
+            collider.size = new Vector3(0.82f, 0.62f, 0.82f);
+        }
+
+        Transform contents = FindChild(crate, "Contents");
+        if (contents == null)
+        {
+            var contentsObject = new GameObject("Contents");
+            contents = contentsObject.transform;
+            contents.SetParent(crate, false);
+        }
+
+        var supplyCrate = crate.GetComponent<SupplyCrate>();
+        if (supplyCrate == null)
+            supplyCrate = crate.gameObject.AddComponent<SupplyCrate>();
+        supplyCrate.ConfigureContents(contents);
+
+        PickupItem[] pickups = itemsRoot.GetComponentsInChildren<PickupItem>(true);
+        int packedIndex = 0;
+        for (int i = 0; i < pickups.Length; i++)
+        {
+            Transform item = pickups[i].transform;
+            if (item.IsChildOf(contents))
+                continue;
+
+            item.SetParent(contents, true);
+            int column = packedIndex % 3;
+            int row = packedIndex / 3;
+            item.localPosition = new Vector3((column - 1) * 0.16f, 0.14f + row * 0.08f, (row - 0.5f) * 0.12f);
+            item.localRotation = Quaternion.identity;
+            item.gameObject.SetActive(false);
+            packedIndex++;
+        }
+
+        contents.gameObject.SetActive(false);
+    }
+
+    private static Transform FindCrate(Transform root)
+    {
+        if (root == null)
+            return null;
+        if (root.name.IndexOf("crate", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            return root;
+        for (int i = 0; i < root.childCount; i++)
+        {
+            Transform found = FindCrate(root.GetChild(i));
+            if (found != null)
+                return found;
+        }
+        return null;
+    }
+
+    private void SetupNextLocationBeacon()
+    {
+        GameObject nextLocation = GameObject.Find("Rations1");
+        if (nextLocation == null)
+            nextLocation = GameObject.Find("PF_Rations1");
+        if (nextLocation == null)
+            return;
+
+        Transform marker = FindChild(nextLocation.transform, "GuideBeacon_Rations1");
+        if (marker == null)
+        {
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            go.name = "GuideBeacon_Rations1";
+            Collider markerCollider = go.GetComponent<Collider>();
+            if (markerCollider != null)
+                Destroy(markerCollider);
+            go.transform.SetParent(nextLocation.transform, false);
+            go.transform.localPosition = new Vector3(0f, 12f, 0f);
+            go.transform.localScale = new Vector3(0.28f, 12f, 0.28f);
+
+            Renderer renderer = go.GetComponent<Renderer>();
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            if (renderer != null && shader != null)
+            {
+                var material = new Material(shader);
+                Color beaconColor = new Color(0.25f, 0.85f, 1f, 0.35f);
+                if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", beaconColor);
+                if (material.HasProperty("_Color")) material.SetColor("_Color", beaconColor);
+                if (material.HasProperty("_EmissionColor"))
+                {
+                    material.SetColor("_EmissionColor", new Color(0.3f, 1.4f, 2f));
+                    material.EnableKeyword("_EMISSION");
+                }
+                renderer.sharedMaterial = material;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+            }
+        }
+
+        _rationsBeacon = marker != null ? marker.gameObject : FindChild(nextLocation.transform, "GuideBeacon_Rations1")?.gameObject;
+        if (_rationsBeacon != null)
+            _rationsBeacon.SetActive(false);
+    }
+
+    private void CheckRangePostArrival()
+    {
+        if (_arrivedAtRangePost || _phase != Phase.Loot)
+            return;
+        if (_rangePostTransform == null)
+            CacheRangePostBeacon();
+
+        Transform player = inventory != null ? inventory.transform : FindAnyObjectByType<CharacterController>()?.transform;
+        if (player == null || _rangePostTransform == null)
+            return;
+
+        Vector2 playerXZ = new Vector2(player.position.x, player.position.z);
+        Vector2 postXZ = new Vector2(_rangePostTransform.position.x, _rangePostTransform.position.z);
+        if (Vector2.Distance(playerXZ, postXZ) > rangePostArrivalRadius)
+            return;
+
+        _arrivedAtRangePost = true;
+        SetRangePostMarkerActive(false);
+        SetNextMapObjective(_rationsMapTarget, "Rations");
+        if (_rationsBeacon != null)
+            _rationsBeacon.SetActive(true);
+        if (objectives != null)
+        {
+            objectives.SetAll(
+                "Objective: Collect your supplies",
+                "Status: Rangepost 1 reached",
+                "The map and compass are on the table. Bump into supplies to collect them. Next: Rations 1");
+        }
+    }
+
+    private static Transform FindChild(Transform root, string exactName)
+    {
+        if (root == null)
+            return null;
+        if (root.name == exactName)
+            return root;
+        for (int i = 0; i < root.childCount; i++)
+        {
+            Transform found = FindChild(root.GetChild(i), exactName);
+            if (found != null)
+                return found;
+        }
+        return null;
     }
 }

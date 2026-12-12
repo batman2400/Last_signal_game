@@ -1167,6 +1167,9 @@ public static class Act1SceneBuilder
         var oldBeacon = visual.Find("Beacon");
         if (oldBeacon != null)
             Object.DestroyImmediate(oldBeacon.gameObject);
+        var oldGuideBeacon = ctx.RangePost1.Find("GuideBeacon");
+        if (oldGuideBeacon != null)
+            Object.DestroyImmediate(oldGuideBeacon.gameObject);
 
         // Orient shelter so local -Z faces the crash/approach direction.
         Vector3 approach = new Vector3(Crash.x - Guard.x, 0f, Crash.y - Guard.y);
@@ -1188,23 +1191,48 @@ public static class Act1SceneBuilder
         // Table moved to side so center doorway/path is clear.
         SolidMesh(visual, "Table", new Vector3(-1.4f, 0.75f, 0.8f), new Vector3(1.8f, 0.12f, 0.8f), ctx.Mat["Wood"], PrimitiveType.Cube);
 
-        var cratePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(
-            "Assets/_Project/Art/Models/wooden-crate-low-poly-pbr/source/Crate_Extracted/Crate/Crate.fbx");
-        if (cratePrefab != null)
+        CreateRangePostBeacon(ctx, ctx.RangePost1);
+
+    }
+
+    static void CreateRangePostBeacon(Ctx ctx, Transform parent)
+    {
+        var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        go.name = "GuideBeacon";
+        Object.DestroyImmediate(go.GetComponent<Collider>());
+        go.transform.SetParent(parent, true);
+        float ground = Ground(ctx, parent.position.x, parent.position.z);
+        go.transform.position = new Vector3(parent.position.x, ground + 15f, parent.position.z);
+        go.transform.localScale = new Vector3(0.35f, 15f, 0.35f);
+
+        var renderer = go.GetComponent<Renderer>();
+        renderer.sharedMaterial = MakeEmissiveMaterial("RangePostBeacon",
+            new Color(1f, 0.9f, 0.25f, 0.22f), new Color(2.8f, 2.2f, 0.6f));
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+    }
+
+    static Material MakeEmissiveMaterial(string name, Color baseColor, Color emission)
+    {
+        string path = "Assets/_Project/Materials/Act1/" + name + ".mat";
+        var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (existing != null)
         {
-            // Keep crate inside but off the door centerline.
-            InstantiateFittedModel(cratePrefab, visual, "Model_SupplyCrate", new Vector3(1.5f, 0.05f, 1.2f),
-                0.75f, ColliderKind.Box);
-        }
-        else
-        {
-            var crate = SolidMesh(visual, "Model_SupplyCrate", new Vector3(1.5f, 0.4f, 1.2f),
-                new Vector3(0.75f, 0.75f, 0.75f), ctx.Mat["Wood"], PrimitiveType.Cube);
-            var crateBox = crate.AddComponent<BoxCollider>();
-            crateBox.size = Vector3.one;
+            if (existing.HasProperty("_BaseColor")) existing.SetColor("_BaseColor", baseColor);
+            if (existing.HasProperty("_EmissionColor")) existing.SetColor("_EmissionColor", emission);
+            existing.EnableKeyword("_EMISSION");
+            return existing;
         }
 
-        CreateRangePostBeacon(ctx, ctx.RangePost1);
+        var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Universal Render Pipeline/Unlit");
+        var material = new Material(shader) { name = name };
+        if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", baseColor);
+        if (material.HasProperty("_Surface")) { material.SetFloat("_Surface", 1f); material.SetFloat("_Blend", 0f); }
+        if (material.HasProperty("_EmissionColor")) material.SetColor("_EmissionColor", emission);
+        material.EnableKeyword("_EMISSION");
+        material.renderQueue = 3000;
+        AssetDatabase.CreateAsset(material, path);
+        return material;
     }
 
     static float HighestGround(Ctx ctx, float x, float z, float halfX, float halfZ)
@@ -1234,51 +1262,6 @@ public static class Act1SceneBuilder
         light.shadows = LightShadows.None;
     }
 
-    static void CreateRangePostBeacon(Ctx ctx, Transform parent)
-    {
-        // Clear, non-blocking guide: tall translucent emissive light column, no collider, starts at ground.
-        var existing = parent.Find("GuideBeacon");
-        if (existing != null)
-            Object.DestroyImmediate(existing.gameObject);
-
-        var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        go.name = "GuideBeacon";
-        Object.DestroyImmediate(go.GetComponent<Collider>());
-        go.transform.SetParent(parent, true);
-        float ground = Ground(ctx, parent.position.x, parent.position.z);
-        go.transform.position = new Vector3(parent.position.x, ground + 15f, parent.position.z); // 30m tall => center at 15m
-        go.transform.localScale = new Vector3(0.35f, 15f, 0.35f);
-
-        var renderer = go.GetComponent<Renderer>();
-        var mat = MakeEmissiveMaterial("RangePostBeacon", new Color(1f, 0.9f, 0.25f, 0.22f), new Color(2.8f, 2.2f, 0.6f));
-        renderer.sharedMaterial = mat;
-        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        renderer.receiveShadows = false;
-    }
-
-    static Material MakeEmissiveMaterial(string name, Color baseColor, Color emission)
-    {
-        string path = "Assets/_Project/Materials/Act1/" + name + ".mat";
-        var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
-        if (existing != null)
-        {
-            if (existing.HasProperty("_BaseColor")) existing.SetColor("_BaseColor", baseColor);
-            if (existing.HasProperty("_EmissionColor")) existing.SetColor("_EmissionColor", emission);
-            existing.EnableKeyword("_EMISSION");
-            return existing;
-        }
-
-        var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Universal Render Pipeline/Unlit");
-        var mat = new Material(shader) { name = name };
-        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseColor);
-        if (mat.HasProperty("_Surface")) { mat.SetFloat("_Surface", 1f); mat.SetFloat("_Blend", 0f); } // transparent if supported
-        if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", emission);
-        mat.EnableKeyword("_EMISSION");
-        mat.renderQueue = 3000;
-        AssetDatabase.CreateAsset(mat, path);
-        return mat;
-    }
-
     static void PlaceGuardLoot(Ctx ctx)
     {
         var items = ctx.RangePost1.Find("Items");
@@ -1287,21 +1270,95 @@ public static class Act1SceneBuilder
 
         // Place loot inside the shelter, off the center doorway line (door faces local -Z).
         float floorY = ctx.GuardGround + 0.25f;
-        float tableTopY = ctx.GuardGround + 0.95f;
-        float crateTopY = ctx.GuardGround + 0.85f;
+        float tableTopY = ctx.GuardGround + 0.81f;
 
-        // Map + compass on crate (inside, back-right).
-        CreateModelPickup(ctx, items, "Map", new Vector3(Guard.x + 1.35f, crateTopY, Guard.y + 1.1f),
+        // Keep every Rangepost supply inside the closed crate until the player opens it.
+        Transform contents = CreateRangePostSupplyCrate(ctx, items,
+            new Vector3(Guard.x - 1.4f, tableTopY, Guard.y + 0.8f));
+
+        CreateModelPickup(ctx, items, "Map", new Vector3(Guard.x - 2.05f, tableTopY, Guard.y + 0.8f),
             "Assets/_Project/Art/Models/pirates-map/source/Pirates_Map.fbx", 0.35f, ctx.Mat["Map"], PrimitiveType.Cube);
-        CreateModelPickup(ctx, items, "Compass", new Vector3(Guard.x + 1.65f, crateTopY, Guard.y + 1.35f),
+        CreateModelPickup(ctx, items, "Compass", new Vector3(Guard.x - 1.48f, tableTopY, Guard.y + 0.8f),
             "Assets/_Project/Art/Models/pirate-compass/source/M_Compass_L.fbx", 0.22f, ctx.Mat["Gold"], PrimitiveType.Cylinder);
 
-        // Bandages/food/book/meds on table/floor inside (left/back side), clear of doorway.
+        // Map, compass, book, bandages, medicine, water, and chocolates all go in the crate.
         CreateBandagePickup(ctx, items, new Vector3(Guard.x - 1.5f, tableTopY, Guard.y + 0.8f));
         CreatePickup(ctx, items, "Instruction Book", new Vector3(Guard.x - 1.2f, tableTopY, Guard.y + 0.55f), ctx.Mat["Paper"], PrimitiveType.Cube, new Vector3(0.24f, 0.08f, 0.3f), "Item_InstructionBook");
         CreatePickup(ctx, items, "Painkillers", new Vector3(Guard.x - 1.0f, floorY, Guard.y + 0.2f), ctx.Mat["White"], PrimitiveType.Capsule, new Vector3(0.14f, 0.18f, 0.14f), "Item_Painkillers");
         CreatePickup(ctx, items, "Water Bottle", new Vector3(Guard.x - 0.4f, floorY, Guard.y + 1.4f), ctx.Mat["Water"], PrimitiveType.Cylinder, new Vector3(0.14f, 0.24f, 0.14f), "Item_Water");
         CreatePickup(ctx, items, "Chocolates", new Vector3(Guard.x + 0.2f, floorY, Guard.y + 1.5f), ctx.Mat["Chocolate"], PrimitiveType.Cube, new Vector3(0.22f, 0.08f, 0.16f), "Item_Chocolates");
+
+        PickupItem[] pickups = items.GetComponentsInChildren<PickupItem>(true);
+        int packedIndex = 0;
+        for (int i = 0; i < pickups.Length; i++)
+        {
+            Transform item = pickups[i].transform;
+            item.SetParent(contents, true);
+            int column = packedIndex % 3;
+            int row = packedIndex / 3;
+            item.localPosition = new Vector3((column - 1) * 0.16f, 0.14f + row * 0.08f, (row - 0.5f) * 0.12f);
+            item.localRotation = Quaternion.identity;
+            item.gameObject.SetActive(false);
+            packedIndex++;
+        }
+    }
+
+    static Transform CreateRangePostSupplyCrate(Ctx ctx, Transform parent, Vector3 worldPosition)
+    {
+        var crate = new GameObject("SupplyCrate");
+        crate.transform.SetParent(parent, true);
+        crate.transform.position = worldPosition;
+
+        var visual = new GameObject("CrateModel").transform;
+        visual.SetParent(crate.transform, false);
+        var crateModel = AssetDatabase.LoadAssetAtPath<GameObject>(
+            "Assets/_Project/Art/models/wooden-crate-low-poly-pbr/source/Crate_Extracted/Crate/Crate.fbx");
+        if (crateModel != null)
+        {
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(crateModel, visual);
+            var renderers = model.GetComponentsInChildren<Renderer>(true);
+            var crateMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Materials/OrganiserPack/M_WoodenCrate.mat");
+            if (crateMaterial != null)
+            {
+                for (int i = 0; i < renderers.Length; i++)
+                    renderers[i].sharedMaterial = crateMaterial;
+            }
+            if (renderers.Length > 0)
+            {
+                var bounds = renderers[0].bounds;
+                for (int i = 1; i < renderers.Length; i++)
+                    bounds.Encapsulate(renderers[i].bounds);
+                float longestSide = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
+                if (longestSide > 0.001f)
+                    model.transform.localScale *= 0.78f / longestSide;
+
+                bounds = renderers[0].bounds;
+                for (int i = 1; i < renderers.Length; i++)
+                    bounds.Encapsulate(renderers[i].bounds);
+                model.transform.position += new Vector3(
+                    crate.transform.position.x - bounds.center.x,
+                    crate.transform.position.y - bounds.min.y,
+                    crate.transform.position.z - bounds.center.z);
+            }
+        }
+        else
+        {
+            SolidMesh(visual, "CrateFallback", new Vector3(0f, 0.3f, 0f),
+                new Vector3(0.78f, 0.6f, 0.78f), ctx.Mat["Wood"], PrimitiveType.Cube);
+        }
+
+        var collider = crate.AddComponent<BoxCollider>();
+        collider.center = new Vector3(0f, 0.3f, 0f);
+        collider.size = new Vector3(0.82f, 0.62f, 0.82f);
+
+        var contents = new GameObject("Contents").transform;
+        contents.SetParent(crate.transform, false);
+        var interactable = crate.AddComponent<SupplyCrate>();
+        var serialized = new SerializedObject(interactable);
+        serialized.FindProperty("contentsRoot").objectReferenceValue = contents;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        contents.gameObject.SetActive(false);
+        return contents;
     }
 
     static void PlaceCraftMaterials(Ctx ctx)
@@ -1558,13 +1615,17 @@ public static class Act1SceneBuilder
         var map = new SerializedObject(ctx.MapUi);
         map.FindProperty("panel").objectReferenceValue = ctx.Map;
         map.FindProperty("mapArea").objectReferenceValue = ctx.MapArea;
+        map.FindProperty("islandMap").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/_Project/Textures/IslandMap.png");
         map.FindProperty("inventory").objectReferenceValue = ctx.Inventory;
         map.FindProperty("player").objectReferenceValue = ctx.Fpc.transform;
         map.FindProperty("sfx").objectReferenceValue = ctx.Sfx;
         map.FindProperty("worldMin").vector2Value = Vector2.zero;
         map.FindProperty("worldMax").vector2Value = new Vector2(WorldSize, WorldSize);
+        map.FindProperty("defaultVisibleWidthMeters").floatValue = 600f;
+        map.FindProperty("metersPerWorldUnit").floatValue = 1f;
+        map.FindProperty("maximumZoom").floatValue = 8f;
         var markers = map.FindProperty("markers");
-        string[] labels = { "Crash Start", "Range Post 1", "Supply Rations", "Wildlife", "Trap Pits", "Army Camp 1" };
+        string[] labels = { "Crash", "Post 1", "Rations", "Wildlife", "Traps", "Camp 1" };
         Transform[] targets = { ctx.CrashMark, ctx.GuardMark, ctx.RationMark, ctx.HuntMark, ctx.TrapMark, ctx.CampMark };
         Color[] colors =
         {
@@ -1582,6 +1643,11 @@ public static class Act1SceneBuilder
             element.FindPropertyRelative("label").stringValue = labels[i];
             element.FindPropertyRelative("worldTarget").objectReferenceValue = targets[i];
             element.FindPropertyRelative("color").colorValue = colors[i];
+            element.FindPropertyRelative("kind").enumValueIndex = i == 3 || i == 4
+                ? (int)MapUI.MarkerKind.Danger
+                : (int)MapUI.MarkerKind.Place;
+            element.FindPropertyRelative("known").boolValue = i != 3 && i != 4;
+            element.FindPropertyRelative("startHidden").boolValue = false;
         }
         map.ApplyModifiedPropertiesWithoutUndo();
 
@@ -1627,6 +1693,7 @@ public static class Act1SceneBuilder
         var visual = Child(go.transform, "Model_Mesh");
         SolidMesh(visual, "Mesh", Vector3.zero, scale, mat, shape);
         var box = go.AddComponent<BoxCollider>();
+        box.isTrigger = true;
         box.size = new Vector3(Mathf.Max(0.35f, scale.x), Mathf.Max(0.35f, scale.y), Mathf.Max(0.35f, scale.z));
         var pickup = go.AddComponent<PickupItem>();
         var so = new SerializedObject(pickup);
@@ -2184,13 +2251,17 @@ public static class Act1SceneBuilder
 
             string n = go.name.ToLowerInvariant();
             string path = GetTransformPath(go.transform).ToLowerInvariant();
-            if (n.Contains("terrain") || n.Contains("water") || n.Contains("ocean") || n.Contains("player") ||
+            if (n.Contains("terrain") || n.Contains("player") ||
                 n.Contains("armature") || n.Contains("capsule") ||
                 path.Contains("rangepost1") || path.Contains("armycamp1") || path.Contains("rations1") ||
                 path.Contains("wildlife") || path.Contains("trap") || path.Contains("campfire") ||
                 path.Contains("act1systems") || path.Contains("guidepath") ||
                 n.Contains("item_") || n.Contains("trigger") || n.Contains("spawn") || n.Contains("deer") ||
                 n.Contains("maincamera") || n.Contains("canvas") || n.Contains("eventsystem"))
+                continue;
+            // Keep large water surfaces (avoid falling through world); other blockers on route are disabled.
+            if ((n.Contains("water") || n.Contains("ocean") || n.Contains("river") || n.Contains("lake")) &&
+                !n.Contains("rock") && !n.Contains("debris"))
                 continue;
             if (go.GetComponentInParent<CharacterController>() != null) continue;
             if (go.GetComponentInParent<Terrain>() != null) continue;
@@ -2371,6 +2442,7 @@ public static class Act1SceneBuilder
                 model.transform.localScale *= targetSize / maxDim;
         }
         var box = go.AddComponent<BoxCollider>();
+        box.isTrigger = true;
         box.size = new Vector3(Mathf.Max(0.35f, targetSize), Mathf.Max(0.35f, targetSize), Mathf.Max(0.35f, targetSize));
         var pickup = go.AddComponent<PickupItem>();
         var so = new SerializedObject(pickup);

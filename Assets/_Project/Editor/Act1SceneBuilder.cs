@@ -106,6 +106,7 @@ public static class Act1SceneBuilder
         public Transform RationMark;
         public Transform TrapMark;
         public Transform CampMark;
+        public Vector2 CrashWreckPos;
     }
 
     [MenuItem("LastSignal/Build Act 1 (Island)", priority = 0)]
@@ -209,10 +210,13 @@ public static class Act1SceneBuilder
 
             WorldSize = islandTerrain.terrainData != null ? islandTerrain.terrainData.size.x : 2000f;
             Crash = FindTallTreeNear(islandTerrain, new Vector2(455f, 408f), 60f); // In the big trees near MainTrail roadside
-            // Place Range Post 1 in view of the landing, ~110m away on the route toward Swamp_GuardPost2 marker (650,620).
-            var toGuard = (new Vector2(650f, 620f) - Crash);
-            if (toGuard.sqrMagnitude < 0.01f) toGuard = new Vector2(1f, 1f);
-            Guard = Crash + toGuard.normalized * 110f;
+            // Pick a flatter crash/wreck spot near the start tree (reduces buried wreck on slope).
+            var crashSpot = FindFlatSpot(islandTerrain, Crash, 40f, 3f);
+            if (Vector2.Distance(Crash, crashSpot) < 8f)
+                crashSpot = Crash + (crashSpot - Crash + new Vector2(1f, 0f)).normalized * 10f;
+
+            // Place Range Post 1 60-100m from landing, on flat dry ground, visible line-of-sight.
+            Guard = FindRangePostSite(islandTerrain, Crash, crashSpot);
             Hunt = new Vector2(820f, 780f);     // Route toward Food Bunker
             Rations = new Vector2(900f, 880f);  // RiverFord_FoodBunker pad
             Traps = new Vector2(1040f, 890f);   // Route toward Army Camp
@@ -224,7 +228,8 @@ public static class Act1SceneBuilder
                 Mat = CreateMaterials(reuseExisting: true),
                 Terrain = islandTerrain,
                 World = new GameObject("Act1_Island").transform,
-                UseIslandArt = true
+                UseIslandArt = true,
+                CrashWreckPos = crashSpot
             };
 
             foreach (var light in Object.FindObjectsByType<Light>())
@@ -369,7 +374,7 @@ public static class Act1SceneBuilder
             }
         }
 
-        // Also remove stale named leftovers anywhere in hierarchy (old slab/pad remnants).
+        // Also remove stale named leftovers anywhere in hierarchy (old slab/pad/marker remnants).
         // Do NOT remove campfire sticks (Item_Stick_1..4) used by ArmyCamp1.
         var all = Resources.FindObjectsOfTypeAll<GameObject>();
         for (int i = 0; i < all.Length; i++)
@@ -381,6 +386,8 @@ public static class Act1SceneBuilder
             bool remove =
                 name == "GuardPad" || name == "Slab" || name == "ConcreteSlab" || name == "Pavement" ||
                 name == "Platform" || name == "Foundation" ||
+                name == "Beacon" || name == "RangePostMarkerLight" || name == "HintLight" || name == "Marker" ||
+                name == "PathMarker" || name == "GuidePath" ||
                 name.Contains("StickPickup") || name.Contains("VinePickup");
             if (remove)
                 Object.DestroyImmediate(go);
@@ -714,14 +721,27 @@ public static class Act1SceneBuilder
         sun.lightmapBakeType = LightmapBakeType.Realtime;
         ctx.Sun = sun;
 
+        // Simple procedural skybox + light blue ambient (no external sky assets).
+        var skyShader = Shader.Find("Skybox/Procedural");
+        if (skyShader != null)
+        {
+            var sky = new Material(skyShader);
+            sky.SetFloat("_SunSize", 0.04f);
+            sky.SetFloat("_SunSizeConvergence", 5f);
+            sky.SetFloat("_AtmosphereThickness", 1.0f);
+            sky.SetColor("_SkyTint", new Color(0.45f, 0.7f, 1f, 1f));
+            sky.SetColor("_GroundColor", new Color(0.35f, 0.34f, 0.32f, 1f));
+            sky.SetFloat("_Exposure", 1.15f);
+            RenderSettings.skybox = sky;
+        }
         RenderSettings.ambientMode = AmbientMode.Flat;
-        RenderSettings.ambientLight = new Color(0.52f, 0.45f, 0.34f);
+        RenderSettings.ambientLight = new Color(0.62f, 0.72f, 0.86f);
         RenderSettings.fog = true;
         // Linear fog hides the 700m far-clip edge without changing island terrain.
         RenderSettings.fogMode = FogMode.Linear;
         RenderSettings.fogStartDistance = 280f;
         RenderSettings.fogEndDistance = 680f;
-        RenderSettings.fogColor = new Color(0.72f, 0.58f, 0.4f);
+        RenderSettings.fogColor = new Color(0.72f, 0.8f, 0.9f);
 
         var profile = ScriptableObject.CreateInstance<VolumeProfile>();
         AssetDatabase.CreateAsset(profile, VolumePath);
@@ -919,6 +939,7 @@ public static class Act1SceneBuilder
         CreateHut(ctx);
         PlaceGuardLoot(ctx);
         CreateTrigger(ctx, ctx.RangePost1, "Trigger_Enter", Vector3.zero);
+        CreateGuidePath(ctx, Crash, Guard);
 
         ctx.Rations1 = Location(ctx, "Rations1", Rations, "Model_Beacon", ctx.Mat["Leaf"], zoneRations.transform);
         var rationItems = ctx.Rations1.Find("Items");
@@ -1006,8 +1027,7 @@ public static class Act1SceneBuilder
         var go = new GameObject(name);
         go.transform.SetParent(parent != null ? parent : ctx.World, true);
         go.transform.position = At(ctx, xz.x, xz.y, 0f);
-        var visual = Child(go.transform, modelName);
-        SolidMesh(visual, "Beacon", new Vector3(0f, 2.2f, 0f), new Vector3(0.12f, 2.2f, 0.12f), poleMat, PrimitiveType.Cylinder);
+        Child(go.transform, modelName);
         Child(go.transform, "Items");
         return go.transform;
     }
@@ -1050,14 +1070,17 @@ public static class Act1SceneBuilder
     {
         var wreck = new GameObject("Model_Wreck");
         wreck.transform.SetParent(ctx.CrashStart, true);
-        wreck.transform.position = At(ctx, Crash.x - 7f, Crash.y + 5f, 0f);
+        Vector2 wreckPos = ctx.CrashWreckPos.sqrMagnitude > 0.01f ? ctx.CrashWreckPos : new Vector2(Crash.x - 7f, Crash.y + 5f);
+        wreck.transform.position = At(ctx, wreckPos.x, wreckPos.y, 0f);
+        wreck.transform.rotation = Quaternion.Euler(8f, 35f, -12f); // slightly tilted, not buried
+
         var visual = Child(wreck.transform, "Model_Plane");
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/EmbersStorm - Free Piper M350 Plane/Prefabs/Piper M350.prefab");
         if (prefab != null)
         {
             var plane = (GameObject)PrefabUtility.InstantiatePrefab(prefab, visual);
             plane.transform.localPosition = Vector3.zero;
-            plane.transform.localRotation = Quaternion.Euler(16f, 35f, 22f);
+            plane.transform.localRotation = Quaternion.identity;
             var renderers = plane.GetComponentsInChildren<Renderer>();
             if (renderers.Length > 0)
             {
@@ -1069,6 +1092,7 @@ public static class Act1SceneBuilder
                     plane.transform.localScale *= 10f / max;
             }
 
+            // Keep visuals/colliders stable: disable imported colliders; add one simple box if needed.
             var colliders = plane.GetComponentsInChildren<Collider>();
             for (int i = 0; i < colliders.Length; i++)
                 colliders[i].enabled = false;
@@ -1076,7 +1100,12 @@ public static class Act1SceneBuilder
         else
         {
             SolidMesh(visual, "Fuselage", new Vector3(0f, 0.6f, 0f), new Vector3(1.4f, 1.2f, 6f), ctx.Mat["Metal"], PrimitiveType.Cube);
+            SolidMesh(visual, "Wing", new Vector3(0f, 0.8f, -0.2f), new Vector3(5.2f, 0.15f, 1.4f), ctx.Mat["Metal"], PrimitiveType.Cube);
         }
+
+        LiftAboveTerrain(ctx, wreck.transform, 0.1f);
+        // Small grounded fire marker near wreck.
+        CreateGroundedPrimitive(ctx, ctx.CrashStart, "Fire", new Vector3(wreckPos.x + 1.2f, 0f, wreckPos.y - 1.4f), new Vector3(1.2f, 0.45f, 1.2f), ctx.Mat["Hazard"], PrimitiveType.Cube, 0.05f);
     }
 
     static void CreateHut(Ctx ctx)
@@ -1088,14 +1117,10 @@ public static class Act1SceneBuilder
         if (visual == null)
             return;
 
-        var beacon = visual.Find("Beacon");
-        if (beacon != null)
-        {
-            // Visible from the start of the new Act 1 flow (no splint phase).
-            beacon.gameObject.SetActive(true);
-            beacon.localPosition = new Vector3(0f, 3.5f, 0f);
-            beacon.localScale = new Vector3(0.18f, 3.5f, 0.18f);
-        }
+        // Remove any legacy beacon pole that would pierce the roof.
+        var oldBeacon = visual.Find("Beacon");
+        if (oldBeacon != null)
+            Object.DestroyImmediate(oldBeacon.gameObject);
 
         // Orient shelter so local -Z faces the crash/approach direction.
         Vector3 approach = new Vector3(Crash.x - Guard.x, 0f, Crash.y - Guard.y);
@@ -1132,7 +1157,8 @@ public static class Act1SceneBuilder
             var crateBox = crate.AddComponent<BoxCollider>();
             crateBox.size = Vector3.one;
         }
-        CreateRangePostMarkerLight(ctx, visual);
+
+        CreateRangePostBeacon(ctx, ctx.RangePost1);
     }
 
     static float HighestGround(Ctx ctx, float x, float z, float halfX, float halfZ)
@@ -1162,21 +1188,49 @@ public static class Act1SceneBuilder
         light.shadows = LightShadows.None;
     }
 
-    static void CreateRangePostMarkerLight(Ctx ctx, Transform visual)
+    static void CreateRangePostBeacon(Ctx ctx, Transform parent)
     {
-        if (visual == null)
-            return;
-        var lightGo = new GameObject("RangePostMarkerLight");
-        lightGo.transform.SetParent(visual, false);
-        lightGo.transform.localPosition = new Vector3(0f, 4.2f, 0f);
-        var light = lightGo.AddComponent<Light>();
-        light.type = LightType.Point;
-        light.color = new Color(1f, 0.92f, 0.65f, 1f);
-        light.range = 18f;
-        light.intensity = 2.2f;
-        light.shadows = LightShadows.None;
-        // On from start in the new flow (player goes straight to Range Post 1).
-        lightGo.SetActive(true);
+        // Clear, non-blocking guide: tall translucent emissive light column, no collider, starts at ground.
+        var existing = parent.Find("GuideBeacon");
+        if (existing != null)
+            Object.DestroyImmediate(existing.gameObject);
+
+        var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        go.name = "GuideBeacon";
+        Object.DestroyImmediate(go.GetComponent<Collider>());
+        go.transform.SetParent(parent, true);
+        float ground = Ground(ctx, parent.position.x, parent.position.z);
+        go.transform.position = new Vector3(parent.position.x, ground + 15f, parent.position.z); // 30m tall => center at 15m
+        go.transform.localScale = new Vector3(0.35f, 15f, 0.35f);
+
+        var renderer = go.GetComponent<Renderer>();
+        var mat = MakeEmissiveMaterial("RangePostBeacon", new Color(1f, 0.9f, 0.25f, 0.22f), new Color(2.8f, 2.2f, 0.6f));
+        renderer.sharedMaterial = mat;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+    }
+
+    static Material MakeEmissiveMaterial(string name, Color baseColor, Color emission)
+    {
+        string path = "Assets/_Project/Materials/Act1/" + name + ".mat";
+        var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (existing != null)
+        {
+            if (existing.HasProperty("_BaseColor")) existing.SetColor("_BaseColor", baseColor);
+            if (existing.HasProperty("_EmissionColor")) existing.SetColor("_EmissionColor", emission);
+            existing.EnableKeyword("_EMISSION");
+            return existing;
+        }
+
+        var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Universal Render Pipeline/Unlit");
+        var mat = new Material(shader) { name = name };
+        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseColor);
+        if (mat.HasProperty("_Surface")) { mat.SetFloat("_Surface", 1f); mat.SetFloat("_Blend", 0f); } // transparent if supported
+        if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", emission);
+        mat.EnableKeyword("_EMISSION");
+        mat.renderQueue = 3000;
+        AssetDatabase.CreateAsset(mat, path);
+        return mat;
     }
 
     static void PlaceGuardLoot(Ctx ctx)
@@ -1695,6 +1749,203 @@ public static class Act1SceneBuilder
 
         scenes.Add(new EditorBuildSettingsScene(targetScenePath, true));
         EditorBuildSettings.scenes = scenes.ToArray();
+    }
+
+    static Vector2 FindFlatSpot(Terrain terrain, Vector2 center, float radius, float sampleStep)
+    {
+        if (terrain == null || terrain.terrainData == null)
+            return center;
+
+        Vector2 best = center;
+        float bestScore = float.MaxValue;
+        float centerH = terrain.SampleHeight(new Vector3(center.x, 0f, center.y));
+
+        for (float x = -radius; x <= radius; x += sampleStep)
+        {
+            for (float z = -radius; z <= radius; z += sampleStep)
+            {
+                var p = new Vector2(center.x + x, center.y + z);
+                if (Vector2.Distance(center, p) > radius)
+                    continue;
+                float h = terrain.SampleHeight(new Vector3(p.x, 0f, p.y));
+                float slope = TerrainSlope(terrain, p);
+                float dist = Vector2.Distance(center, p);
+                // Prefer flat and near center; slight bias against much lower/higher than center.
+                float score = slope * 10f + dist * 0.05f + Mathf.Abs(h - centerH) * 0.02f;
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = p;
+                }
+            }
+        }
+
+        return best;
+    }
+
+    static float TerrainSlope(Terrain terrain, Vector2 xz)
+    {
+        float d = 1.5f;
+        float h = terrain.SampleHeight(new Vector3(xz.x, 0f, xz.y));
+        float hx1 = terrain.SampleHeight(new Vector3(xz.x + d, 0f, xz.y));
+        float hx2 = terrain.SampleHeight(new Vector3(xz.x - d, 0f, xz.y));
+        float hz1 = terrain.SampleHeight(new Vector3(xz.x, 0f, xz.y + d));
+        float hz2 = terrain.SampleHeight(new Vector3(xz.x, 0f, xz.y - d));
+        return Mathf.Max(Mathf.Abs(hx1 - hx2), Mathf.Abs(hz1 - hz2)) / (d * 2f);
+    }
+
+    static bool IsNearWater(Vector2 xz, float minDistance)
+    {
+        // Heuristic: avoid built water objects/volumes by name. UNVERIFIED without scene runtime.
+        var all = Resources.FindObjectsOfTypeAll<GameObject>();
+        for (int i = 0; i < all.Length; i++)
+        {
+            var go = all[i];
+            if (go == null || !go.scene.IsValid() || go.hideFlags != HideFlags.None) continue;
+            string n = go.name.ToLowerInvariant();
+            if (!n.Contains("water") && !n.Contains("river") && !n.Contains("lake") && !n.Contains("ocean"))
+                continue;
+
+            var mf = go.GetComponent<MeshFilter>();
+            if (mf != null && mf.sharedMesh != null)
+            {
+                var r = go.GetComponent<Renderer>();
+                if (r != null)
+                {
+                    var b = r.bounds;
+                    Vector2 closest = new Vector2(Mathf.Clamp(xz.x, b.min.x, b.max.x), Mathf.Clamp(xz.y, b.min.z, b.max.z));
+                    if (Vector2.Distance(xz, closest) < minDistance)
+                        return true;
+                }
+            }
+            else
+            {
+                // Fallback: transform proximity for water markers/objects.
+                var p = go.transform.position;
+                if (Vector2.Distance(xz, new Vector2(p.x, p.z)) < minDistance + 10f)
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    static bool HasLineOfSight(Terrain terrain, Vector2 from, Vector2 to)
+    {
+        if (terrain == null) return true;
+        float fromH = terrain.SampleHeight(new Vector3(from.x, 0f, from.y)) + 2.0f;
+        float toH = terrain.SampleHeight(new Vector3(to.x, 0f, to.y)) + 2.0f;
+        int steps = 12;
+        for (int i = 1; i < steps; i++)
+        {
+            float t = i / (float)steps;
+            Vector2 p = Vector2.Lerp(from, to, t);
+            float ground = terrain.SampleHeight(new Vector3(p.x, 0f, p.y));
+            float line = Mathf.Lerp(fromH, toH, t);
+            if (ground > line - 0.3f)
+                return false;
+        }
+        return true;
+    }
+
+    static Vector2 FindRangePostSite(Terrain terrain, Vector2 crash, Vector2 wreck)
+    {
+        Vector2 preferredDir = (new Vector2(650f, 620f) - crash);
+        if (preferredDir.sqrMagnitude < 0.01f) preferredDir = new Vector2(1f, 1f);
+        preferredDir.Normalize();
+
+        Vector2 best = crash + preferredDir * 80f;
+        float bestScore = float.MaxValue;
+        bool found = false;
+
+        for (int ring = 0; ring < 3; ring++)
+        {
+            float distance = 70f + ring * 12f; // 70,82,94m (within 60-100)
+            for (int deg = -70; deg <= 70; deg += 10)
+            {
+                float rad = (Mathf.Atan2(preferredDir.y, preferredDir.x) + deg * Mathf.Deg2Rad);
+                Vector2 d = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad));
+                Vector2 candidate = crash + d * distance;
+                float dist = Vector2.Distance(crash, candidate);
+                if (dist < 60f || dist > 100f) continue;
+                if (IsNearWater(candidate, 8f)) continue;
+
+                float slope = TerrainSlope(terrain, candidate);
+                float score = slope * 20f + Mathf.Abs(dist - 80f) * 0.05f;
+                if (Vector2.Distance(candidate, wreck) < 15f) score += 20f;
+                bool los = HasLineOfSight(terrain, crash, candidate);
+                if (!los) score += 25f;
+
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = FindFlatSpot(terrain, candidate, 8f, 2f);
+                    found = true;
+                }
+            }
+        }
+
+        if (!found)
+            best = FindFlatSpot(terrain, crash + preferredDir * 80f, 12f, 2f);
+        return best;
+    }
+
+    static void LiftAboveTerrain(Ctx ctx, Transform t, float clearance)
+    {
+        if (t == null) return;
+        var renderers = t.GetComponentsInChildren<Renderer>(true);
+        if (renderers.Length == 0) return;
+        Bounds b = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
+
+        float minTerrain = float.MaxValue;
+        Vector3[] samples =
+        {
+            new Vector3(b.min.x, 0f, b.min.z),
+            new Vector3(b.min.x, 0f, b.max.z),
+            new Vector3(b.max.x, 0f, b.min.z),
+            new Vector3(b.max.x, 0f, b.max.z),
+            new Vector3(b.center.x, 0f, b.center.z),
+        };
+        for (int i = 0; i < samples.Length; i++)
+            minTerrain = Mathf.Min(minTerrain, Ground(ctx, samples[i].x, samples[i].z));
+        if (minTerrain == float.MaxValue) minTerrain = Ground(ctx, b.center.x, b.center.z);
+
+        float delta = (minTerrain + clearance) - b.min.y;
+        if (Mathf.Abs(delta) > 0.001f)
+            t.position += new Vector3(0f, delta, 0f);
+    }
+
+    static void CreateGroundedPrimitive(Ctx ctx, Transform parent, string name, Vector3 worldPos, Vector3 scale, Material mat, PrimitiveType type, float lift)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, true);
+        go.transform.position = At(ctx, worldPos.x, worldPos.z, lift);
+        SolidMesh(Child(go.transform, "Model_" + name), name + "Mesh", Vector3.zero, scale, mat, type);
+    }
+
+    static void CreateGuidePath(Ctx ctx, Vector2 from, Vector2 to)
+    {
+        var root = new GameObject("GuidePath").transform;
+        root.SetParent(ctx.World, true);
+        int count = 8;
+        for (int i = 1; i <= count; i++)
+        {
+            float t = i / (float)(count + 1);
+            Vector2 p = Vector2.Lerp(from, to, t);
+            Vector2 dir = (to - from).normalized;
+            Vector2 side = new Vector2(-dir.y, dir.x) * ((i % 2 == 0) ? 0.6f : -0.6f);
+            p += side * 0.2f;
+            var marker = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            marker.name = "PathMarker";
+            Object.DestroyImmediate(marker.GetComponent<Collider>());
+            marker.transform.SetParent(root, true);
+            marker.transform.position = At(ctx, p.x, p.y, 0.03f);
+            marker.transform.rotation = Quaternion.Euler(0f, Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg, 0f);
+            marker.transform.localScale = new Vector3(0.5f, 0.06f, 0.9f);
+            var r = marker.GetComponent<Renderer>();
+            r.sharedMaterial = ctx.Mat["Dirt"];
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
     }
 
     static Vector2 FindTallTreeNear(Terrain terrain, Vector2 targetXZ, float maxRadius)

@@ -10,7 +10,6 @@ public class Act1FlowManager : MonoBehaviour
     private enum Phase
     {
         Intro,
-        Splint,
         Loot,
         ReadMap,
         Survive,
@@ -87,8 +86,7 @@ public class Act1FlowManager : MonoBehaviour
             dayNight.onNightFallen.AddListener(HandleNight);
         if (vitals != null)
             vitals.onDied.AddListener(HandleDeath);
-        if (injury != null)
-            injury.OnSplintCrafted += HandleSplint;
+        // Splint phase removed from Act 1 flow.
         if (inventory != null)
             inventory.OnInventoryChanged += HandleInventory;
     }
@@ -113,8 +111,7 @@ public class Act1FlowManager : MonoBehaviour
             dayNight.onNightFallen.RemoveListener(HandleNight);
         if (vitals != null)
             vitals.onDied.RemoveListener(HandleDeath);
-        if (injury != null)
-            injury.OnSplintCrafted -= HandleSplint;
+        // Splint phase removed from Act 1 flow.
         if (inventory != null)
             inventory.OnInventoryChanged -= HandleInventory;
     }
@@ -264,14 +261,20 @@ public class Act1FlowManager : MonoBehaviour
 
     private void HandleLanded()
     {
-        _phase = Phase.Splint;
+        // Story adjusted: no stick/vine splint step. Player goes directly to Range Post 1.
+        _phase = Phase.Loot;
+        if (injury != null && injury.IsInjured)
+            injury.ForceHeal();
+        if (vignette != null)
+            vignette.ClearInjury();
+        SetRangePostMarkerActive(true);
         if (objectives == null)
             return;
 
         objectives.SetAll(
-            "Objective: Pick up the Stick and Vine in front of you",
-            "Status: Broken Arm (Sprint Disabled)",
-            "Pick up both to heal your arm");
+            "Objective: Follow the trail to the post",
+            "Status: Arm hurt - keep moving",
+            "Range Post 1 is ahead - get map, compass, bandages, food");
     }
 
     private void HandleBook()
@@ -282,22 +285,7 @@ public class Act1FlowManager : MonoBehaviour
         objectives.SetHint("Read the Map (M) to start survival drain");
     }
 
-    private void HandleSplint()
-    {
-        _phase = Phase.Loot;
-        if (vignette != null)
-            vignette.ClearInjury();
-        if (sfx != null)
-            sfx.PlaySplint();
-        SetRangePostMarkerActive(true);
-        if (objectives == null)
-            return;
-
-        objectives.SetAll(
-            "Objective: Follow the trail to the post",
-            "Status: Arm healed",
-            "Range Post 1 is ahead - get map, compass, bandages, food");
-    }
+    // HandleSplint removed with splint phase.
 
     private void HandleMap()
     {
@@ -372,26 +360,7 @@ public class Act1FlowManager : MonoBehaviour
 
     private void HandleInventory()
     {
-        if (_phase != Phase.Splint || objectives == null || inventory == null)
-            return;
-        if (injury == null || !injury.IsInjured)
-            return;
-
-        if (inventory.GetCount("Stick") >= 1 && inventory.GetCount("Vine") >= 1)
-        {
-            // Story order: auto-heal when both items are picked up (no C key / no book).
-            injury.TryCraftArmSplint();
-            return;
-        }
-
-        bool hasStick = inventory.GetCount("Stick") >= 1;
-        bool hasVine = inventory.GetCount("Vine") >= 1;
-        if (hasStick && !hasVine)
-            objectives.SetHint("Stick found. Pick up the Vine.");
-        else if (!hasStick && hasVine)
-            objectives.SetHint("Vine found. Pick up the Stick.");
-        else
-            objectives.SetHint("Pick up both to heal your arm");
+        // Stick/Vine splint step removed from story. Keep handler harmless.
     }
 
     private IEnumerator ReloadAfter(float seconds)

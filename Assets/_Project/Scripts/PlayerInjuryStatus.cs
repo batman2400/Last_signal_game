@@ -45,6 +45,19 @@ public class PlayerInjuryStatus : MonoBehaviour
         UpdateCraftPrompt();
     }
 
+    public void ForceHeal()
+    {
+        if (!_isInjured)
+            return;
+
+        _isInjured = false;
+        if (firstPersonController != null)
+        {
+            firstPersonController.MoveSpeed = _originalMoveSpeed;
+            firstPersonController.SprintSpeed = _originalSprintSpeed;
+        }
+    }
+
     public bool HasCraftingMaterials()
     {
         return inventory != null
@@ -123,11 +136,11 @@ public class PlayerInjuryStatus : MonoBehaviour
 
         if (requireBookToCraft && !_recipeUnlocked)
         {
-            objectiveManager.SetHint("Read the Instruction Book to learn the Arm Splint");
+            objectiveManager.SetHint(string.Empty);
             return;
         }
 
-        objectiveManager.SetHint(HasCraftingMaterials() ? "Pick up both items to heal your arm" : string.Empty);
+        objectiveManager.SetHint(string.Empty);
     }
 
     private void CraftArmSplint()

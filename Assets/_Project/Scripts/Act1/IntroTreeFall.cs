@@ -121,14 +121,9 @@ public class IntroTreeFall : MonoBehaviour
     {
         _landed = true;
 
-        if (injury != null)
-            injury.ApplyBrokenArm();
-        if (vitals != null)
-            vitals.ApplyDamage(25f, 200f / 3f);
-        if (vignette != null)
-            vignette.Pulse();
-        if (sfx != null)
-            sfx.PlayPain();
+        // Act 1 story: land healthy (no broken arm/splint). Keep interactor enabled.
+        if (injury != null && injury.IsInjured)
+            injury.ForceHeal();
         if (interactor != null)
             interactor.enabled = true;
 

@@ -57,6 +57,8 @@ public class MapUI : MonoBehaviour
     [SerializeField, Min(0.1f)] private float metersPerWorldUnit = 1f;
     [SerializeField, Min(1f)] private float maximumZoom = 8f;
     [SerializeField, Min(4)] private int markerPoolSize = 32;
+    [SerializeField] private bool showCornerMap = true;
+    [SerializeField, Min(120f)] private float cornerMapSize = 210f;
 
     public UnityEvent onMapRead;
 
@@ -83,6 +85,9 @@ public class MapUI : MonoBehaviour
     private RectTransform _compassRoot;
     private MapCompassStarGraphic _compassStar;
     private TMP_Text _compassHeadingLabel;
+    private RectTransform _cornerMapRoot;
+    private RectTransform _cornerMapViewport;
+    private RectTransform _cornerPlayerDot;
     private int _headingSector = -1;
     private float _mapRotationDegrees;
     private Transform _objectiveTarget;
@@ -95,6 +100,7 @@ public class MapUI : MonoBehaviour
     private bool _wholeIsland;
     private float _zoom = 1f;
     private float _nextMarkerUpdate;
+    private float _nextCornerMapUpdate;
     private float _pulseTime;
     private Vector2 _lastViewportSize;
     private float _lastScaleZoom = -1f;
@@ -236,6 +242,7 @@ public class MapUI : MonoBehaviour
         PushLook(false);
         _nextMarkerUpdate = 0f;
         UpdateMapView();
+        UpdateCornerMap();
 
         if (_read)
             return;
@@ -267,6 +274,12 @@ public class MapUI : MonoBehaviour
 
     private void Update()
     {
+        if (Time.unscaledTime >= _nextCornerMapUpdate)
+        {
+            _nextCornerMapUpdate = Time.unscaledTime + 0.1f;
+            UpdateCornerMap();
+        }
+
         Keyboard keyboard = Keyboard.current;
         if (keyboard != null && keyboard.mKey.wasPressedThisFrame && !MapInputBlocked())
         {
@@ -337,6 +350,7 @@ public class MapUI : MonoBehaviour
         _built = true;
         BuildViewport();
         BuildMapFrame();
+        BuildCornerMap();
         BuildRouteDashes();
         BuildPlayerSymbol();
         BuildObjectiveSymbol();
@@ -346,6 +360,92 @@ public class MapUI : MonoBehaviour
         UpdateWholeIslandButton();
         UpdateScaleBar(true);
         UpdateMapView();
+    }
+
+    private void BuildCornerMap()
+    {
+        if (!showCornerMap || mapArea == null)
+            return;
+
+        Transform uiRoot = panel != null && panel.transform.parent != null
+            ? panel.transform.parent
+            : mapArea.parent;
+        var rootObject = new GameObject("CornerIslandMap", typeof(RectTransform), typeof(Image), typeof(Outline));
+        rootObject.transform.SetParent(uiRoot, false);
+        _cornerMapRoot = rootObject.GetComponent<RectTransform>();
+        _cornerMapRoot.anchorMin = _cornerMapRoot.anchorMax = new Vector2(1f, 1f);
+        _cornerMapRoot.pivot = new Vector2(1f, 1f);
+        _cornerMapRoot.anchoredPosition = new Vector2(-24f, -24f);
+        _cornerMapRoot.sizeDelta = new Vector2(cornerMapSize, cornerMapSize);
+        Image frame = rootObject.GetComponent<Image>();
+        frame.color = new Color(0.81f, 0.72f, 0.53f, 0.96f);
+        frame.raycastTarget = false;
+        Outline outline = rootObject.GetComponent<Outline>();
+        outline.effectColor = new Color(0.2f, 0.13f, 0.07f, 0.98f);
+        outline.effectDistance = new Vector2(3f, -3f);
+
+        var viewportObject = new GameObject("CornerMapViewport", typeof(RectTransform), typeof(RectMask2D));
+        viewportObject.transform.SetParent(_cornerMapRoot, false);
+        _cornerMapViewport = viewportObject.GetComponent<RectTransform>();
+        _cornerMapViewport.anchorMin = Vector2.zero;
+        _cornerMapViewport.anchorMax = Vector2.one;
+        _cornerMapViewport.offsetMin = new Vector2(7f, 7f);
+        _cornerMapViewport.offsetMax = new Vector2(-7f, -7f);
+
+        var imageObject = new GameObject("CornerMapTexture", typeof(RectTransform), typeof(RawImage));
+        imageObject.transform.SetParent(_cornerMapViewport, false);
+        RectTransform imageRect = imageObject.GetComponent<RectTransform>();
+        imageRect.anchorMin = Vector2.zero;
+        imageRect.anchorMax = Vector2.one;
+        imageRect.offsetMin = imageRect.offsetMax = Vector2.zero;
+        RawImage image = imageObject.GetComponent<RawImage>();
+        image.texture = islandMap;
+        image.material = _runtimeMapMaterial;
+        image.raycastTarget = false;
+
+        var dotObject = new GameObject("PlayerPositionOutline", typeof(RectTransform));
+        dotObject.transform.SetParent(_cornerMapViewport, false);
+        _cornerPlayerDot = dotObject.GetComponent<RectTransform>();
+        _cornerPlayerDot.anchorMin = _cornerPlayerDot.anchorMax = new Vector2(0.5f, 0.5f);
+        _cornerPlayerDot.pivot = new Vector2(0.5f, 0.5f);
+        _cornerPlayerDot.sizeDelta = new Vector2(18f, 18f);
+        MapSymbolGraphic dotOutline = dotObject.AddComponent<MapSymbolGraphic>();
+        dotOutline.SetShape(MapSymbolShape.Circle);
+        dotOutline.color = Color.white;
+        dotOutline.raycastTarget = false;
+
+        var dotFillObject = new GameObject("BluePlayerDot", typeof(RectTransform));
+        dotFillObject.transform.SetParent(_cornerPlayerDot, false);
+        RectTransform dotFillRect = dotFillObject.GetComponent<RectTransform>();
+        dotFillRect.anchorMin = dotFillRect.anchorMax = new Vector2(0.5f, 0.5f);
+        dotFillRect.pivot = new Vector2(0.5f, 0.5f);
+        dotFillRect.sizeDelta = new Vector2(12f, 12f);
+        MapSymbolGraphic dotFill = dotFillObject.AddComponent<MapSymbolGraphic>();
+        dotFill.SetShape(MapSymbolShape.Circle);
+        dotFill.color = new Color(0.08f, 0.4f, 0.9f, 1f);
+        dotFill.raycastTarget = false;
+        rootObject.SetActive(false);
+    }
+
+    private void UpdateCornerMap()
+    {
+        if (_cornerMapRoot == null)
+            return;
+
+        bool hasMap = _unlocked || (inventory != null && inventory.GetCount(mapItemName) > 0);
+        bool visible = hasMap && player != null && !IsOpen && !MapInputBlocked();
+        SetActive(_cornerMapRoot.gameObject, visible);
+        if (!visible || _cornerMapViewport == null || _cornerPlayerDot == null)
+            return;
+
+        float width = Mathf.Max(0.001f, worldMax.x - worldMin.x);
+        float depth = Mathf.Max(0.001f, worldMax.y - worldMin.y);
+        float nx = Mathf.Clamp01((player.position.x - worldMin.x) / width);
+        float nz = Mathf.Clamp01((player.position.z - worldMin.y) / depth);
+        Vector2 size = _cornerMapViewport.rect.size;
+        if (size.x <= 0f || size.y <= 0f)
+            size = _cornerMapRoot.sizeDelta - Vector2.one * 14f;
+        _cornerPlayerDot.anchoredPosition = new Vector2((nx - 0.5f) * size.x, (nz - 0.5f) * size.y);
     }
 
     private void BuildViewport()

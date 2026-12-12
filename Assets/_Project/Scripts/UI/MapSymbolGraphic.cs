@@ -5,7 +5,8 @@ public enum MapSymbolShape
 {
     Arrow,
     Diamond,
-    Ring
+    Ring,
+    Circle
 }
 
 /// <summary>Small allocation-free UI symbols used by the in-game map.</summary>
@@ -31,6 +32,8 @@ public sealed class MapSymbolGraphic : Graphic
 
         if (shape == MapSymbolShape.Ring)
             AddRing(vh, rect);
+        else if (shape == MapSymbolShape.Circle)
+            AddCircle(vh, rect);
         else if (shape == MapSymbolShape.Diamond)
             AddDiamond(vh, rect);
         else
@@ -79,6 +82,21 @@ public sealed class MapSymbolGraphic : Graphic
             vh.AddTriangle(outer, nextOuter, inner);
             vh.AddTriangle(inner, nextOuter, nextInner);
         }
+    }
+
+    private void AddCircle(VertexHelper vh, Rect rect)
+    {
+        const int segments = 24;
+        AddVertex(vh, rect.center);
+        for (int i = 0; i < segments; i++)
+        {
+            float angle = i * (Mathf.PI * 2f / segments);
+            Vector2 point = rect.center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle))
+                * (Mathf.Min(rect.width, rect.height) * 0.5f);
+            AddVertex(vh, point);
+        }
+        for (int i = 0; i < segments; i++)
+            vh.AddTriangle(0, i + 1, (i + 1) % segments + 1);
     }
 
     private void AddVertex(VertexHelper vh, Vector2 position)

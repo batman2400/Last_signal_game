@@ -1081,22 +1081,40 @@ public static class Act1SceneBuilder
     static void CreateStartTree(Ctx ctx)
     {
         Vector2 seatPos = ctx.CrashSeatPos.sqrMagnitude > 0.01f ? ctx.CrashSeatPos : Crash;
-        var tree = new GameObject("Prop_Seat");
+        var tree = new GameObject("CrashStartTree");
         tree.transform.SetParent(ctx.CrashStart, true);
         tree.transform.position = At(ctx, seatPos.x, seatPos.y, 0f);
         var visual = Child(tree.transform, "Model_Tree");
-        if (!ctx.UseIslandArt)
-        {
-            SolidMesh(visual, "Trunk", new Vector3(0f, 4f, 0f), new Vector3(0.7f, 4f, 0.7f), ctx.Mat["Bark"], PrimitiveType.Cylinder);
-            SolidMesh(visual, "Canopy", new Vector3(0f, 8.2f, 0f), new Vector3(3.2f, 2.4f, 3.2f), ctx.Mat["Leaf"], PrimitiveType.Sphere);
-        }
-        SolidMesh(visual, "Seat", new Vector3(1.6f, 5.7f, 0.2f), new Vector3(0.7f, 0.35f, 0.7f), ctx.Mat["Seat"], PrimitiveType.Cube);
-        SolidMesh(visual, "SeatBack", new Vector3(1.6f, 6.15f, -0.1f), new Vector3(0.7f, 0.7f, 0.15f), ctx.Mat["Metal"], PrimitiveType.Cube);
+
+        // A visible low-poly tree supports the stranded seat in the island build.
+        SolidMesh(visual, "Trunk", new Vector3(0f, 4.5f, 0f), new Vector3(0.5f, 4.5f, 0.5f), ctx.Mat["Bark"], PrimitiveType.Cylinder);
+        CylinderBetween(visual, "Branch_Left", new Vector3(0f, 5.5f, 0f), new Vector3(1.35f, 6.05f, -0.15f), 0.16f, ctx.Mat["Bark"]);
+        CylinderBetween(visual, "Branch_Right", new Vector3(0f, 5.8f, 0f), new Vector3(1.55f, 5.7f, 0.55f), 0.16f, ctx.Mat["Bark"]);
+        CylinderBetween(visual, "Branch_Back", new Vector3(0f, 6.1f, 0f), new Vector3(0.8f, 6.45f, -0.9f), 0.14f, ctx.Mat["Bark"]);
+        SolidMesh(visual, "Canopy", new Vector3(0f, 8.15f, 0f), new Vector3(3.8f, 2.5f, 3.5f), ctx.Mat["Leaf"], PrimitiveType.Sphere);
+
+        var seatAssembly = new GameObject("SeatAssembly").transform;
+        seatAssembly.SetParent(visual, false);
+        seatAssembly.localPosition = new Vector3(1.6f, 6f, 0.2f);
+        seatAssembly.localRotation = Quaternion.Euler(0f, -8f, -7f);
+        SolidMesh(seatAssembly, "SeatCushion", new Vector3(0f, -0.3f, 0f), new Vector3(0.72f, 0.16f, 0.68f), ctx.Mat["Seat"], PrimitiveType.Cube);
+        SolidMesh(seatAssembly, "SeatBackrest", new Vector3(0f, 0.1f, -0.28f), new Vector3(0.72f, 0.72f, 0.15f), ctx.Mat["Dirt"], PrimitiveType.Cube);
+        SolidMesh(seatAssembly, "BrokenBelt_Left", new Vector3(-0.2f, -0.18f, 0.02f), new Vector3(0.045f, 0.025f, 0.42f), ctx.Mat["Metal"], PrimitiveType.Cube);
+        SolidMesh(seatAssembly, "BrokenBelt_Right", new Vector3(0.24f, -0.2f, -0.05f), new Vector3(0.045f, 0.025f, 0.3f), ctx.Mat["Metal"], PrimitiveType.Cube);
+
         var trunk = tree.AddComponent<CapsuleCollider>();
-        trunk.center = new Vector3(0f, 4f, 0f);
-        trunk.height = 8f;
-        trunk.radius = 0.45f;
+        trunk.center = new Vector3(0f, 4.5f, 0f);
+        trunk.height = 9f;
+        trunk.radius = 0.25f;
         ctx.Intro = tree.AddComponent<IntroTreeFall>();
+    }
+
+    static void CylinderBetween(Transform parent, string name, Vector3 start, Vector3 end, float diameter, Material mat)
+    {
+        Vector3 delta = end - start;
+        var branch = SolidMesh(parent, name, (start + end) * 0.5f,
+            new Vector3(diameter, delta.magnitude * 0.5f, diameter), mat, PrimitiveType.Cylinder);
+        branch.transform.localRotation = Quaternion.FromToRotation(Vector3.up, delta.normalized);
     }
 
     static void CreateWreck(Ctx ctx)

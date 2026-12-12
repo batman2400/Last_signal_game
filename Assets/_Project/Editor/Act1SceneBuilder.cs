@@ -2105,6 +2105,16 @@ public static class Act1SceneBuilder
             colliders[i].enabled = false;
     }
 
+    static void AddSimpleBoxCollider(GameObject root, Vector3 center, Vector3 size)
+    {
+        if (root == null) return;
+        var box = root.GetComponent<BoxCollider>();
+        if (box == null) box = root.AddComponent<BoxCollider>();
+        box.isTrigger = false;
+        box.center = center;
+        box.size = size;
+    }
+
     static void AddSimpleBoxColliderForRenderers(GameObject root)
     {
         if (root == null) return;

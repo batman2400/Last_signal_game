@@ -265,7 +265,7 @@ public class Act2FlowManager : MonoBehaviour
         _phase = Act2Phase.Complete;
         if (map != null)
             map.SetMapObjective(crashTarget, "Crash Site");
-        ObjectiveBeam.Show(crashTarget);
+        ObjectiveBeam.Show(crashTarget, label: "Crash Site");
         if (objectives != null)
         {
             objectives.SetAll(
@@ -315,25 +315,25 @@ public class Act2FlowManager : MonoBehaviour
                 if (objectives != null)
                     objectives.SetAll("Objective: Find a Power Battery", "Status: The University entrance has no power", "Check Maintenance Shed 1");
                 if (map != null) map.SetMapObjective(batteryTarget, "Power Battery");
-                ObjectiveBeam.Show(batteryTarget);
+                ObjectiveBeam.Show(batteryTarget, label: "Power Battery");
                 break;
             case Act2Phase.PowerBuilding:
                 if (objectives != null)
                     objectives.SetAll("Objective: Power the University", "Status: Power Battery acquired", "Install it in the Power Box beside the entrance");
                 if (map != null) map.SetMapObjective(powerBoxTarget, "Power Box");
-                ObjectiveBeam.Show(powerBoxTarget);
+                ObjectiveBeam.Show(powerBoxTarget, label: "Power Box");
                 break;
             case Act2Phase.EnterUniversity:
                 if (objectives != null)
                     objectives.SetAll("Objective: Enter the University", "Status: Emergency power online", "The main entrance is unlocked");
                 if (map != null) map.SetMapObjective(entranceTarget, "University Entrance");
-                ObjectiveBeam.Show(entranceTarget);
+                ObjectiveBeam.Show(entranceTarget, label: "University Entrance");
                 break;
             case Act2Phase.ExploreUniversity:
                 if (objectives != null)
                     objectives.SetAll("Objective: Locate the Comms Room", "Status: Inside the University", "Follow the north corridor");
                 if (map != null) map.SetMapObjective(commsTarget, "Comms Room");
-                ObjectiveBeam.Show(commsTarget);
+                ObjectiveBeam.Show(commsTarget, label: "Comms Room");
                 break;
         }
     }

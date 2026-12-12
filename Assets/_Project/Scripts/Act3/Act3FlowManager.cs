@@ -461,7 +461,7 @@ public class Act3FlowManager : MonoBehaviour
     {
         if (map != null && target != null)
             map.SetMapObjective(target, label);
-        ObjectiveBeam.Show(target);
+        ObjectiveBeam.Show(target, label: label);
     }
 
     private void HandleInventory()

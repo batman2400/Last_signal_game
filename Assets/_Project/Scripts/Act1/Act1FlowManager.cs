@@ -143,6 +143,8 @@ public class Act1FlowManager : MonoBehaviour
         ConfigureRangePostWallColliders();
         SetupRangePostSupplies();
         SetupNextLocationBeacon();
+        if (_phase == Phase.Intro)
+            ObjectiveBeam.Clear();
         SetLookEnabled(true);
     }
 
@@ -475,13 +477,15 @@ public class Act1FlowManager : MonoBehaviour
     {
         if (map != null && target != null)
             map.SetMapObjective(target, label);
+        ObjectiveBeam.Show(target);
     }
 
     private void SetRangePostMarkerActive(bool active)
     {
         CacheRangePostBeacon();
+        // The shared objective beam replaces the old narrow local beacon.
         if (_rangePostBeacon != null)
-            _rangePostBeacon.SetActive(active);
+            _rangePostBeacon.SetActive(false);
 
         var post = GameObject.Find("RangePost1");
         if (post == null)
@@ -634,37 +638,7 @@ public class Act1FlowManager : MonoBehaviour
             return;
 
         Transform marker = FindChild(nextLocation.transform, "GuideBeacon_Rations1");
-        if (marker == null)
-        {
-            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            go.name = "GuideBeacon_Rations1";
-            Collider markerCollider = go.GetComponent<Collider>();
-            if (markerCollider != null)
-                Destroy(markerCollider);
-            go.transform.SetParent(nextLocation.transform, false);
-            go.transform.localPosition = new Vector3(0f, 12f, 0f);
-            go.transform.localScale = new Vector3(0.28f, 12f, 0.28f);
-
-            Renderer renderer = go.GetComponent<Renderer>();
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            if (renderer != null && shader != null)
-            {
-                var material = new Material(shader);
-                Color beaconColor = new Color(0.25f, 0.85f, 1f, 0.35f);
-                if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", beaconColor);
-                if (material.HasProperty("_Color")) material.SetColor("_Color", beaconColor);
-                if (material.HasProperty("_EmissionColor"))
-                {
-                    material.SetColor("_EmissionColor", new Color(0.3f, 1.4f, 2f));
-                    material.EnableKeyword("_EMISSION");
-                }
-                renderer.sharedMaterial = material;
-                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                renderer.receiveShadows = false;
-            }
-        }
-
-        _rationsBeacon = marker != null ? marker.gameObject : FindChild(nextLocation.transform, "GuideBeacon_Rations1")?.gameObject;
+        _rationsBeacon = marker != null ? marker.gameObject : null;
         if (_rationsBeacon != null)
             _rationsBeacon.SetActive(false);
     }
@@ -688,8 +662,6 @@ public class Act1FlowManager : MonoBehaviour
         _arrivedAtRangePost = true;
         SetRangePostMarkerActive(false);
         SetNextMapObjective(_rationsMapTarget, "Rations");
-        if (_rationsBeacon != null)
-            _rationsBeacon.SetActive(true);
         if (objectives != null)
         {
             objectives.SetAll(

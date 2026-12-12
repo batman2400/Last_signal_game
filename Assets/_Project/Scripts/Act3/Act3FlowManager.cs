@@ -31,6 +31,8 @@ public class Act3FlowManager : MonoBehaviour
     [SerializeField] private LadyCaptainNPC ladyCaptain;
     [SerializeField] private Transform campOrigin;
     [SerializeField] private Transform campPlayerSpot;
+    [SerializeField] private Transform weaponCacheTarget;
+    [SerializeField] private Transform cannibalCampTarget;
     [SerializeField] private Light sunLight;
     [SerializeField] private GameObject campfireFlame;
     [SerializeField] private Light campfireLight;
@@ -155,6 +157,8 @@ public class Act3FlowManager : MonoBehaviour
                 "Status: Followed coordinates to the main crash site",
                 "M  Map   F/L  Flashlight");
         }
+
+        SetObjectiveTarget(burialSite != null ? burialSite.transform : null, "Crash Site");
 
         SetLookEnabled(true);
     }
@@ -374,6 +378,7 @@ public class Act3FlowManager : MonoBehaviour
         _phase = Phase.FleeLeash;
         if (map != null)
             map.RevealMarker("Ranger Weapon Cache");
+        SetObjectiveTarget(campOrigin, "Basketball Court");
 
         if (cannibals != null)
         {
@@ -404,6 +409,7 @@ public class Act3FlowManager : MonoBehaviour
         _phase = Phase.FindPilot;
         if (map != null)
             map.RevealMarker("Lady Captain");
+        SetObjectiveTarget(ladyCaptain != null ? ladyCaptain.transform : null, "Lady Captain");
         if (objectives != null)
         {
             objectives.SetAll(
@@ -441,12 +447,21 @@ public class Act3FlowManager : MonoBehaviour
                 "Status: Pursuers broke off at their camp leash",
                 "Follow Map (M) west to the lantern shelter");
         }
+        SetObjectiveTarget(weaponCacheTarget, "Range Post supplies");
     }
 
     private void EnterCounterattackPhase()
     {
         _phase = Phase.Counterattack;
+        SetObjectiveTarget(cannibalCampTarget != null ? cannibalCampTarget : campOrigin, "Cannibal ambush site");
         UpdateCounterattackObjective();
+    }
+
+    private void SetObjectiveTarget(Transform target, string label)
+    {
+        if (map != null && target != null)
+            map.SetMapObjective(target, label);
+        ObjectiveBeam.Show(target);
     }
 
     private void HandleInventory()
@@ -457,8 +472,9 @@ public class Act3FlowManager : MonoBehaviour
         if (!_boltsSeeded && inventory.GetCount("Crossbow") > 0)
         {
             _boltsSeeded = true;
-            if (inventory.GetCount("Crossbow Bolts") < 12)
-                inventory.AddItem("Crossbow Bolts", 16);
+            int boltCount = inventory.GetCount("Crossbow Bolts");
+            if (boltCount < 10)
+                inventory.AddItem("Crossbow Bolts", 10 - boltCount);
         }
 
         if (_phase == Phase.CrashAndBury && inventory.GetCount("Shovel") > 0 && objectives != null)
@@ -480,6 +496,7 @@ public class Act3FlowManager : MonoBehaviour
         int total = cannibals != null ? cannibals.Length : 3;
         if (_cannibalsKilled >= total)
         {
+            GameStateManager.Instance?.MarkAmbushCleared();
             CompleteAct();
             return;
         }
@@ -529,6 +546,7 @@ public class Act3FlowManager : MonoBehaviour
 
         _phase = Phase.Complete;
         _complete = true;
+        ObjectiveBeam.Clear();
         _paused = false;
         if (pausePanel != null)
             pausePanel.SetActive(false);

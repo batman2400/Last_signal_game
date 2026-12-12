@@ -27,6 +27,9 @@ public class Act4FlowManager : MonoBehaviour
     [SerializeField] private WeaponCenterArmory armory;
     [SerializeField] private Transform armoryGate;
     [SerializeField] private MutilatedBearBossAI boss;
+    [SerializeField] private Transform universityTarget;
+    [SerializeField] private Transform bossTarget;
+    [SerializeField] private Transform commsTarget;
     [SerializeField] private Transform commsDoor;
     [SerializeField] private Light commsGuideLight;
     [SerializeField] private EndgameCommsTerminal commsTerminal;
@@ -119,6 +122,7 @@ public class Act4FlowManager : MonoBehaviour
         if (commsGuideLight != null) commsGuideLight.enabled = false;
 
         SeedCarryover();
+        SetObjectiveTarget(armory != null ? armory.transform : null, "Weapon Storage");
 
         if (vitals != null)
             vitals.BeginSurvivalDrain();
@@ -258,6 +262,7 @@ public class Act4FlowManager : MonoBehaviour
             return;
 
         _phase = Phase.PushToUniversity;
+        SetObjectiveTarget(universityTarget, "University");
         if (armoryGate != null)
             armoryGate.gameObject.SetActive(false);
         if (sfx != null)
@@ -279,6 +284,7 @@ public class Act4FlowManager : MonoBehaviour
             return;
 
         _phase = Phase.BossEncounter;
+        SetObjectiveTarget(bossTarget != null ? bossTarget : (boss != null ? boss.transform : null), "Wendigo arena");
         if (objectives != null)
         {
             objectives.SetAll(
@@ -294,6 +300,7 @@ public class Act4FlowManager : MonoBehaviour
             return;
 
         _phase = Phase.FinalTransmission;
+        SetObjectiveTarget(commsTarget, "Comms Room");
         if (commsDoor != null)
             commsDoor.gameObject.SetActive(false);
         if (commsGuideLight != null)
@@ -316,7 +323,15 @@ public class Act4FlowManager : MonoBehaviour
         if (_phase == Phase.Victory)
             return;
 
+        GameStateManager state = GameStateManager.Instance;
+        if (state != null)
+        {
+            state.MarkSignalSent();
+            state.UnlockWeaponStorage();
+        }
+
         _phase = Phase.Victory;
+        ObjectiveBeam.Clear();
         if (cutscene == null)
         {
             ShowVictoryPanel();
@@ -385,6 +400,13 @@ public class Act4FlowManager : MonoBehaviour
             fpc.enabled = false;
 
         StartCoroutine(ReloadAfter(1.6f));
+    }
+
+    private void SetObjectiveTarget(Transform target, string label)
+    {
+        if (map != null && target != null)
+            map.SetMapObjective(target, label);
+        ObjectiveBeam.Show(target);
     }
 
     private void TogglePause()

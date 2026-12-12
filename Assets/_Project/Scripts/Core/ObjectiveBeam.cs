@@ -6,7 +6,8 @@ public static class ObjectiveBeam
 {
     // Shared near/far guidance parameters for all act flows.
     public const float NearDistanceMeters = 600f;
-    public const float BeamRadiusMeters = 4f;
+    // 2 m radius gives a 4 m total beam width while keeping the marker compact.
+    public const float BeamRadiusMeters = 2f;
     public const float BeamHeightMeters = 150f;
     public const float ArrowSizePixels = 64f;
     public const float ArrowEdgeInsetPixels = 72f;

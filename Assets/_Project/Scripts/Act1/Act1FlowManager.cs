@@ -574,12 +574,16 @@ public class Act1FlowManager : MonoBehaviour
         }
 
         crate.SetParent(itemsRoot, true);
-        if (crate.GetComponent<Collider>() == null)
+        Collider crateCollider = crate.GetComponent<Collider>();
+        if (crateCollider == null)
         {
-            var collider = crate.gameObject.AddComponent<BoxCollider>();
-            collider.center = new Vector3(0f, 0.3f, 0f);
-            collider.size = new Vector3(0.82f, 0.62f, 0.82f);
+            var box = crate.gameObject.AddComponent<BoxCollider>();
+            box.center = new Vector3(0f, 0.3f, 0f);
+            box.size = new Vector3(0.82f, 0.62f, 0.82f);
+            crateCollider = box;
         }
+        crateCollider.enabled = true;
+        crateCollider.isTrigger = false;
 
         Transform contents = FindChild(crate, "Contents");
         if (contents == null)

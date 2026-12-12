@@ -1650,6 +1650,7 @@ public static class Act1SceneBuilder
             element.FindPropertyRelative("startHidden").boolValue = false;
         }
         map.ApplyModifiedPropertiesWithoutUndo();
+        MapEditorSetup.ConfigureSharedMap(ctx.MapUi, ctx.Fpc.transform);
 
         var vitals = new SerializedObject(ctx.Vitals);
         vitals.FindProperty("inventory").objectReferenceValue = ctx.Inventory;

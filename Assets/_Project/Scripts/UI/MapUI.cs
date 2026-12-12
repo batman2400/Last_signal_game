@@ -44,6 +44,8 @@ public class MapUI : MonoBehaviour
     [SerializeField] private Texture2D islandMap;
     [SerializeField] private SimpleInventory inventory;
     [SerializeField] private Transform player;
+    [SerializeField] private Transform headingCamera;
+    [SerializeField] private MapConfig mapConfig;
     [SerializeField] private SimpleSfxPlayer sfx;
     [SerializeField] private string mapItemName = "Map";
     [SerializeField] private Vector2 worldMin;
@@ -78,6 +80,11 @@ public class MapUI : MonoBehaviour
     private TMP_Text _scaleLabel;
     private RectTransform _scaleBar;
     private TMP_Text _objectiveLabel;
+    private RectTransform _compassRoot;
+    private MapCompassStarGraphic _compassStar;
+    private TMP_Text _compassHeadingLabel;
+    private int _headingSector = -1;
+    private float _mapRotationDegrees;
     private Transform _objectiveTarget;
     private Vector3 _objectivePosition;
     private string _objectiveName = "NEXT";
@@ -101,6 +108,13 @@ public class MapUI : MonoBehaviour
             CharacterController controller = FindAnyObjectByType<CharacterController>();
             if (controller != null)
                 player = controller.transform;
+        }
+
+        if (headingCamera == null)
+        {
+            Camera mainCamera = Camera.main;
+            if (mainCamera != null) headingCamera = mainCamera.transform;
+            else if (player != null) headingCamera = player;
         }
 
         BuildMap();
@@ -391,12 +405,7 @@ public class MapUI : MonoBehaviour
         if (title != null)
             title.text = "ISLAND FIELD MAP";
 
-        var compass = CreateText("CompassRose", mapArea, "N\n▲", 20f, new Color(0.28f, 0.22f, 0.15f), TextAlignmentOptions.Center);
-        RectTransform compassRect = compass.rectTransform;
-        compassRect.anchorMin = compassRect.anchorMax = new Vector2(0.08f, 0.94f);
-        compassRect.pivot = new Vector2(0.5f, 0.5f);
-        compassRect.anchoredPosition = Vector2.zero;
-        compassRect.sizeDelta = new Vector2(46f, 54f);
+        BuildCompassRose();
 
         _scaleBar = CreateRect("ScaleBar", mapArea, new Vector2(0.06f, 0.055f), new Vector2(0f, 0f), new Vector2(120f, 4f));
         Image scaleImage = _scaleBar.gameObject.AddComponent<Image>();
@@ -438,6 +447,54 @@ public class MapUI : MonoBehaviour
         _objectiveLabel.rectTransform.anchoredPosition = new Vector2(0f, -4f);
         _objectiveLabel.rectTransform.sizeDelta = new Vector2(280f, 24f);
         _objectiveLabel.gameObject.SetActive(false);
+    }
+
+    private void BuildCompassRose()
+    {
+        _compassRoot = CreateRect("CompassRose", mapArea, new Vector2(0.91f, 0.88f), Vector2.zero, Vector2.one * 96f);
+        float side = Mathf.Max(64f, mapArea.rect.height * 0.12f);
+        _compassRoot.sizeDelta = new Vector2(side, side + 22f);
+        var ringRect = CreateRect("CompassRing", _compassRoot, new Vector2(0.5f, 0.58f), Vector2.zero, new Vector2(side, side));
+        MapSymbolGraphic ring = ringRect.gameObject.AddComponent<MapSymbolGraphic>();
+        ring.SetShape(MapSymbolShape.Ring);
+        ring.color = mapConfig != null ? mapConfig.CompassRing : new Color(0.25f, 0.18f, 0.11f, 0.95f);
+        ring.raycastTarget = false;
+        var starRect = CreateRect("CompassStar", _compassRoot, new Vector2(0.5f, 0.58f), Vector2.zero, new Vector2(side * 0.84f, side * 0.84f));
+        _compassStar = starRect.gameObject.AddComponent<MapCompassStarGraphic>();
+        _compassStar.Configure(mapConfig, 0);
+        _compassStar.raycastTarget = false;
+        AddCompassTipLabel("N", new Vector2(0.5f, 1f), new Vector2(0f, -2f));
+        AddCompassTipLabel("E", new Vector2(1f, 0.58f), new Vector2(-1f, 0f));
+        AddCompassTipLabel("S", new Vector2(0.5f, 0.16f), new Vector2(0f, 2f));
+        AddCompassTipLabel("W", new Vector2(0f, 0.58f), new Vector2(1f, 0f));
+        _compassHeadingLabel = CreateText("CompassHeading", _compassRoot, "N 0°", 11f,
+            mapConfig != null ? mapConfig.CardinalLabel : new Color(0.25f, 0.17f, 0.1f), TextAlignmentOptions.Center);
+        RectTransform headingRect = _compassHeadingLabel.rectTransform;
+        headingRect.anchorMin = headingRect.anchorMax = new Vector2(0.5f, 0f);
+        headingRect.pivot = new Vector2(0.5f, 0f);
+        headingRect.anchoredPosition = Vector2.zero;
+        headingRect.sizeDelta = new Vector2(side + 20f, 18f);
+    }
+
+    private void AddCompassTipLabel(string value, Vector2 anchor, Vector2 offset)
+    {
+        TMP_Text label = CreateText("Compass" + value, _compassRoot, value, 11f,
+            mapConfig != null ? mapConfig.CardinalLabel : new Color(0.25f, 0.17f, 0.1f), TextAlignmentOptions.Center);
+        label.fontStyle = FontStyles.Bold;
+        label.outlineWidth = 0.2f;
+        label.outlineColor = mapConfig != null ? mapConfig.LabelOutline : Color.black;
+        RectTransform rect = label.rectTransform;
+        rect.anchorMin = rect.anchorMax = anchor;
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = offset;
+        rect.sizeDelta = new Vector2(18f, 18f);
+    }
+
+    public void SetMapRotation(float degrees)
+    {
+        _mapRotationDegrees = degrees;
+        if (_mapContent != null) _mapContent.localRotation = Quaternion.Euler(0f, 0f, degrees);
+        if (_compassRoot != null) _compassRoot.localRotation = Quaternion.Euler(0f, 0f, degrees);
     }
 
     private void BuildRouteDashes()
@@ -598,6 +655,10 @@ public class MapUI : MonoBehaviour
 
         _zoom = Mathf.Clamp(_zoom, 1f, Mathf.Max(1f, maximumZoom));
         _mapContent.localScale = Vector3.one * _zoom;
+        _mapContent.localRotation = Quaternion.Euler(0f, 0f, _mapRotationDegrees);
+        if (_compassRoot != null)
+            _compassRoot.localRotation = Quaternion.Euler(0f, 0f, _mapRotationDegrees);
+        UpdateCompassHeading();
         Vector2 playerPosition = player != null ? WorldToMapLocal(player.position) : Vector2.zero;
         Vector2 translation = _wholeIsland ? Vector2.zero : -playerPosition * _zoom;
         float limitX = Mathf.Max(0f, (viewportSize.x * _zoom - viewportSize.x) * 0.5f);
@@ -653,6 +714,23 @@ public class MapUI : MonoBehaviour
         }
 
         ResolveLabelCollisions();
+    }
+
+    private void UpdateCompassHeading()
+    {
+        if (headingCamera == null || _compassStar == null) return;
+        Vector3 forward = headingCamera.forward;
+        forward.y = 0f;
+        if (forward.sqrMagnitude < 0.0001f) return;
+        float yaw = Mathf.Repeat(Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg - _mapRotationDegrees, 360f);
+        int sector = Mathf.RoundToInt(yaw / 45f) & 7;
+        if (sector == _headingSector) return;
+        _headingSector = sector;
+        _compassStar.SetHighlightedDirection(sector);
+        MapConfig.DirectionStyle style = mapConfig != null ? mapConfig.GetDirection(sector) : default;
+        string label = !string.IsNullOrEmpty(style.label) ? style.label : (sector * 45).ToString();
+        if (_compassHeadingLabel != null)
+            _compassHeadingLabel.text = label + " " + (sector * 45).ToString() + "°";
     }
 
     private void UpdateDashedRoute(Vector2 from, Vector2 to, Vector3 inverseZoom)

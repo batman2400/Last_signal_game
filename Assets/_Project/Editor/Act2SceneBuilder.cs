@@ -1068,6 +1068,7 @@ public static class Act2SceneBuilder
             element.FindPropertyRelative("startHidden").boolValue = i == labels.Length - 1;
         }
         map.ApplyModifiedPropertiesWithoutUndo();
+        MapEditorSetup.ConfigureSharedMap(ctx.MapUi, ctx.Fpc.transform);
 
         var vitals = new SerializedObject(ctx.Vitals);
         vitals.FindProperty("inventory").objectReferenceValue = ctx.Inventory;

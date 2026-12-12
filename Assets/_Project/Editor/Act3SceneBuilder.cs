@@ -809,6 +809,7 @@ public static class Act3SceneBuilder
             element.FindPropertyRelative("startHidden").boolValue = startHidden[i];
         }
         map.ApplyModifiedPropertiesWithoutUndo();
+        MapEditorSetup.ConfigureSharedMap(ctx.MapUi, ctx.Fpc.transform);
 
         var vitals = new SerializedObject(ctx.Vitals);
         vitals.FindProperty("inventory").objectReferenceValue = ctx.Inventory;

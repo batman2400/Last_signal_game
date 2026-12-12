@@ -504,7 +504,7 @@ public class Act1FlowManager : MonoBehaviour
         if (_rangePostTransform == null)
             return;
 
-        string[] wallNames = { "WallBack", "WallLeft", "WallRight", "WallFrontLeft", "WallFrontRight", "DoorLintel" };
+        string[] wallNames = { "WallBack", "WallLeft", "WallRight", "WallFrontLeft", "WallFrontRight" };
         for (int i = 0; i < wallNames.Length; i++)
         {
             Transform wall = FindChild(_rangePostTransform, wallNames[i]);
@@ -516,6 +516,16 @@ public class Act1FlowManager : MonoBehaviour
                 box = wall.gameObject.AddComponent<BoxCollider>();
             box.enabled = true;
             box.isTrigger = false;
+        }
+
+        // The lintel is overhead, not a wall. Leave it non-solid so the player
+        // controller cannot catch its head on the doorway clearance.
+        Transform lintel = FindChild(_rangePostTransform, "DoorLintel");
+        if (lintel != null)
+        {
+            Collider lintelCollider = lintel.GetComponent<Collider>();
+            if (lintelCollider != null)
+                lintelCollider.enabled = false;
         }
     }
 

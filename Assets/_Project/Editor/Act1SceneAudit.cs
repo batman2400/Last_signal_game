@@ -25,14 +25,14 @@ public static class Act1SceneAudit
         sb.AppendLine("[Act1Audit] Scene: " + scene.path);
 
         // Missing scripts
-        var seenMissing = new HashSet<int>();
+        var seenMissing = new HashSet<EntityId>();
         for (int i = 0; i < roots.Length; i++)
         {
             foreach (var t in roots[i].GetComponentsInChildren<Transform>(true))
             {
                 int count = GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(t.gameObject);
                 if (count <= 0) continue;
-                if (!seenMissing.Add(t.gameObject.GetInstanceID())) continue;
+                if (!seenMissing.Add(t.gameObject.GetEntityId())) continue;
                 missing += count;
                 sb.AppendLine("MISSING SCRIPT x" + count + ": " + GetPath(t));
             }

@@ -249,6 +249,8 @@ public static class Act1SceneBuilder
 
             EditorUtility.DisplayProgressBar("Last Signal", "Placing Act 1 landmarks on island pads", 0.55f);
             CreateLandmarks(ctx);
+            // Clear small rock/pebble colliders along the landing->Range Post 1 guide route.
+            ClearPathCorridor(scene, Crash, Guard, 2.0f);
 
             EditorUtility.DisplayProgressBar("Last Signal", "Baking local NavMesh for wildlife", 0.75f);
             BakeNavMeshVolume(ctx, At(ctx, Hunt.x, Hunt.y, 0f), new Vector3(160f, 120f, 160f));
@@ -1946,6 +1948,49 @@ public static class Act1SceneBuilder
             r.sharedMaterial = ctx.Mat["Dirt"];
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
+    }
+
+    static void ClearPathCorridor(Scene scene, Vector2 from, Vector2 to, float radius)
+    {
+        // Gameplay unblocker: disable colliders on small scene props blocking the guided route.
+        // Do not delete source assets/objects; copied scene only.
+        var all = Resources.FindObjectsOfTypeAll<GameObject>();
+        for (int i = 0; i < all.Length; i++)
+        {
+            var go = all[i];
+            if (go == null || !go.scene.IsValid() || go.scene != scene) continue;
+            if (go.hideFlags != HideFlags.None) continue;
+
+            string n = go.name.ToLowerInvariant();
+            bool candidate = n.Contains("rock") || n.Contains("pebble") || n.Contains("stone") || n.Contains("boulder") || n.Contains("debris");
+            if (!candidate) continue;
+
+            Vector3 pos = go.transform.position;
+            float dist = DistanceToSegment(new Vector2(pos.x, pos.z), from, to);
+            if (dist > radius) continue;
+
+            var cols = go.GetComponentsInChildren<Collider>(true);
+            for (int c = 0; c < cols.Length; c++)
+            {
+                // Only clear small blockers; avoid disabling huge terrain/structure colliders.
+                var col = cols[c];
+                if (col == null) continue;
+                Bounds b = col.bounds;
+                float maxSize = Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));
+                if (maxSize <= 3.0f)
+                    col.enabled = false;
+            }
+        }
+    }
+
+    static float DistanceToSegment(Vector2 p, Vector2 a, Vector2 b)
+    {
+        Vector2 ab = b - a;
+        float lenSq = ab.sqrMagnitude;
+        if (lenSq < 0.0001f) return Vector2.Distance(p, a);
+        float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / lenSq);
+        Vector2 proj = a + ab * t;
+        return Vector2.Distance(p, proj);
     }
 
     static Vector2 FindTallTreeNear(Terrain terrain, Vector2 targetXZ, float maxRadius)

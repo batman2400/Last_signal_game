@@ -2193,12 +2193,14 @@ public static class Act1SceneBuilder
                 n.Contains("maincamera") || n.Contains("canvas") || n.Contains("eventsystem"))
                 continue;
             if (go.GetComponentInParent<CharacterController>() != null) continue;
+            if (go.GetComponentInParent<Terrain>() != null) continue;
 
             var cols = go.GetComponentsInChildren<Collider>(true);
             for (int c = 0; c < cols.Length; c++)
             {
                 var col = cols[c];
                 if (col == null || !col.enabled || col.isTrigger) continue;
+                if (col is TerrainCollider) continue;
 
                 Bounds b = col.bounds;
                 Vector2 center2 = new Vector2(b.center.x, b.center.z);
@@ -2207,17 +2209,10 @@ public static class Act1SceneBuilder
                 float dist = Vector2.Distance(segClosest, boundsClosest);
                 if (dist > radius) continue;
 
-                float maxSize = Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));
-                bool nameHint = n.Contains("rock") || n.Contains("pebble") || n.Contains("stone") || n.Contains("boulder") ||
-                                n.Contains("debris") || n.Contains("cliff") || n.Contains("wall") || n.Contains("fence") ||
-                                n.Contains("log") || n.Contains("trunk") || n.Contains("wreck") || n.Contains("plane") ||
-                                n.Contains("barrier") || n.Contains("block") || n.Contains("cube") || n.Contains("mesh");
-                if (maxSize <= 20f || nameHint)
-                {
-                    col.enabled = false;
-                    disabled++;
-                    Debug.Log("[Act1Builder] Disabled route blocker collider: " + path + " (" + col.GetType().Name + ", size " + maxSize.ToString("F1") + "m)");
-                }
+                // Disable route blockers aggressively; protect only explicit gameplay/player/terrain paths above.
+                col.enabled = false;
+                disabled++;
+                Debug.Log("[Act1Builder] Disabled route blocker collider: " + path + " (" + col.GetType().Name + ", size " + Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z)).ToString("F1") + "m)");
             }
         }
         return disabled;

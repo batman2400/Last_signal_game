@@ -1272,13 +1272,13 @@ public static class Act1SceneBuilder
         float floorY = ctx.GuardGround + 0.25f;
         float tableTopY = ctx.GuardGround + 0.81f;
 
-        // Keep every Rangepost supply inside the closed crate until the player opens it.
+        // Keep the supply crate on the ground beside the table.
         Transform contents = CreateRangePostSupplyCrate(ctx, items,
-            new Vector3(Guard.x - 1.4f, tableTopY, Guard.y + 0.8f));
+            new Vector3(Guard.x - 1.4f, ctx.GuardGround, Guard.y + 0.8f));
 
-        CreateModelPickup(ctx, items, "Map", new Vector3(Guard.x - 2.05f, tableTopY, Guard.y + 0.8f),
+        GameObject mapPickup = CreateModelPickup(ctx, items, "Map", new Vector3(Guard.x - 2.05f, tableTopY, Guard.y + 0.8f),
             "Assets/_Project/Art/Models/pirates-map/source/Pirates_Map.fbx", 0.35f, ctx.Mat["Map"], PrimitiveType.Cube);
-        CreateModelPickup(ctx, items, "Compass", new Vector3(Guard.x - 1.48f, tableTopY, Guard.y + 0.8f),
+        GameObject compassPickup = CreateModelPickup(ctx, items, "Compass", new Vector3(Guard.x - 1.48f, tableTopY, Guard.y + 0.8f),
             "Assets/_Project/Art/Models/pirate-compass/source/M_Compass_L.fbx", 0.22f, ctx.Mat["Gold"], PrimitiveType.Cylinder);
 
         // Map, compass, book, bandages, medicine, water, and chocolates all go in the crate.
@@ -1293,6 +1293,14 @@ public static class Act1SceneBuilder
         for (int i = 0; i < pickups.Length; i++)
         {
             Transform item = pickups[i].transform;
+            if ((mapPickup != null && item == mapPickup.transform)
+                || (compassPickup != null && item == compassPickup.transform))
+            {
+                item.SetParent(items, true);
+                item.gameObject.SetActive(true);
+                continue;
+            }
+
             item.SetParent(contents, true);
             int column = packedIndex % 3;
             int row = packedIndex / 3;

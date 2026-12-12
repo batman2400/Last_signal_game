@@ -125,7 +125,11 @@ public class IntroTreeFall : MonoBehaviour
     {
         _landed = true;
 
-        // Act 1 story: land healthy (no broken arm/splint). Keep interactor enabled.
+        // The opening fall removes half of the player's current health.
+        if (vitals != null)
+            vitals.TakeDamage(vitals.Health * 0.5f);
+
+        // Keep the existing no-injury/splint story behavior and interactor flow.
         if (injury != null && injury.IsInjured)
             injury.ForceHeal();
 

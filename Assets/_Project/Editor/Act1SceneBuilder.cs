@@ -204,6 +204,9 @@ public static class Act1SceneBuilder
                 return;
             }
 
+            // Clean old Act 1 leftovers in this copied scene so rebuild never keeps stale objects.
+            CleanupOldAct1Objects(scene);
+
             WorldSize = islandTerrain.terrainData != null ? islandTerrain.terrainData.size.x : 2000f;
             Crash = FindTallTreeNear(islandTerrain, new Vector2(455f, 408f), 60f); // In the big trees near MainTrail roadside
             // Place Range Post 1 in view of the landing, ~110m away on the route toward Swamp_GuardPost2 marker (650,620).
@@ -331,6 +334,57 @@ public static class Act1SceneBuilder
         };
         for (int i = 0; i < folders.Length; i++)
             EnsureFolder(folders[i]);
+    }
+
+    static void CleanupOldAct1Objects(Scene scene)
+    {
+        // Rebuild-safe cleanup: remove known old Act 1 leftovers from the copied source scene only.
+        // Do not touch IslandTerrain_Generated.unity asset; this runs after opening it as a scene copy.
+        string[] rootNames =
+        {
+            "Act1_Island",
+            "_Zones",
+            "Act1Systems",
+            "ZoneActivator",
+            "GuardPad",
+            "Slab",
+            "ConcreteSlab",
+            "Pavement",
+            "Platform",
+            "Foundation"
+        };
+
+        var roots = scene.GetRootGameObjects();
+        for (int i = 0; i < roots.Length; i++)
+        {
+            var root = roots[i];
+            if (root == null) continue;
+            for (int n = 0; n < rootNames.Length; n++)
+            {
+                if (root.name == rootNames[n])
+                {
+                    Object.DestroyImmediate(root);
+                    break;
+                }
+            }
+        }
+
+        // Also remove stale named leftovers anywhere in hierarchy (old slab/pad remnants).
+        // Do NOT remove campfire sticks (Item_Stick_1..4) used by ArmyCamp1.
+        var all = Resources.FindObjectsOfTypeAll<GameObject>();
+        for (int i = 0; i < all.Length; i++)
+        {
+            var go = all[i];
+            if (go == null || !go.scene.IsValid() || go.scene != scene) continue;
+            if (go.hideFlags != HideFlags.None) continue;
+            string name = go.name;
+            bool remove =
+                name == "GuardPad" || name == "Slab" || name == "ConcreteSlab" || name == "Pavement" ||
+                name == "Platform" || name == "Foundation" ||
+                name.Contains("StickPickup") || name.Contains("VinePickup");
+            if (remove)
+                Object.DestroyImmediate(go);
+        }
     }
 
     static void DeleteAsset(string path)
@@ -777,7 +831,7 @@ public static class Act1SceneBuilder
         SetObject(ctx.Vignette, "volume", ctx.Volume);
 
         ctx.Book = Panel(ctx, "ReadablePanel", canvasGo.transform, new Color(0.08f, 0.06f, 0.04f, 0.92f));
-        Label(ctx, "BookText", ctx.Book.transform, "FIELD MANUAL\n\nArm Splint\n1 Stick + 1 Vine -> Press C to craft\n\nPress I or Esc to close", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760f, 420f), 32f, new Color(0.93f, 0.88f, 0.75f), TextAlignmentOptions.Center);
+        Label(ctx, "BookText", ctx.Book.transform, "FIELD MANUAL\n\nSurvival Notes\n- Follow trail markers to Range Post 1\n- Read the map to plan your route\n- Use bandages/food/water to survive\n\nPress I or Esc to close", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760f, 420f), 32f, new Color(0.93f, 0.88f, 0.75f), TextAlignmentOptions.Center);
         ctx.Book.SetActive(false);
 
         ctx.Map = Panel(ctx, "MapPanel", canvasGo.transform, new Color(0.04f, 0.06f, 0.04f, 0.9f));
@@ -857,7 +911,6 @@ public static class Act1SceneBuilder
         ctx.RangePost1 = Location(ctx, "RangePost1", Guard, "Model_Booth", ctx.Mat["Pole"], zonePost.transform);
         CreateHut(ctx);
         PlaceGuardLoot(ctx);
-        PlaceCraftMaterials(ctx); // Stick/Vine under CrashStart (always-on zone)
         CreateTrigger(ctx, ctx.RangePost1, "Trigger_Enter", Vector3.zero);
 
         ctx.Rations1 = Location(ctx, "Rations1", Rations, "Model_Beacon", ctx.Mat["Leaf"], zoneRations.transform);
@@ -921,7 +974,7 @@ public static class Act1SceneBuilder
             z.FindPropertyRelative("deactivateRadius").floatValue = deactivate;
         }
 
-        // Always-on: player spawns here and must find stick/vine + reach Range Post 1.
+        // Always-on: player spawns here and must reach Range Post 1.
         SetZone(0, "CrashStart", ctx.CrashMark, crash, ZoneActivator.ZoneMode.AlwaysOn, 500f, 550f);
         SetZone(1, "RangePost1", ctx.GuardMark, rangePost, ZoneActivator.ZoneMode.AlwaysOn, 500f, 550f);
         // Distance zones: activate near player; object state (inventory pickup destruction, etc.)
@@ -1022,53 +1075,56 @@ public static class Act1SceneBuilder
     static void CreateHut(Ctx ctx)
     {
         var visual = ctx.RangePost1.Find("Model_Booth");
-        ctx.GuardGround = Ground(ctx, Guard.x, Guard.y);
+        // Place post directly on terrain (no concrete pad/slab). Keep floor 0.05 m above ground.
+        ctx.GuardGround = Ground(ctx, Guard.x, Guard.y) + 0.05f;
         ctx.RangePost1.position = new Vector3(Guard.x, ctx.GuardGround, Guard.y);
+        if (visual == null)
+            return;
 
-        if (ctx.UseIslandArt)
+        var beacon = visual.Find("Beacon");
+        if (beacon != null)
         {
-            var beacon = visual.Find("Beacon");
-            if (beacon != null)
-            {
-                // Distant marker; Act1FlowManager turns it on after splint is crafted.
-                beacon.gameObject.SetActive(false);
-                beacon.localPosition = new Vector3(0f, 3.5f, 0f);
-                beacon.localScale = new Vector3(0.18f, 3.5f, 0.18f);
-            }
-
-            var boothPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(
-                "Assets/_Project/Art/Models/securityparking-booth-game-asset/source/Booth_Extracted/Booth.obj");
-            if (boothPrefab != null)
-            {
-                // Place the booth directly on terrain (no concrete pad/slab). Keep floor 0.05 m above ground.
-                InstantiateFittedModel(boothPrefab, visual, "Model_GuardHouse", new Vector3(0f, 0.05f, 0f), 2.8f,
-                    ColliderKind.Mesh, new Vector3(1.4f, 1f, 1f));
-
-                var cratePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(
-                    "Assets/_Project/Art/Models/wooden-crate-low-poly-pbr/source/Crate_Extracted/Crate/Crate.fbx");
-                if (cratePrefab != null)
-                {
-                    InstantiateFittedModel(cratePrefab, visual, "Model_SupplyCrate", new Vector3(0.9f, 0.05f, -0.55f),
-                        0.75f, ColliderKind.Box);
-                }
-                else
-                {
-                    var crate = SolidMesh(visual, "Model_SupplyCrate", new Vector3(0.9f, 0.4f, -0.55f),
-                        new Vector3(0.75f, 0.75f, 0.75f), ctx.Mat["Wood"], PrimitiveType.Cube);
-                    var crateBox = crate.AddComponent<BoxCollider>();
-                    crateBox.size = Vector3.one;
-                }
-                CreateRangePostMarkerLight(ctx, visual);
-                return;
-            }
+            // Visible from the start of the new Act 1 flow (no splint phase).
+            beacon.gameObject.SetActive(true);
+            beacon.localPosition = new Vector3(0f, 3.5f, 0f);
+            beacon.localScale = new Vector3(0.18f, 3.5f, 0.18f);
         }
 
+        // Orient shelter so local -Z faces the crash/approach direction.
+        Vector3 approach = new Vector3(Crash.x - Guard.x, 0f, Crash.y - Guard.y);
+        if (approach.sqrMagnitude > 0.001f)
+            ctx.RangePost1.rotation = Quaternion.LookRotation(-approach.normalized, Vector3.up);
+
+        // Simple enterable shelter (door opening faces local -Z, toward Crash/approach).
+        // Avoid imported closed-mesh booth colliders that can block entry.
         SolidMesh(visual, "Floor", new Vector3(0f, 0.1f, 0f), new Vector3(5.5f, 0.2f, 4.5f), ctx.Mat["Wood"], PrimitiveType.Cube);
         SolidMesh(visual, "Roof", new Vector3(0f, 2.6f, 0f), new Vector3(6f, 0.2f, 5f), ctx.Mat["Bark"], PrimitiveType.Cube);
-        SolidMesh(visual, "Table", new Vector3(0f, 0.75f, 0.2f), new Vector3(3.6f, 0.12f, 1.1f), ctx.Mat["Wood"], PrimitiveType.Cube);
-        Vector3[] posts = { new Vector3(-2.4f, 1.3f, -2f), new Vector3(2.4f, 1.3f, -2f), new Vector3(-2.4f, 1.3f, 2f), new Vector3(2.4f, 1.3f, 2f) };
-        for (int i = 0; i < posts.Length; i++)
-            BoxSegment(visual, "Post" + i, posts[i], new Vector3(0.18f, 2.4f, 0.18f), ctx.Mat["Wood"]);
+        // Back + side walls; front wall split leaves a ~1.7m-wide door opening.
+        BoxSegment(visual, "WallBack", new Vector3(0f, 1.3f, 2.15f), new Vector3(5.5f, 2.4f, 0.2f), ctx.Mat["Wood"]);
+        BoxSegment(visual, "WallLeft", new Vector3(-2.65f, 1.3f, 0f), new Vector3(0.2f, 2.4f, 4.5f), ctx.Mat["Wood"]);
+        BoxSegment(visual, "WallRight", new Vector3(2.65f, 1.3f, 0f), new Vector3(0.2f, 2.4f, 4.5f), ctx.Mat["Wood"]);
+        BoxSegment(visual, "WallFrontLeft", new Vector3(-1.8f, 1.3f, -2.15f), new Vector3(1.9f, 2.4f, 0.2f), ctx.Mat["Wood"]);
+        BoxSegment(visual, "WallFrontRight", new Vector3(1.8f, 1.3f, -2.15f), new Vector3(1.9f, 2.4f, 0.2f), ctx.Mat["Wood"]);
+        // Lintel bottom at 2.3m above local floor base (floor top is 0.2) => clear opening ~2.1m.
+        BoxSegment(visual, "DoorLintel", new Vector3(0f, 2.45f, -2.15f), new Vector3(1.7f, 0.3f, 0.2f), ctx.Mat["Wood"]);
+        // Table moved to side so center doorway/path is clear.
+        SolidMesh(visual, "Table", new Vector3(-1.4f, 0.75f, 0.8f), new Vector3(1.8f, 0.12f, 0.8f), ctx.Mat["Wood"], PrimitiveType.Cube);
+
+        var cratePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(
+            "Assets/_Project/Art/Models/wooden-crate-low-poly-pbr/source/Crate_Extracted/Crate/Crate.fbx");
+        if (cratePrefab != null)
+        {
+            // Keep crate inside but off the door centerline.
+            InstantiateFittedModel(cratePrefab, visual, "Model_SupplyCrate", new Vector3(1.5f, 0.05f, 1.2f),
+                0.75f, ColliderKind.Box);
+        }
+        else
+        {
+            var crate = SolidMesh(visual, "Model_SupplyCrate", new Vector3(1.5f, 0.4f, 1.2f),
+                new Vector3(0.75f, 0.75f, 0.75f), ctx.Mat["Wood"], PrimitiveType.Cube);
+            var crateBox = crate.AddComponent<BoxCollider>();
+            crateBox.size = Vector3.one;
+        }
         CreateRangePostMarkerLight(ctx, visual);
     }
 
@@ -1112,65 +1168,39 @@ public static class Act1SceneBuilder
         light.range = 18f;
         light.intensity = 2.2f;
         light.shadows = LightShadows.None;
-        lightGo.SetActive(false);
+        // On from start in the new flow (player goes straight to Range Post 1).
+        lightGo.SetActive(true);
     }
 
     static void PlaceGuardLoot(Ctx ctx)
     {
         var items = ctx.RangePost1.Find("Items");
-        if (ctx.UseIslandArt)
-        {
-            float ground = ctx.GuardGround;
-            float crateTop = ground + 0.82f;
-            float crateX = 0.9f;
-            float crateZ = -0.55f;
-
-            CreateModelPickup(ctx, items, "Map", new Vector3(Guard.x + crateX - 0.22f, crateTop, Guard.y + crateZ),
-                "Assets/_Project/Art/Models/pirates-map/source/Pirates_Map.fbx", 0.35f, ctx.Mat["Map"], PrimitiveType.Cube);
-            CreateModelPickup(ctx, items, "Compass", new Vector3(Guard.x + crateX + 0.02f, crateTop, Guard.y + crateZ + 0.12f),
-                "Assets/_Project/Art/Models/pirate-compass/source/M_Compass_L.fbx", 0.22f, ctx.Mat["Gold"], PrimitiveType.Cylinder);
-            CreateBandagePickup(ctx, items, new Vector3(Guard.x + crateX + 0.22f, crateTop, Guard.y + crateZ - 0.08f));
-
-            float floorY = ground + 0.28f;
-            CreatePickup(ctx, items, "Instruction Book", new Vector3(Guard.x - 0.60f, floorY, Guard.y - 0.80f), ctx.Mat["Paper"], PrimitiveType.Cube, new Vector3(0.24f, 0.08f, 0.3f), "Item_InstructionBook");
-            CreatePickup(ctx, items, "Painkillers", new Vector3(Guard.x - 0.90f, floorY, Guard.y - 0.15f), ctx.Mat["White"], PrimitiveType.Capsule, new Vector3(0.14f, 0.18f, 0.14f), "Item_Painkillers");
-            CreatePickup(ctx, items, "Water Bottle", new Vector3(Guard.x + 0.20f, floorY, Guard.y - 1.45f), ctx.Mat["Water"], PrimitiveType.Cylinder, new Vector3(0.14f, 0.24f, 0.14f), "Item_Water");
-            CreatePickup(ctx, items, "Chocolates", new Vector3(Guard.x + 1.20f, floorY, Guard.y - 1.25f), ctx.Mat["Chocolate"], PrimitiveType.Cube, new Vector3(0.22f, 0.08f, 0.16f), "Item_Chocolates");
+        if (items == null)
             return;
-        }
 
-        string[] names = { "Map", "Compass", "Instruction Book", "Painkillers", "Water Bottle", "Chocolates" };
-        string[] objectNames = { "Item_Map", "Item_Compass", "Item_InstructionBook", "Item_Painkillers", "Item_Water", "Item_Chocolates" };
-        Material[] mats = { ctx.Mat["Map"], ctx.Mat["Gold"], ctx.Mat["Paper"], ctx.Mat["White"], ctx.Mat["Water"], ctx.Mat["Chocolate"] };
-        PrimitiveType[] shapes =
-        {
-            PrimitiveType.Cube, PrimitiveType.Cylinder, PrimitiveType.Cube,
-            PrimitiveType.Capsule, PrimitiveType.Cylinder, PrimitiveType.Cube
-        };
-        for (int i = 0; i < names.Length; i++)
-        {
-            float x = Guard.x - 1.5f + i * 0.6f;
-            CreatePickup(ctx, items, names[i], At(ctx, x, Guard.y + 0.35f, 1.05f), mats[i], shapes[i], new Vector3(0.22f, 0.22f, 0.22f), objectNames[i]);
-        }
+        // Place loot inside the shelter, off the center doorway line (door faces local -Z).
+        float floorY = ctx.GuardGround + 0.25f;
+        float tableTopY = ctx.GuardGround + 0.95f;
+        float crateTopY = ctx.GuardGround + 0.85f;
+
+        // Map + compass on crate (inside, back-right).
+        CreateModelPickup(ctx, items, "Map", new Vector3(Guard.x + 1.35f, crateTopY, Guard.y + 1.1f),
+            "Assets/_Project/Art/Models/pirates-map/source/Pirates_Map.fbx", 0.35f, ctx.Mat["Map"], PrimitiveType.Cube);
+        CreateModelPickup(ctx, items, "Compass", new Vector3(Guard.x + 1.65f, crateTopY, Guard.y + 1.35f),
+            "Assets/_Project/Art/Models/pirate-compass/source/M_Compass_L.fbx", 0.22f, ctx.Mat["Gold"], PrimitiveType.Cylinder);
+
+        // Bandages/food/book/meds on table/floor inside (left/back side), clear of doorway.
+        CreateBandagePickup(ctx, items, new Vector3(Guard.x - 1.5f, tableTopY, Guard.y + 0.8f));
+        CreatePickup(ctx, items, "Instruction Book", new Vector3(Guard.x - 1.2f, tableTopY, Guard.y + 0.55f), ctx.Mat["Paper"], PrimitiveType.Cube, new Vector3(0.24f, 0.08f, 0.3f), "Item_InstructionBook");
+        CreatePickup(ctx, items, "Painkillers", new Vector3(Guard.x - 1.0f, floorY, Guard.y + 0.2f), ctx.Mat["White"], PrimitiveType.Capsule, new Vector3(0.14f, 0.18f, 0.14f), "Item_Painkillers");
+        CreatePickup(ctx, items, "Water Bottle", new Vector3(Guard.x - 0.4f, floorY, Guard.y + 1.4f), ctx.Mat["Water"], PrimitiveType.Cylinder, new Vector3(0.14f, 0.24f, 0.14f), "Item_Water");
+        CreatePickup(ctx, items, "Chocolates", new Vector3(Guard.x + 0.2f, floorY, Guard.y + 1.5f), ctx.Mat["Chocolate"], PrimitiveType.Cube, new Vector3(0.22f, 0.08f, 0.16f), "Item_Chocolates");
     }
 
     static void PlaceCraftMaterials(Ctx ctx)
     {
-        // Story order: Stick + Vine must be on the ground in front of the landing spot (3-12m), visible.
-        var items = ctx.CrashStart != null ? ctx.CrashStart.Find("Items") : ctx.RangePost1.Find("Items");
-        Vector2 toPost = Guard - Crash;
-        if (toPost.sqrMagnitude < 0.01f) toPost = new Vector2(1f, 0f);
-        toPost.Normalize();
-        Vector2 side = new Vector2(-toPost.y, toPost.x);
-
-        Vector2 stickPos = Crash + toPost * 5.5f + side * 0.8f;
-        Vector2 vinePos = Crash + toPost * 7.5f - side * 1.1f;
-        var stick = CreatePickup(ctx, items, "Stick", At(ctx, stickPos.x, stickPos.y, 0.08f), ctx.Mat["Wood"], PrimitiveType.Cylinder, new Vector3(0.08f, 0.45f, 0.08f), "Item_Stick_1");
-        stick.transform.rotation = Quaternion.Euler(90f, 18f, 0f);
-        var vine = CreatePickup(ctx, items, "Vine", At(ctx, vinePos.x, vinePos.y, 0.06f), ctx.Mat["Leaf"], PrimitiveType.Capsule, new Vector3(0.12f, 0.35f, 0.12f), "Item_Vine_1");
-        vine.transform.rotation = Quaternion.Euler(90f, -22f, 0f);
-        CreatePickupMarker(ctx, stick.transform, new Color(0.85f, 0.95f, 0.75f, 0.9f));
-        CreatePickupMarker(ctx, vine.transform, new Color(0.65f, 1f, 0.65f, 0.9f));
+        // Stick/Vine removed from Act 1 story per user request (no splint crafting at crash).
+        // Keep campfire sticks later in Act 1; only crash-start splint materials are omitted.
     }
 
     static void CreateTrap(Ctx ctx, Vector2 xz, string name, Transform parent = null)

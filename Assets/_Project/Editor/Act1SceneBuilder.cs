@@ -789,6 +789,13 @@ public static class Act1SceneBuilder
         ctx.Inputs = ctx.PlayerRoot.GetComponentInChildren<StarterAssetsInputs>(true);
         ctx.Vitals = ctx.Fpc.gameObject.AddComponent<PlayerVitals>();
 
+        // Fast traversal for open island (user requested max walk speed).
+        if (ctx.Fpc != null)
+        {
+            ctx.Fpc.MoveSpeed = 12f;
+            ctx.Fpc.SprintSpeed = 18f;
+        }
+
         var injury = new SerializedObject(ctx.Injury);
         injury.FindProperty("requireBookToCraft").boolValue = true;
         injury.FindProperty("startInjured").boolValue = false;

@@ -182,7 +182,7 @@ public class GameStateManager : MonoBehaviour
         if (!CanLoad(sceneName))
             return false;
 
-        Time.timeScale = 1f;
+        UIInputState.Clear();
         CurrentSceneName = sceneName;
         SceneManager.LoadScene(sceneName);
         return true;
@@ -202,7 +202,7 @@ public class GameStateManager : MonoBehaviour
 
     public void RestartCurrentAct()
     {
-        Time.timeScale = 1f;
+        UIInputState.Clear();
         SceneManager.LoadScene(SceneManager.GetActiveScene().name);
     }
 

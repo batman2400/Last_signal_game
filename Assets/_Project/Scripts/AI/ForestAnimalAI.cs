@@ -83,7 +83,7 @@ public class ForestAnimalAI : MonoBehaviour
         if (huntPrompt == null)
             return;
 
-        bool show = !IsDead && PlayerDistance() <= huntRange && !Act1FlowManager.BlocksGameplay && !Act1FlowManager.IsReading && !Act1FlowManager.MapIsOpen;
+        bool show = !IsDead && PlayerDistance() <= huntRange && !Act1FlowManager.BlocksGameplay && !Act1FlowManager.MapIsOpen;
         huntPrompt.enabled = show;
         if (show)
             huntPrompt.text = "Left Click or F to hunt";
@@ -91,7 +91,7 @@ public class ForestAnimalAI : MonoBehaviour
 
     private void TryHunt()
     {
-        if (IsDead || Act1FlowManager.BlocksGameplay || Act1FlowManager.IsReading || Act1FlowManager.MapIsOpen)
+        if (IsDead || Act1FlowManager.BlocksGameplay || Act1FlowManager.MapIsOpen)
             return;
         if (PlayerDistance() > huntRange)
             return;

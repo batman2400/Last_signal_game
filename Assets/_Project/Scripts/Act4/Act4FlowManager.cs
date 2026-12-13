@@ -76,6 +76,7 @@ public class Act4FlowManager : MonoBehaviour
 
     private void OnEnable()
     {
+        UIInputState.RegisterPauseHandler(this, CanOpenPause, TogglePause);
         if (armory != null)
             armory.onArmoryEquipped.AddListener(HandleArmoryEquipped);
         if (boss != null)
@@ -94,6 +95,7 @@ public class Act4FlowManager : MonoBehaviour
 
     private void OnDisable()
     {
+        UIInputState.UnregisterPauseHandler(this);
         if (armory != null)
             armory.onArmoryEquipped.RemoveListener(HandleArmoryEquipped);
         if (boss != null)
@@ -146,9 +148,6 @@ public class Act4FlowManager : MonoBehaviour
 
         if (_complete)
         {
-            if (keyboard.escapeKey.wasPressedThisFrame && UIInputState.TryCloseTop())
-                return;
-
             if (keyboard.rKey.wasPressedThisFrame)
                 RestartAct();
             else if (keyboard.digit1Key.wasPressedThisFrame)
@@ -160,15 +159,6 @@ public class Act4FlowManager : MonoBehaviour
 
         if (cutscene != null && cutscene.IsPlaying)
             return;
-
-        if (keyboard.escapeKey.wasPressedThisFrame)
-        {
-            if (UIInputState.TryCloseTop())
-                return;
-
-            TogglePause();
-            return;
-        }
 
         if (_paused)
         {
@@ -398,10 +388,13 @@ public class Act4FlowManager : MonoBehaviour
         if (pausePanel != null)
             pausePanel.SetActive(_paused);
         if (_paused)
-            UIInputState.Push(_pauseKey, TogglePause, pauseTime: true, dismissible: true);
+            UIInputState.Push(_pauseKey, TogglePause, pauseTime: true, dismissible: true, pauseMenu: true);
         else
             UIInputState.Pop(_pauseKey);
     }
+
+    private bool CanOpenPause() => isActiveAndEnabled && !_paused && !_complete && !_ending
+        && (cutscene == null || !cutscene.IsPlaying);
 
     private IEnumerator HideSubtitle(int token)
     {

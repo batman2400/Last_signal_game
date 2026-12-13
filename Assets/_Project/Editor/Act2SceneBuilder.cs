@@ -274,6 +274,7 @@ public static class Act2SceneBuilder
 
         ctx.Crosshair = ImageGo("Crosshair", canvasGo.transform, new Color(1f, 1f, 1f, 0.9f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(6f, 6f));
         ctx.Prompt = Label(ctx, "PromptText", canvasGo.transform, string.Empty, new Vector2(0.5f, 0.5f), new Vector2(0f, -70f), new Vector2(900f, 40f), 26f, Color.white, TextAlignmentOptions.Center);
+        GameplayHint.CreateForCanvas(canvasGo.transform, ctx.Font);
         ctx.CompassText = Label(ctx, "CompassText", canvasGo.transform, "N  0°", new Vector2(0.5f, 1f), new Vector2(0f, -28f), new Vector2(280f, 40f), 30f, new Color(0.95f, 0.9f, 0.7f), TextAlignmentOptions.Center);
         ctx.CompassText.gameObject.SetActive(false);
 
@@ -327,6 +328,7 @@ public static class Act2SceneBuilder
 
     static void AdoptUi(Ctx ctx, Transform canvas)
     {
+        GameplayHint.CreateForCanvas(canvas, ctx.Font);
         // Reuse the Canvas Act 1 built so the combined island scene keeps one HUD.
         ctx.Prompt = FindUi<TMP_Text>(canvas, "PromptText");
         ctx.CompassText = FindUi<TMP_Text>(canvas, "CompassText");
@@ -518,10 +520,11 @@ public static class Act2SceneBuilder
     {
         var post = new GameObject("RangePost2");
         post.transform.SetParent(parent, true);
-        RangePostShelterBuilder.BuildShelter(post.transform, At(ctx, pos.x, pos.y, 0.05f),
+        // Raise the flat floor above the highest terrain sample under its footprint.
+        float floorBase = HighestGround(ctx, pos.x, pos.y, 2.75f, 2.25f) + 0.08f;
+        RangePostShelterBuilder.BuildShelter(post.transform, new Vector3(pos.x, floorBase, pos.y),
             new Vector3(BlockedRoad.x, 0f, BlockedRoad.y), ctx.Mat, true);
         Child(post.transform, "Items");
-        LiftAboveTerrain(ctx, post.transform, 0.05f);
         return post.transform;
     }
 
@@ -643,6 +646,21 @@ public static class Act2SceneBuilder
             return 0f;
         }
         return ctx.Terrain.SampleHeight(new Vector3(x, 0f, z)) + ctx.Terrain.transform.position.y;
+    }
+
+    static float HighestGround(Ctx ctx, float x, float z, float halfX, float halfZ)
+    {
+        float highest = Ground(ctx, x, z);
+        for (int ix = -2; ix <= 2; ix++)
+        {
+            for (int iz = -2; iz <= 2; iz++)
+            {
+                float sampleX = x + ix * halfX * 0.5f;
+                float sampleZ = z + iz * halfZ * 0.5f;
+                highest = Mathf.Max(highest, Ground(ctx, sampleX, sampleZ));
+            }
+        }
+        return highest;
     }
 
     static Vector3 At(Ctx ctx, float x, float z, float lift)

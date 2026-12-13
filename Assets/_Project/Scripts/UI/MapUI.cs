@@ -88,6 +88,10 @@ public class MapUI : MonoBehaviour
     private RectTransform _cornerMapRoot;
     private RectTransform _cornerMapViewport;
     private RectTransform _cornerPlayerDot;
+    private RectTransform _cornerObjective;
+    private readonly RectTransform[] _cornerDashes = new RectTransform[10];
+    private TMP_Text _cornerObjectiveLabel;
+    private static TMP_FontAsset _resolvedFont;
     private int _headingSector = -1;
     private float _mapRotationDegrees;
     private Transform _objectiveTarget;
@@ -110,21 +114,29 @@ public class MapUI : MonoBehaviour
 
     private void Awake()
     {
-        if (player == null)
+        try
         {
-            CharacterController controller = FindAnyObjectByType<CharacterController>();
-            if (controller != null)
-                player = controller.transform;
-        }
+            if (player == null)
+            {
+                CharacterController controller = FindAnyObjectByType<CharacterController>();
+                if (controller != null)
+                    player = controller.transform;
+            }
 
-        if (headingCamera == null)
+            if (headingCamera == null)
+            {
+                Camera mainCamera = Camera.main;
+                if (mainCamera != null) headingCamera = mainCamera.transform;
+                else if (player != null) headingCamera = player;
+            }
+
+            BuildMap();
+        }
+        catch (Exception exception)
         {
-            Camera mainCamera = Camera.main;
-            if (mainCamera != null) headingCamera = mainCamera.transform;
-            else if (player != null) headingCamera = player;
+            // A UI construction failure must never prevent the rest of the scene from running.
+            SafeLogError("MapUI.Awake could not finish building the map: " + exception);
         }
-
-        BuildMap();
     }
 
     private void OnDestroy()
@@ -182,12 +194,18 @@ public class MapUI : MonoBehaviour
             known = known
         };
         _registeredMarkers.Add(marker);
-        if (_built && _registeredMarkers.Count > _markerPool.Length)
+        if (!_built)
+            return;
+
+        int index = _registeredMarkers.Count - 1;
+        if (_markerPool == null)
+            return;
+        if (index >= _markerPool.Length)
             Array.Resize(ref _markerPool, _registeredMarkers.Count);
-        if (_built && _markerPool[_registeredMarkers.Count - 1] == null)
-            _markerPool[_registeredMarkers.Count - 1] = CreateMarkerVisual(_registeredMarkers.Count - 1);
-        if (_built)
-            _markerPool[_registeredMarkers.Count - 1].displayLabel = ShortenLabel(label);
+        if (_markerPool[index] == null && _mapContent != null)
+            _markerPool[index] = CreateMarkerVisual(index);
+        if (_markerPool[index] != null)
+            _markerPool[index].displayLabel = ShortenLabel(label);
     }
 
     public void SetMapObjective(Transform target, string label)
@@ -364,20 +382,56 @@ public class MapUI : MonoBehaviour
             return;
 
         _built = true;
-        BuildViewport();
-        BuildMapFrame();
-        BuildCornerMap();
-        BuildRouteDashes();
-        BuildPlayerSymbol();
-        BuildObjectiveSymbol();
-        BuildMarkerPool();
-        RegisterSerializedMarkers();
-        if (GameStateManager.Instance != null && GameStateManager.Instance.CurrentAct >= 5)
-            RevealMarker("Rawlins");
+        // Each stage is isolated: one broken map part must not stop the objective,
+        // player marker, route, or corner map from being created.
+        RunBuildStep("Map viewport", BuildViewport);
+        RunBuildStep("Map frame", BuildMapFrame);
+        RunBuildStep("Corner map", BuildCornerMap);
+        RunBuildStep("Route dashes", BuildRouteDashes);
+        RunBuildStep("Player symbol", BuildPlayerSymbol);
+        RunBuildStep("Objective symbol", BuildObjectiveSymbol);
+        RunBuildStep("Marker pool", BuildMarkerPool);
+        RunBuildStep("Serialized markers", RegisterSerializedMarkers);
+        RunBuildStep("Act 5 marker reveal", () =>
+        {
+            if (GameStateManager.Instance != null && GameStateManager.Instance.CurrentAct >= 5)
+                RevealMarker("Rawlins");
+        });
         _zoom = GetDefaultZoom();
-        UpdateWholeIslandButton();
-        UpdateScaleBar(true);
-        UpdateMapView();
+        RunBuildStep("Whole-island button", UpdateWholeIslandButton);
+        RunBuildStep("Scale bar", () => UpdateScaleBar(true));
+        RunBuildStep("Objective visibility", ApplyObjectiveVisibility);
+        RunBuildStep("Initial map view", UpdateMapView);
+    }
+
+    private static void RunBuildStep(string stepName, Action step)
+    {
+        if (step == null)
+            return;
+        try
+        {
+            step();
+        }
+        catch (Exception exception)
+        {
+            SafeLogError("MapUI: build step '" + stepName + "' failed: " + exception);
+        }
+    }
+
+    private static void SafeLogError(string message)
+    {
+#if UNITY_EDITOR
+        Debug.LogError(message);
+#else
+        Debug.LogWarning(message);
+#endif
+    }
+
+    private void ApplyObjectiveVisibility()
+    {
+        SetActive(_objectiveRoot, _objectiveIsSet);
+        SetActive(_objectiveLabel != null ? _objectiveLabel.gameObject : null, _objectiveIsSet);
+        SetActiveDashes(_objectiveIsSet);
     }
 
     private void BuildCornerMap()
@@ -387,7 +441,9 @@ public class MapUI : MonoBehaviour
 
         Transform uiRoot = panel != null && panel.transform.parent != null
             ? panel.transform.parent
-            : mapArea.parent;
+            : mapArea != null ? mapArea.parent : null;
+        if (uiRoot == null)
+            uiRoot = mapArea;
         var rootObject = new GameObject("CornerIslandMap", typeof(RectTransform), typeof(Image), typeof(Outline));
         rootObject.transform.SetParent(uiRoot, false);
         _cornerMapRoot = rootObject.GetComponent<RectTransform>();
@@ -442,6 +498,50 @@ public class MapUI : MonoBehaviour
         dotFill.SetShape(MapSymbolShape.Circle);
         dotFill.color = new Color(0.08f, 0.4f, 0.9f, 1f);
         dotFill.raycastTarget = false;
+
+        // Yellow objective marker and dashed player-to-objective line on the corner map.
+        for (int i = 0; i < _cornerDashes.Length; i++)
+        {
+            var dashObject = new GameObject("CornerRouteDash_" + i, typeof(RectTransform), typeof(Image));
+            dashObject.transform.SetParent(_cornerMapViewport, false);
+            RectTransform dashRect = dashObject.GetComponent<RectTransform>();
+            dashRect.anchorMin = dashRect.anchorMax = new Vector2(0.5f, 0.5f);
+            dashRect.pivot = new Vector2(0.5f, 0.5f);
+            dashRect.sizeDelta = new Vector2(8f, 2f);
+            Image dashImage = dashObject.GetComponent<Image>();
+            dashImage.color = new Color(0.94f, 0.67f, 0.12f, 0.95f);
+            dashImage.raycastTarget = false;
+            dashObject.SetActive(false);
+            _cornerDashes[i] = dashRect;
+        }
+
+        var objectiveObject = new GameObject("CornerObjective", typeof(RectTransform));
+        objectiveObject.transform.SetParent(_cornerMapViewport, false);
+        _cornerObjective = objectiveObject.GetComponent<RectTransform>();
+        _cornerObjective.anchorMin = _cornerObjective.anchorMax = new Vector2(0.5f, 0.5f);
+        _cornerObjective.pivot = new Vector2(0.5f, 0.5f);
+        _cornerObjective.sizeDelta = new Vector2(16f, 16f);
+        MapSymbolGraphic objectiveDiamond = objectiveObject.AddComponent<MapSymbolGraphic>();
+        objectiveDiamond.SetShape(MapSymbolShape.Diamond);
+        objectiveDiamond.color = new Color(0.98f, 0.72f, 0.13f, 1f);
+        objectiveDiamond.raycastTarget = false;
+        objectiveObject.SetActive(false);
+
+        _cornerObjectiveLabel = CreateText("CornerObjectiveLabel", _cornerMapRoot, "", 11f,
+            new Color(0.2f, 0.13f, 0.07f), TextAlignmentOptions.Center);
+        if (_cornerObjectiveLabel != null)
+        {
+            _cornerObjectiveLabel.fontStyle = FontStyles.Bold;
+            ApplyOutlineSafe(_cornerObjectiveLabel, 0.12f, new Color(0.2f, 0.13f, 0.07f));
+            RectTransform labelRect = _cornerObjectiveLabel.rectTransform;
+            labelRect.anchorMin = new Vector2(0f, 0f);
+            labelRect.anchorMax = new Vector2(1f, 0f);
+            labelRect.pivot = new Vector2(0.5f, 0f);
+            labelRect.anchoredPosition = new Vector2(0f, 8f);
+            labelRect.sizeDelta = new Vector2(0f, 16f);
+            _cornerObjectiveLabel.gameObject.SetActive(false);
+        }
+
         rootObject.SetActive(false);
     }
 
@@ -469,7 +569,53 @@ public class MapUI : MonoBehaviour
         Vector2 size = _cornerMapViewport.rect.size;
         if (size.x <= 0f || size.y <= 0f)
             size = _cornerMapRoot.sizeDelta - Vector2.one * 14f;
-        _cornerPlayerDot.anchoredPosition = new Vector2((nx - 0.5f) * size.x, (nz - 0.5f) * size.y);
+        Vector2 playerLocal = new Vector2((nx - 0.5f) * size.x, (nz - 0.5f) * size.y);
+        _cornerPlayerDot.anchoredPosition = playerLocal;
+
+        bool hasObjective = _objectiveIsSet;
+        Vector3 objectiveWorld = _objectiveTarget != null ? _objectiveTarget.position : _objectivePosition;
+        if (_objectiveTarget != null)
+            _objectivePosition = objectiveWorld;
+
+        Vector2 objectiveLocal = playerLocal;
+        if (hasObjective)
+        {
+            float ox = Mathf.Clamp01((objectiveWorld.x - worldMin.x) / width);
+            float oz = Mathf.Clamp01((objectiveWorld.z - worldMin.y) / depth);
+            objectiveLocal = new Vector2((ox - 0.5f) * size.x, (oz - 0.5f) * size.y);
+            if (_cornerObjective != null)
+                _cornerObjective.anchoredPosition = objectiveLocal;
+        }
+
+        SetActive(_cornerObjective, hasObjective);
+        SetActive(_cornerObjectiveLabel != null ? _cornerObjectiveLabel.gameObject : null, hasObjective);
+        if (_cornerObjectiveLabel != null && hasObjective)
+            _cornerObjectiveLabel.text = "NEXT: " + _objectiveName;
+        UpdateCornerDashes(playerLocal, objectiveLocal, hasObjective);
+    }
+
+    private void UpdateCornerDashes(Vector2 from, Vector2 to, bool visible)
+    {
+        float distance = Vector2.Distance(from, to);
+        bool show = visible && distance > 8f;
+        float angle = distance > 0.01f
+            ? Mathf.Atan2(to.y - from.y, to.x - from.x) * Mathf.Rad2Deg
+            : 0f;
+        int count = _cornerDashes.Length;
+
+        for (int i = 0; i < count; i++)
+        {
+            RectTransform dash = _cornerDashes[i];
+            bool dashVisible = show && i % 2 == 0;
+            SetActive(dash, dashVisible);
+            if (!dashVisible || dash == null)
+                continue;
+
+            float t = (i + 0.5f) / count;
+            dash.anchoredPosition = Vector2.Lerp(from, to, t);
+            dash.sizeDelta = new Vector2(Mathf.Clamp(distance / count * 0.55f, 3f, 12f), 2f);
+            dash.localRotation = Quaternion.Euler(0f, 0f, angle);
+        }
     }
 
     private void BuildViewport()
@@ -525,12 +671,23 @@ public class MapUI : MonoBehaviour
 
     private void BuildMapFrame()
     {
+        RunBuildStep("Map title", BuildMapTitle);
+        RunBuildStep("Compass rose", BuildCompassRose);
+        RunBuildStep("Scale bar frame", BuildScaleBarFrame);
+        RunBuildStep("Map legend", BuildMapLegend);
+        RunBuildStep("Whole-island button", BuildWholeIslandButton);
+        RunBuildStep("Next-objective label", BuildNextObjectiveLabel);
+    }
+
+    private void BuildMapTitle()
+    {
         TMP_Text title = panel != null ? panel.transform.Find("MapTitle")?.GetComponent<TMP_Text>() : null;
         if (title != null)
             title.text = "ISLAND FIELD MAP";
+    }
 
-        BuildCompassRose();
-
+    private void BuildScaleBarFrame()
+    {
         _scaleBar = CreateRect("ScaleBar", mapArea, new Vector2(0.06f, 0.055f), new Vector2(0f, 0f), new Vector2(120f, 4f));
         Image scaleImage = _scaleBar.gameObject.AddComponent<Image>();
         scaleImage.color = new Color(0.24f, 0.18f, 0.12f, 0.95f);
@@ -540,7 +697,10 @@ public class MapUI : MonoBehaviour
         _scaleLabel.rectTransform.pivot = new Vector2(0f, 0f);
         _scaleLabel.rectTransform.anchoredPosition = new Vector2(0f, 8f);
         _scaleLabel.rectTransform.sizeDelta = new Vector2(130f, 22f);
+    }
 
+    private void BuildMapLegend()
+    {
         var legend = CreateText("MapLegend", panel != null ? panel.transform : mapArea,
             "<color=#397bb4>▲</color> YOU     <color=#d5a52d>◆</color> NEXT     <color=#b53b32>◆</color> DANGER",
             17f, new Color(0.26f, 0.2f, 0.13f), TextAlignmentOptions.Center);
@@ -549,7 +709,10 @@ public class MapUI : MonoBehaviour
         legend.rectTransform.pivot = new Vector2(0.5f, 0.5f);
         legend.rectTransform.anchoredPosition = new Vector2(0f, 4f);
         legend.rectTransform.sizeDelta = new Vector2(580f, 34f);
+    }
 
+    private void BuildWholeIslandButton()
+    {
         var buttonObject = new GameObject("WholeIslandButton", typeof(RectTransform), typeof(Image), typeof(Button));
         buttonObject.transform.SetParent(mapArea, false);
         RectTransform buttonRect = buttonObject.GetComponent<RectTransform>();
@@ -564,7 +727,10 @@ public class MapUI : MonoBehaviour
         _wholeIslandButton.onClick.AddListener(ToggleWholeIsland);
         _wholeIslandButtonLabel = CreateText("Text", buttonObject.transform, "WHOLE ISLAND", 13f, Color.white, TextAlignmentOptions.Center);
         Stretch(_wholeIslandButtonLabel.rectTransform, 4f);
+    }
 
+    private void BuildNextObjectiveLabel()
+    {
         _objectiveLabel = CreateText("NextObjectiveLabel", mapArea, "", 14f, new Color(0.40f, 0.29f, 0.08f), TextAlignmentOptions.Center);
         _objectiveLabel.fontStyle = FontStyles.Bold;
         _objectiveLabel.rectTransform.anchorMin = _objectiveLabel.rectTransform.anchorMax = new Vector2(0.5f, 0.96f);
@@ -602,14 +768,16 @@ public class MapUI : MonoBehaviour
 
     private void AddCompassTipLabel(string value, Vector2 anchor, Vector2 offset)
     {
+        if (_compassRoot == null)
+            return;
+
         TMP_Text label = CreateText("Compass" + value, _compassRoot, value, 11f,
             mapConfig != null ? mapConfig.CardinalLabel : new Color(0.25f, 0.17f, 0.1f), TextAlignmentOptions.Center);
+        if (label == null)
+            return;
+
         label.fontStyle = FontStyles.Bold;
-        // Force TMP to initialize its text info before setting outline width, otherwise
-        // SetOutlineThickness throws a NullReferenceException on a newly created component.
-        label.ForceMeshUpdate();
-        label.outlineWidth = 0.2f;
-        label.outlineColor = mapConfig != null ? mapConfig.LabelOutline : Color.black;
+        ApplyOutlineSafe(label, 0.2f, mapConfig != null ? mapConfig.LabelOutline : Color.black);
         RectTransform rect = label.rectTransform;
         rect.anchorMin = rect.anchorMax = anchor;
         rect.pivot = new Vector2(0.5f, 0.5f);
@@ -727,13 +895,12 @@ public class MapUI : MonoBehaviour
 
         TMP_Text label = CreateText("Label", labelBackground.transform, "", 14f,
             new Color(0.24f, 0.19f, 0.13f, 1f), TextAlignmentOptions.Center);
-        label.fontStyle = FontStyles.Bold;
-        // Force TMP to initialize its text info before setting outline width, otherwise
-        // SetOutlineThickness throws a NullReferenceException on a newly created component.
-        label.ForceMeshUpdate();
-        label.outlineWidth = 0.16f;
-        label.outlineColor = new Color(0.08f, 0.06f, 0.04f, 1f);
-        Stretch(label.rectTransform, 3f);
+        if (label != null)
+        {
+            label.fontStyle = FontStyles.Bold;
+            ApplyOutlineSafe(label, 0.16f, new Color(0.08f, 0.06f, 0.04f, 1f));
+            Stretch(label.rectTransform, 3f);
+        }
 
         var visual = new MarkerVisual
         {
@@ -751,7 +918,7 @@ public class MapUI : MonoBehaviour
 
     private void RegisterSerializedMarkers()
     {
-        if (markers == null)
+        if (markers == null || _markerPool == null || _mapContent == null)
             return;
 
         for (int i = 0; i < markers.Length; i++)
@@ -761,7 +928,14 @@ public class MapUI : MonoBehaviour
                 continue;
             if (string.IsNullOrEmpty(marker.label))
                 marker.label = "Place";
-            _markerPool[_registeredMarkers.Count].displayLabel = ShortenLabel(marker.label);
+
+            int index = _registeredMarkers.Count;
+            if (index >= _markerPool.Length)
+                Array.Resize(ref _markerPool, index + 1);
+            if (_markerPool[index] == null)
+                _markerPool[index] = CreateMarkerVisual(index);
+            if (_markerPool[index] != null)
+                _markerPool[index].displayLabel = ShortenLabel(marker.label);
             _registeredMarkers.Add(marker);
         }
     }
@@ -798,7 +972,7 @@ public class MapUI : MonoBehaviour
         _mapContent.anchoredPosition = translation;
 
         Vector3 inverseZoom = Vector3.one / _zoom;
-        if (player != null)
+        if (player != null && _playerRoot != null)
         {
             SetActive(_playerRoot.gameObject, true);
             _playerRoot.anchoredPosition = playerPosition;
@@ -807,32 +981,39 @@ public class MapUI : MonoBehaviour
         }
         else
         {
-            SetActive(_playerRoot.gameObject, false);
+            SetActive(_playerRoot != null ? _playerRoot.gameObject : null, false);
         }
 
-        for (int i = 0; i < _registeredMarkers.Count; i++)
+        if (_markerPool != null)
         {
-            MapMarker marker = _registeredMarkers[i];
-            MarkerVisual visual = _markerPool[i];
-            bool visible = marker.worldTarget != null && !marker.startHidden
-                && (marker.kind != MarkerKind.Danger || marker.known);
-            SetActive(visual.root.gameObject, visible);
-            if (!visible)
-                continue;
+            for (int i = 0; i < _registeredMarkers.Count && i < _markerPool.Length; i++)
+            {
+                MapMarker marker = _registeredMarkers[i];
+                MarkerVisual visual = _markerPool[i];
+                if (marker == null || visual == null || visual.root == null)
+                    continue;
+                bool visible = marker.worldTarget != null && !marker.startHidden
+                    && (marker.kind != MarkerKind.Danger || marker.known);
+                SetActive(visual.root.gameObject, visible);
+                if (!visible)
+                    continue;
 
-            visual.mapPosition = WorldToMapLocal(marker.worldTarget.position);
-            visual.root.anchoredPosition = visual.mapPosition;
-            visual.root.localScale = inverseZoom;
-            if (visual.label.text != visual.displayLabel)
-                visual.label.text = visual.displayLabel;
-            Color fillColor = marker.kind == MarkerKind.Danger
-                ? new Color(0.74f, 0.19f, 0.15f, 1f)
-                : new Color(0.42f, 0.34f, 0.23f, 1f);
-            if (visual.fill.color != fillColor)
-                visual.fill.color = fillColor;
+                visual.mapPosition = WorldToMapLocal(marker.worldTarget.position);
+                visual.root.anchoredPosition = visual.mapPosition;
+                visual.root.localScale = inverseZoom;
+                if (visual.label != null && visual.label.text != visual.displayLabel)
+                    visual.label.text = visual.displayLabel;
+                Color fillColor = marker.kind == MarkerKind.Danger
+                    ? new Color(0.74f, 0.19f, 0.15f, 1f)
+                    : new Color(0.42f, 0.34f, 0.23f, 1f);
+                if (visual.fill != null && visual.fill.color != fillColor)
+                    visual.fill.color = fillColor;
+            }
         }
 
-        if (_objectiveIsSet)
+        SetActive(_objectiveRoot, _objectiveIsSet);
+        SetActive(_objectiveLabel != null ? _objectiveLabel.gameObject : null, _objectiveIsSet);
+        if (_objectiveIsSet && _objectiveRoot != null)
         {
             if (_objectiveTarget != null)
                 _objectivePosition = _objectiveTarget.position;
@@ -841,6 +1022,10 @@ public class MapUI : MonoBehaviour
             _objectiveRoot.localScale = inverseZoom;
             if (player != null)
                 UpdateDashedRoute(playerPosition, objectiveMapPosition, inverseZoom);
+        }
+        else
+        {
+            SetActiveDashes(false);
         }
 
         ResolveLabelCollisions();
@@ -894,10 +1079,15 @@ public class MapUI : MonoBehaviour
 
     private void ResolveLabelCollisions()
     {
-        for (int i = 0; i < _registeredMarkers.Count; i++)
+        if (_markerPool == null)
+            return;
+
+        for (int i = 0; i < _registeredMarkers.Count && i < _markerPool.Length; i++)
         {
             MapMarker marker = _registeredMarkers[i];
             MarkerVisual visual = _markerPool[i];
+            if (marker == null || visual == null || visual.root == null)
+                continue;
             bool visible = marker.worldTarget != null && !marker.startHidden
                 && (marker.kind != MarkerKind.Danger || marker.known);
             if (!visible)
@@ -907,15 +1097,20 @@ public class MapUI : MonoBehaviour
             for (int j = 0; j < i; j++)
             {
                 MapMarker earlier = _registeredMarkers[j];
+                MarkerVisual earlierVisual = _markerPool[j];
+                if (earlier == null || earlierVisual == null)
+                    continue;
                 bool earlierVisible = earlier.worldTarget != null && !earlier.startHidden
                     && (earlier.kind != MarkerKind.Danger || earlier.known);
-                if (earlierVisible && Vector2.Distance(visual.mapPosition, _markerPool[j].mapPosition) < 72f)
+                if (earlierVisible && Vector2.Distance(visual.mapPosition, earlierVisual.mapPosition) < 72f)
                     overlapCount++;
             }
 
             bool showLabel = overlapCount < 2;
             SetActive(visual.labelBackground, showLabel);
             RectTransform labelRect = visual.labelRect;
+            if (labelRect == null)
+                continue;
             labelRect.anchoredPosition = new Vector2(0f, 8f + overlapCount * 25f);
             if (overlapCount == 1)
                 labelRect.anchoredPosition += new Vector2((i % 2 == 0) ? -25f : 25f, 0f);
@@ -972,6 +1167,8 @@ public class MapUI : MonoBehaviour
         _objectiveName = ShortenLabel(string.IsNullOrWhiteSpace(label) ? "NEXT" : label);
         if (_objectiveLabel != null)
             _objectiveLabel.text = "NEXT: " + _objectiveName;
+        if (_cornerObjectiveLabel != null)
+            _cornerObjectiveLabel.text = "NEXT: " + _objectiveName;
     }
 
     private void SetActiveDashes(bool active)
@@ -1057,17 +1254,94 @@ public class MapUI : MonoBehaviour
 
     private TMP_Text CreateText(string objectName, Transform parent, string value, float fontSize, Color color, TextAlignmentOptions alignment)
     {
+        if (parent == null)
+        {
+            SafeLogError("MapUI: cannot create label '" + objectName + "' without a parent transform.");
+            return null;
+        }
+
         var go = new GameObject(objectName, typeof(RectTransform));
         go.transform.SetParent(parent, false);
         var text = go.AddComponent<TextMeshProUGUI>();
-        if (TMP_Settings.defaultFontAsset != null)
-            text.font = TMP_Settings.defaultFontAsset;
+        TMP_FontAsset font = ResolveFont();
+        if (font != null)
+            text.font = font;
         text.text = value;
         text.fontSize = fontSize;
         text.color = color;
         text.alignment = alignment;
         text.raycastTarget = false;
         return text;
+    }
+
+    private static TMP_FontAsset ResolveFont()
+    {
+        if (_resolvedFont != null)
+            return _resolvedFont;
+
+        _resolvedFont = TMP_Settings.defaultFontAsset;
+        if (_resolvedFont == null)
+            _resolvedFont = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
+        if (_resolvedFont == null)
+        {
+            TMP_FontAsset[] fonts = Resources.FindObjectsOfTypeAll<TMP_FontAsset>();
+            for (int i = 0; i < fonts.Length; i++)
+            {
+                if (fonts[i] != null)
+                {
+                    _resolvedFont = fonts[i];
+                    break;
+                }
+            }
+        }
+
+        return _resolvedFont;
+    }
+
+    private static void ApplyOutlineSafe(TMP_Text label, float width, Color color)
+    {
+        if (label == null)
+            return;
+
+        try
+        {
+            if (label.font == null)
+                label.font = ResolveFont();
+            if (label.font == null)
+            {
+                AddFallbackShadow(label, color);
+                return;
+            }
+
+            // TMP throws from set_outlineWidth when the font material is not ready yet.
+            // Only touch the property when there is a real material to modify.
+            Material material = label.fontMaterial;
+            if (material == null)
+            {
+                AddFallbackShadow(label, color);
+                return;
+            }
+
+            label.ForceMeshUpdate();
+            label.outlineWidth = width;
+            label.outlineColor = color;
+        }
+        catch (Exception exception)
+        {
+            SafeLogError("MapUI: outline unavailable for '" + label.name + "': " + exception.Message);
+            AddFallbackShadow(label, color);
+        }
+    }
+
+    private static void AddFallbackShadow(TMP_Text label, Color color)
+    {
+        if (label == null || label.GetComponent<Shadow>() != null)
+            return;
+
+        Shadow shadow = label.gameObject.AddComponent<Shadow>();
+        shadow.effectColor = new Color(color.r, color.g, color.b, 0.55f);
+        shadow.effectDistance = new Vector2(1f, -1f);
+        shadow.useGraphicAlpha = true;
     }
 
     private RectTransform CreateRect(string objectName, Transform parent, Vector2 anchor, Vector2 position, Vector2 size)

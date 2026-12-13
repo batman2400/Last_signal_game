@@ -179,11 +179,19 @@ public sealed class ObjectiveArrowIndicator : MonoBehaviour
             _distanceText.font = font;
         }
 
-        _arrowText.outlineWidth = 0.18f;
-        _arrowText.outlineColor = Color.black;
-        _titleText.outlineWidth = 0.18f;
-        _titleText.outlineColor = Color.black;
-        _distanceText.outlineWidth = 0.18f;
-        _distanceText.outlineColor = Color.black;
+        ApplyOutline(_arrowText, 0.18f);
+        ApplyOutline(_titleText, 0.18f);
+        ApplyOutline(_distanceText, 0.18f);
+    }
+
+    private static void ApplyOutline(TMP_Text label, float width)
+    {
+        if (label == null || label.font == null)
+            return;
+        // TMP throws from set_outlineWidth when the font material is not ready yet.
+        if (label.fontMaterial == null)
+            return;
+        label.outlineWidth = width;
+        label.outlineColor = Color.black;
     }
 }

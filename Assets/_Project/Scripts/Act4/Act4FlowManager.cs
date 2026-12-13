@@ -54,6 +54,10 @@ public class Act4FlowManager : MonoBehaviour
         Instance != null && Instance.map != null && Instance.map.IsOpen;
 
     private Phase _phase = Phase.GearUpArmory;
+    private readonly object _pauseKey = new object();
+    private readonly object _endingKey = new object();
+    private readonly object _completeKey = new object();
+    private readonly object _lookKey = new object();
     private bool _paused;
     private bool _complete;
     private bool _ending;
@@ -114,7 +118,7 @@ public class Act4FlowManager : MonoBehaviour
 
     private void Start()
     {
-        Time.timeScale = 1f;
+        UIInputState.ResetForScene(inputs);
         if (pausePanel != null) pausePanel.SetActive(false);
         if (deathPanel != null) deathPanel.SetActive(false);
         if (winPanel != null) winPanel.SetActive(false);
@@ -132,7 +136,6 @@ public class Act4FlowManager : MonoBehaviour
             compass.EnableCompass();
 
         UpdateArmoryObjective();
-        SetLookEnabled(true);
     }
 
     private void Update()
@@ -143,12 +146,8 @@ public class Act4FlowManager : MonoBehaviour
 
         if (_complete)
         {
-            if (map != null && map.IsOpen)
-            {
-                if (keyboard.escapeKey.wasPressedThisFrame)
-                    map.Close();
+            if (keyboard.escapeKey.wasPressedThisFrame && UIInputState.TryCloseTop())
                 return;
-            }
 
             if (keyboard.rKey.wasPressedThisFrame)
                 RestartAct();
@@ -159,49 +158,35 @@ public class Act4FlowManager : MonoBehaviour
             return;
         }
 
+        if (cutscene != null && cutscene.IsPlaying)
+            return;
+
+        if (keyboard.escapeKey.wasPressedThisFrame)
+        {
+            if (UIInputState.TryCloseTop())
+                return;
+
+            TogglePause();
+            return;
+        }
+
         if (_paused)
         {
             if (keyboard.rKey.wasPressedThisFrame)
                 RestartAct();
             else if (keyboard.qKey.wasPressedThisFrame)
                 QuitGame();
-            else if (keyboard.escapeKey.wasPressedThisFrame)
-                TogglePause();
             return;
-        }
-
-        if (cutscene != null && cutscene.IsPlaying)
-            return;
-
-        if (keyboard.escapeKey.wasPressedThisFrame)
-        {
-            if (map != null && map.IsOpen)
-            {
-                map.Close();
-                return;
-            }
-
-            TogglePause();
         }
     }
 
     public void SetLookEnabled(bool enabled)
     {
         bool allow = enabled && !_paused && !_complete && !_ending && (cutscene == null || !cutscene.IsPlaying);
-        if (inputs != null)
-        {
-            inputs.cursorInputForLook = allow;
-            if (!allow)
-            {
-                inputs.look = Vector2.zero;
-                inputs.move = Vector2.zero;
-                inputs.jump = false;
-                inputs.sprint = false;
-            }
-        }
-
-        Cursor.lockState = allow ? CursorLockMode.Locked : CursorLockMode.None;
-        Cursor.visible = !allow;
+        if (allow)
+            UIInputState.Pop(_lookKey);
+        else
+            UIInputState.Push(_lookKey, null, pauseTime: false, dismissible: false);
     }
 
     public void ShowSubtitle(string line)
@@ -366,12 +351,11 @@ public class Act4FlowManager : MonoBehaviour
         if (pausePanel != null)
             pausePanel.SetActive(false);
 
-        Time.timeScale = 0f;
+        UIInputState.Push(_completeKey, null, pauseTime: true, dismissible: false);
         if (winPanel != null)
             winPanel.SetActive(true);
         if (winHint != null)
             winHint.text = "Rescue Signal Received by the Australian Government\n\nR  Replay Act 4     1  New Game (Act 1)     Q  Quit";
-        SetLookEnabled(false);
 
         if (objectives != null)
         {
@@ -389,12 +373,11 @@ public class Act4FlowManager : MonoBehaviour
 
         _ending = true;
         _paused = false;
-        Time.timeScale = 0f;
+        UIInputState.Push(_endingKey, null, pauseTime: true, dismissible: false);
         if (deathPanel != null)
             deathPanel.SetActive(true);
         if (deathText != null)
             deathText.text = "You Died";
-        SetLookEnabled(false);
 
         if (fpc != null)
             fpc.enabled = false;
@@ -414,8 +397,10 @@ public class Act4FlowManager : MonoBehaviour
         _paused = !_paused;
         if (pausePanel != null)
             pausePanel.SetActive(_paused);
-        Time.timeScale = _paused ? 0f : 1f;
-        SetLookEnabled(!_paused);
+        if (_paused)
+            UIInputState.Push(_pauseKey, TogglePause, pauseTime: true, dismissible: true);
+        else
+            UIInputState.Pop(_pauseKey);
     }
 
     private IEnumerator HideSubtitle(int token)
@@ -435,7 +420,7 @@ public class Act4FlowManager : MonoBehaviour
 
     private void RestartAct()
     {
-        Time.timeScale = 1f;
+        UIInputState.Clear();
         if (GameStateManager.Instance != null)
             GameStateManager.Instance.RestartCurrentAct();
         else
@@ -444,7 +429,7 @@ public class Act4FlowManager : MonoBehaviour
 
     private void StartNewGame()
     {
-        Time.timeScale = 1f;
+        UIInputState.Clear();
         var state = GameStateManager.Instance;
         if (state != null)
         {

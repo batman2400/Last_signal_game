@@ -242,7 +242,7 @@ public class MapUI : MonoBehaviour
         if (sfx != null)
             sfx.PlayPage();
 
-        PushLook(false);
+        UIInputState.Push(this, Close);
         _nextMarkerUpdate = 0f;
         UpdateMapView();
         UpdateCornerMap();
@@ -259,11 +259,12 @@ public class MapUI : MonoBehaviour
         if (panel != null)
             panel.SetActive(false);
 
-        if (!Act1FlowManager.BlocksGameplay
-            && !Act2FlowManager.BlocksGameplay
-            && !Act3FlowManager.BlocksGameplay
-            && !Act4FlowManager.BlocksGameplay)
-            PushLook(true);
+        UIInputState.Pop(this);
+    }
+
+    private void OnDisable()
+    {
+        UIInputState.Pop(this);
     }
 
     public void ToggleWholeIsland()
@@ -329,20 +330,9 @@ public class MapUI : MonoBehaviour
         return Act1FlowManager.BlocksGameplay
             || Act1FlowManager.IsReading
             || Act2FlowManager.BlocksGameplay
+            || Act2IslandFlowManager.BlocksGameplay
             || Act3FlowManager.BlocksMap
             || Act4FlowManager.BlocksMap;
-    }
-
-    private static void PushLook(bool enabled)
-    {
-        if (Act1FlowManager.Instance != null)
-            Act1FlowManager.Instance.SetLookEnabled(enabled);
-        if (Act2FlowManager.Instance != null)
-            Act2FlowManager.Instance.SetLookEnabled(enabled);
-        if (Act3FlowManager.Instance != null)
-            Act3FlowManager.Instance.SetLookEnabled(enabled);
-        if (Act4FlowManager.Instance != null)
-            Act4FlowManager.Instance.SetLookEnabled(enabled);
     }
 
     private void BuildMap()
@@ -586,6 +576,9 @@ public class MapUI : MonoBehaviour
         TMP_Text label = CreateText("Compass" + value, _compassRoot, value, 11f,
             mapConfig != null ? mapConfig.CardinalLabel : new Color(0.25f, 0.17f, 0.1f), TextAlignmentOptions.Center);
         label.fontStyle = FontStyles.Bold;
+        // Force TMP to initialize its text info before setting outline width, otherwise
+        // SetOutlineThickness throws a NullReferenceException on a newly created component.
+        label.ForceMeshUpdate();
         label.outlineWidth = 0.2f;
         label.outlineColor = mapConfig != null ? mapConfig.LabelOutline : Color.black;
         RectTransform rect = label.rectTransform;
@@ -706,6 +699,9 @@ public class MapUI : MonoBehaviour
         TMP_Text label = CreateText("Label", labelBackground.transform, "", 14f,
             new Color(0.24f, 0.19f, 0.13f, 1f), TextAlignmentOptions.Center);
         label.fontStyle = FontStyles.Bold;
+        // Force TMP to initialize its text info before setting outline width, otherwise
+        // SetOutlineThickness throws a NullReferenceException on a newly created component.
+        label.ForceMeshUpdate();
         label.outlineWidth = 0.16f;
         label.outlineColor = new Color(0.08f, 0.06f, 0.04f, 1f);
         Stretch(label.rectTransform, 3f);

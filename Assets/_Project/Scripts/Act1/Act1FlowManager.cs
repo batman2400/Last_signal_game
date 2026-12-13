@@ -54,6 +54,9 @@ public class Act1FlowManager : MonoBehaviour
     private Transform _act2MapTarget;
     private SupplyCrate _supplyCrate;
     private bool _arrivedAtRangePost;
+    private readonly object _pauseKey = new object();
+    private readonly object _endingKey = new object();
+    private readonly object _lookKey = new object();
 
     private void Awake()
     {
@@ -114,7 +117,7 @@ public class Act1FlowManager : MonoBehaviour
 
     private void Start()
     {
-        Time.timeScale = 1f;
+        UIInputState.ResetForScene(inputs);
         if (pausePanel != null) pausePanel.SetActive(false);
         if (deathPanel != null) deathPanel.SetActive(false);
         if (trapPanel != null) trapPanel.SetActive(false);
@@ -126,7 +129,6 @@ public class Act1FlowManager : MonoBehaviour
         SetupRangePostSupplies();
         if (_phase == Phase.Intro)
             ObjectiveBeam.Clear();
-        SetLookEnabled(true);
     }
 
     private void Update()
@@ -148,23 +150,8 @@ public class Act1FlowManager : MonoBehaviour
 
         if (keyboard.escapeKey.wasPressedThisFrame)
         {
-            if (readable != null && readable.IsOpen)
-            {
-                readable.Close();
+            if (UIInputState.TryCloseTop())
                 return;
-            }
-
-            if (map != null && map.IsOpen)
-            {
-                map.Close();
-                return;
-            }
-
-            if (inventory != null && inventory.IsOpen)
-            {
-                inventory.ClosePanel();
-                return;
-            }
 
             TogglePause();
             return;
@@ -182,20 +169,10 @@ public class Act1FlowManager : MonoBehaviour
     public void SetLookEnabled(bool enabled)
     {
         bool allow = enabled && !_paused && !_complete && !_ending;
-        if (inputs != null)
-        {
-            inputs.cursorInputForLook = allow;
-            if (!allow)
-            {
-                inputs.look = Vector2.zero;
-                inputs.move = Vector2.zero;
-                inputs.jump = false;
-                inputs.sprint = false;
-            }
-        }
-
-        Cursor.lockState = allow ? CursorLockMode.Locked : CursorLockMode.None;
-        Cursor.visible = !allow;
+        if (allow)
+            UIInputState.Pop(_lookKey);
+        else
+            UIInputState.Push(_lookKey, null, pauseTime: false, dismissible: false);
     }
 
     public void FailAndReload(string message, bool trap)
@@ -205,8 +182,7 @@ public class Act1FlowManager : MonoBehaviour
 
         _ending = true;
         _paused = false;
-        Time.timeScale = 0f;
-        SetLookEnabled(false);
+        UIInputState.Push(_endingKey, null, pauseTime: true, dismissible: false);
 
         var controller = FindAnyObjectByType<FirstPersonController>();
         if (controller != null)
@@ -241,8 +217,10 @@ public class Act1FlowManager : MonoBehaviour
         if (pausePanel != null)
             pausePanel.SetActive(_paused);
 
-        Time.timeScale = _paused ? 0f : 1f;
-        SetLookEnabled(!_paused);
+        if (_paused)
+            UIInputState.Push(_pauseKey, TogglePause, pauseTime: true, dismissible: true);
+        else
+            UIInputState.Pop(_pauseKey);
     }
 
     private void HandleUnbuckled()
@@ -344,13 +322,13 @@ public class Act1FlowManager : MonoBehaviour
     private IEnumerator ReloadAfter(float seconds)
     {
         yield return new WaitForSecondsRealtime(seconds);
-        Time.timeScale = 1f;
+        UIInputState.Clear();
         SceneManager.LoadScene(SceneManager.GetActiveScene().name);
     }
 
     private void RestartAct()
     {
-        Time.timeScale = 1f;
+        UIInputState.Clear();
         SceneManager.LoadScene(SceneManager.GetActiveScene().name);
     }
 
@@ -367,7 +345,7 @@ public class Act1FlowManager : MonoBehaviour
         }
         else if (Application.CanStreamedLevelBeLoaded(GameStateManager.Act2Scene))
         {
-            Time.timeScale = 1f;
+            UIInputState.Clear();
             SceneManager.LoadScene(GameStateManager.Act2Scene);
             return;
         }

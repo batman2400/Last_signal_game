@@ -49,6 +49,10 @@ public class Act2IslandFlowManager : MonoBehaviour
     private bool _complete;
     private bool _ending;
     private Act2Phase _phase;
+    private readonly object _pauseKey = new object();
+    private readonly object _endingKey = new object();
+    private readonly object _completeKey = new object();
+    private readonly object _lookKey = new object();
 
     private void Awake()
     {
@@ -72,7 +76,7 @@ public class Act2IslandFlowManager : MonoBehaviour
 
     private void Start()
     {
-        Time.timeScale = 1f;
+        UIInputState.ResetForScene(inputs);
         if (pausePanel != null) pausePanel.SetActive(false);
         if (deathPanel != null) deathPanel.SetActive(false);
         if (completePanel != null) completePanel.SetActive(false);
@@ -84,7 +88,6 @@ public class Act2IslandFlowManager : MonoBehaviour
         if (compass != null) compass.EnableCompass();
 
         SetPhase(Act2Phase.Road);
-        SetLookEnabled(true);
     }
 
     private void Update()
@@ -94,12 +97,18 @@ public class Act2IslandFlowManager : MonoBehaviour
 
         if (_complete)
         {
-            if (map != null && map.IsOpen)
-            {
-                if (keyboard.escapeKey.wasPressedThisFrame) { map.Close(); return; }
-            }
+            if (keyboard.escapeKey.wasPressedThisFrame && UIInputState.TryCloseTop())
+                return;
             if (keyboard.rKey.wasPressedThisFrame) RestartAct();
             else if (keyboard.nKey.wasPressedThisFrame) TryAct3();
+            return;
+        }
+
+        if (keyboard.escapeKey.wasPressedThisFrame)
+        {
+            if (UIInputState.TryCloseTop())
+                return;
+            TogglePause();
             return;
         }
 
@@ -107,27 +116,17 @@ public class Act2IslandFlowManager : MonoBehaviour
         {
             if (keyboard.rKey.wasPressedThisFrame) RestartAct();
             else if (keyboard.qKey.wasPressedThisFrame) QuitGame();
-            else if (keyboard.escapeKey.wasPressedThisFrame) TogglePause();
             return;
-        }
-
-        if (keyboard.escapeKey.wasPressedThisFrame)
-        {
-            if (map != null && map.IsOpen) { map.Close(); return; }
-            TogglePause();
         }
     }
 
     public void SetLookEnabled(bool enabled)
     {
         bool allow = enabled && !_paused && !_complete && !_ending;
-        if (inputs != null)
-        {
-            inputs.cursorInputForLook = allow;
-            if (!allow) { inputs.look = Vector2.zero; inputs.move = Vector2.zero; inputs.jump = false; inputs.sprint = false; }
-        }
-        Cursor.lockState = allow ? CursorLockMode.Locked : CursorLockMode.None;
-        Cursor.visible = !allow;
+        if (allow)
+            UIInputState.Pop(_lookKey);
+        else
+            UIInputState.Push(_lookKey, null, pauseTime: false, dismissible: false);
     }
 
     private void SetPhase(Act2Phase phase)
@@ -164,10 +163,10 @@ public class Act2IslandFlowManager : MonoBehaviour
     private void HandleDeath()
     {
         if (_ending || _complete) return;
-        _ending = true; _paused = false; Time.timeScale = 0f;
+        _ending = true; _paused = false;
+        UIInputState.Push(_endingKey, null, pauseTime: true, dismissible: false);
         if (deathPanel != null) deathPanel.SetActive(true);
         if (deathText != null) deathText.text = "You Died";
-        SetLookEnabled(false);
         var controller = FindAnyObjectByType<FirstPersonController>();
         if (controller != null) controller.enabled = false;
         StartCoroutine(ReloadAfter(1.6f));
@@ -188,19 +187,21 @@ public class Act2IslandFlowManager : MonoBehaviour
     {
         _paused = !_paused;
         if (pausePanel != null) pausePanel.SetActive(_paused);
-        Time.timeScale = _paused ? 0f : 1f;
-        SetLookEnabled(!_paused);
+        if (_paused)
+            UIInputState.Push(_pauseKey, TogglePause, pauseTime: true, dismissible: true);
+        else
+            UIInputState.Pop(_pauseKey);
     }
 
     private void CompleteAct()
     {
         if (_ending || _complete) return;
-        _complete = true; _paused = false; Time.timeScale = 0f;
+        _complete = true; _paused = false;
+        UIInputState.Push(_completeKey, null, pauseTime: true, dismissible: false);
         if (pausePanel != null) pausePanel.SetActive(false);
         if (completePanel != null) completePanel.SetActive(true);
         if (map != null && map.IsOpen) map.BringToFront();
         if (completeHint != null) completeHint.text = "R  Replay Act 2\nN  Act 3 (not built yet)\nObjective: Find the boar in the clearing";
-        SetLookEnabled(false);
         if (objectives != null)
             objectives.SetAll("Objective: Act 2 complete", "Status: Crossbow acquired", "Next: Find the boar in the clearing (Act 3)");
         GameStateManager state = GameStateManager.Instance;
@@ -209,7 +210,7 @@ public class Act2IslandFlowManager : MonoBehaviour
 
     private void RestartAct()
     {
-        Time.timeScale = 1f;
+        UIInputState.Clear();
         SceneManager.LoadScene(SceneManager.GetActiveScene().name);
     }
 
@@ -232,7 +233,7 @@ public class Act2IslandFlowManager : MonoBehaviour
     private IEnumerator ReloadAfter(float seconds)
     {
         yield return new WaitForSecondsRealtime(seconds);
-        Time.timeScale = 1f;
+        UIInputState.Clear();
         RestartAct();
     }
 }

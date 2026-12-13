@@ -2400,7 +2400,7 @@ public static class RangePostShelterBuilder
     public const float DoorClearHeight = 2.2f;
 
     public static Transform BuildShelter(Transform post, Vector3 worldPosition, Vector3 approachFrom,
-        IDictionary<string, Material> materials, bool includeTable)
+        IDictionary<string, Material> materials, bool includeTable, bool openFront = false)
     {
         if (post == null || materials == null)
             return null;
@@ -2422,19 +2422,29 @@ public static class RangePostShelterBuilder
         Material wood = materials["Wood"];
         Material bark = materials["Bark"];
 
-        // Keep the flat floor above the sampled terrain and leave 2.8 m under the roof.
+        // Keep the flat floor above sampled terrain. Open-front shelters have at least 3 m overhead clearance.
         BoxSegment(visual, "Floor", new Vector3(0f, 0.1f, 0f), new Vector3(5.5f, 0.2f, 4.5f), wood);
-        BoxSegment(visual, "Roof", new Vector3(0f, 3.1f, 0f), new Vector3(6f, 0.2f, 5f), bark);
+        BoxSegment(visual, "Roof", new Vector3(0f, openFront ? 3.3f : 3.1f, 0f), new Vector3(6f, 0.2f, 5f), bark);
 
-        // Back + side walls; the split front wall leaves a 1.4 m door opening.
-        BoxSegment(visual, "WallBack", new Vector3(0f, 1.55f, 2.15f), new Vector3(5.5f, 2.9f, 0.2f), wood);
-        BoxSegment(visual, "WallLeft", new Vector3(-2.65f, 1.55f, 0f), new Vector3(0.2f, 2.9f, 4.5f), wood);
-        BoxSegment(visual, "WallRight", new Vector3(2.65f, 1.55f, 0f), new Vector3(0.2f, 2.9f, 4.5f), wood);
-        BoxSegment(visual, "WallFrontLeft", new Vector3(-1.675f, 1.55f, -2.15f), new Vector3(1.95f, 2.9f, 0.2f), wood);
-        BoxSegment(visual, "WallFrontRight", new Vector3(1.675f, 1.55f, -2.15f), new Vector3(1.95f, 2.9f, 0.2f), wood);
+        // Keep the back and side walls shared; Range Post 2 omits its front wall entirely.
+        float wallHeight = openFront ? 3.2f : 2.9f;
+        float wallCenter = openFront ? 1.6f : 1.55f;
+        BoxSegment(visual, "WallBack", new Vector3(0f, wallCenter, 2.15f), new Vector3(5.5f, wallHeight, 0.2f), wood);
+        BoxSegment(visual, "WallLeft", new Vector3(-2.65f, wallCenter, 0f), new Vector3(0.2f, wallHeight, 4.5f), wood);
+        BoxSegment(visual, "WallRight", new Vector3(2.65f, wallCenter, 0f), new Vector3(0.2f, wallHeight, 4.5f), wood);
 
-        // Floor top is 0.2 m and the lintel bottom is 2.4 m: a 2.2 m clear opening.
-        BoxSegment(visual, "DoorLintel", new Vector3(0f, 2.55f, -2.15f), new Vector3(DoorWidth, 0.3f, 0.2f), wood);
+        if (!openFront)
+        {
+            BoxSegment(visual, "WallFrontLeft", new Vector3(-1.675f, 1.55f, -2.15f), new Vector3(1.95f, 2.9f, 0.2f), wood);
+            BoxSegment(visual, "WallFrontRight", new Vector3(1.675f, 1.55f, -2.15f), new Vector3(1.95f, 2.9f, 0.2f), wood);
+            // Floor top is 0.2 m and the lintel bottom is 2.4 m: a 2.2 m clear opening.
+            BoxSegment(visual, "DoorLintel", new Vector3(0f, 2.55f, -2.15f), new Vector3(DoorWidth, 0.3f, 0.2f), wood);
+        }
+        else
+        {
+            BoxSegment(visual, "EntryRamp", new Vector3(0f, 0.098f, -2.85f), new Vector3(5.1f, 0.1f, 1.2f), wood);
+            visual.Find("EntryRamp").localRotation = Quaternion.Euler(-5f, 0f, 0f);
+        }
 
         if (includeTable)
             SolidMesh(visual, "Table", new Vector3(-1.4f, 0.75f, 0.8f), new Vector3(1.8f, 0.12f, 0.8f), wood, PrimitiveType.Cube);

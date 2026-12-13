@@ -1153,28 +1153,12 @@ public static class Act1SceneBuilder
         if (oldGuideBeacon != null)
             Object.DestroyImmediate(oldGuideBeacon.gameObject);
 
-        // Orient shelter so local -Z faces the crash/approach direction.
-        Vector3 approach = new Vector3(Crash.x - Guard.x, 0f, Crash.y - Guard.y);
-        if (approach.sqrMagnitude > 0.001f)
-            ctx.RangePost1.rotation = Quaternion.LookRotation(-approach.normalized, Vector3.up);
-
-        // Simple enterable shelter (door opening faces local -Z, toward Crash/approach).
-        // Avoid imported closed-mesh booth colliders that can block entry.
-        SolidMesh(visual, "Floor", new Vector3(0f, 0.1f, 0f), new Vector3(5.5f, 0.2f, 4.5f), ctx.Mat["Wood"], PrimitiveType.Cube);
-        SolidMesh(visual, "Roof", new Vector3(0f, 2.6f, 0f), new Vector3(6f, 0.2f, 5f), ctx.Mat["Bark"], PrimitiveType.Cube);
-        // Back + side walls; front wall split leaves a 1.4m-wide door opening.
-        BoxSegment(visual, "WallBack", new Vector3(0f, 1.3f, 2.15f), new Vector3(5.5f, 2.4f, 0.2f), ctx.Mat["Wood"]);
-        BoxSegment(visual, "WallLeft", new Vector3(-2.65f, 1.3f, 0f), new Vector3(0.2f, 2.4f, 4.5f), ctx.Mat["Wood"]);
-        BoxSegment(visual, "WallRight", new Vector3(2.65f, 1.3f, 0f), new Vector3(0.2f, 2.4f, 4.5f), ctx.Mat["Wood"]);
-        BoxSegment(visual, "WallFrontLeft", new Vector3(-1.675f, 1.3f, -2.15f), new Vector3(1.95f, 2.4f, 0.2f), ctx.Mat["Wood"]);
-        BoxSegment(visual, "WallFrontRight", new Vector3(1.675f, 1.3f, -2.15f), new Vector3(1.95f, 2.4f, 0.2f), ctx.Mat["Wood"]);
-        // Floor top is 0.2m; lintel bottom is 2.4m for a 2.2m clear opening.
-        BoxSegment(visual, "DoorLintel", new Vector3(0f, 2.55f, -2.15f), new Vector3(1.4f, 0.3f, 0.2f), ctx.Mat["Wood"]);
-        // Table moved to side so center doorway/path is clear.
-        SolidMesh(visual, "Table", new Vector3(-1.4f, 0.75f, 0.8f), new Vector3(1.8f, 0.12f, 0.8f), ctx.Mat["Wood"], PrimitiveType.Cube);
+        // Shared with Act 2: 1.4 m doorway, 2.2 m clear opening, solid floor/walls/roof.
+        RangePostShelterBuilder.BuildShelter(ctx.RangePost1,
+            new Vector3(Guard.x, ctx.GuardGround, Guard.y),
+            new Vector3(Crash.x, 0f, Crash.y), ctx.Mat, true);
 
         CreateRangePostBeacon(ctx, ctx.RangePost1);
-
     }
 
     static void CreateRangePostBeacon(Ctx ctx, Transform parent)
@@ -1299,35 +1283,7 @@ public static class Act1SceneBuilder
 
     static Transform CreateRangePostSupplyCrate(Ctx ctx, Transform parent, Vector3 worldPosition)
     {
-        var crate = new GameObject("SupplyCrate");
-        crate.transform.SetParent(parent, true);
-        crate.transform.position = worldPosition;
-
-        var visual = new GameObject("CrateModel").transform;
-        visual.SetParent(crate.transform, false);
-        SolidMesh(visual, "CrateBottom", new Vector3(0f, 0.08f, 0f), new Vector3(0.82f, 0.16f, 0.82f), ctx.Mat["Wood"], PrimitiveType.Cube);
-        SolidMesh(visual, "CrateFront", new Vector3(0f, 0.34f, -0.36f), new Vector3(0.82f, 0.52f, 0.1f), ctx.Mat["Wood"], PrimitiveType.Cube);
-        SolidMesh(visual, "CrateBack", new Vector3(0f, 0.34f, 0.36f), new Vector3(0.82f, 0.52f, 0.1f), ctx.Mat["Wood"], PrimitiveType.Cube);
-        SolidMesh(visual, "CrateLeft", new Vector3(-0.36f, 0.34f, 0f), new Vector3(0.1f, 0.52f, 0.62f), ctx.Mat["Wood"], PrimitiveType.Cube);
-        SolidMesh(visual, "CrateRight", new Vector3(0.36f, 0.34f, 0f), new Vector3(0.1f, 0.52f, 0.62f), ctx.Mat["Wood"], PrimitiveType.Cube);
-        var lidPivot = new GameObject("LidHinge").transform;
-        lidPivot.SetParent(crate.transform, false);
-        lidPivot.localPosition = new Vector3(0f, 0.6f, 0.36f);
-        SolidMesh(lidPivot, "Lid", new Vector3(0f, 0f, -0.36f), new Vector3(0.82f, 0.08f, 0.76f), ctx.Mat["Wood"], PrimitiveType.Cube);
-
-        var collider = crate.AddComponent<BoxCollider>();
-        collider.center = new Vector3(0f, 0.3f, 0f);
-        collider.size = new Vector3(0.82f, 0.62f, 0.82f);
-
-        var contents = new GameObject("Contents").transform;
-        contents.SetParent(crate.transform, false);
-        var interactable = crate.AddComponent<SupplyCrate>();
-        var serialized = new SerializedObject(interactable);
-        serialized.FindProperty("contentsRoot").objectReferenceValue = contents;
-        serialized.FindProperty("lidPivot").objectReferenceValue = lidPivot;
-        serialized.ApplyModifiedPropertiesWithoutUndo();
-        contents.gameObject.SetActive(false);
-        return contents;
+        return RangePostShelterBuilder.CreateSupplyCrate(parent, worldPosition, ctx.Mat);
     }
 
     static void PlaceCraftMaterials(Ctx ctx)
@@ -2445,5 +2401,124 @@ public static class Act1SceneBuilder
                 rend.sharedMaterial = mat;
         }
         return go;
+    }
+}
+
+/// <summary>
+/// Shared editor construction for the enterable range-post shelter and its supply crate.
+/// Both Act 1 and Act 2 call these methods so the two posts cannot drift apart.
+/// </summary>
+public static class RangePostShelterBuilder
+{
+    public const float DoorWidth = 1.4f;
+    public const float DoorClearHeight = 2.2f;
+
+    public static Transform BuildShelter(Transform post, Vector3 worldPosition, Vector3 approachFrom,
+        IDictionary<string, Material> materials, bool includeTable)
+    {
+        if (post == null || materials == null)
+            return null;
+
+        post.position = worldPosition;
+
+        // Local -Z is the doorway; point it back along the player's approach.
+        Vector3 approach = new Vector3(approachFrom.x - worldPosition.x, 0f, approachFrom.z - worldPosition.z);
+        if (approach.sqrMagnitude > 0.001f)
+            post.rotation = Quaternion.LookRotation(-approach.normalized, Vector3.up);
+
+        Transform visual = post.Find("Model_Booth");
+        if (visual == null)
+        {
+            visual = new GameObject("Model_Booth").transform;
+            visual.SetParent(post, false);
+        }
+
+        Material wood = materials["Wood"];
+        Material bark = materials["Bark"];
+
+        // BoxSegment adds a real BoxCollider for the floor and roof, so the shelter is solid.
+        BoxSegment(visual, "Floor", new Vector3(0f, 0.1f, 0f), new Vector3(5.5f, 0.2f, 4.5f), wood);
+        BoxSegment(visual, "Roof", new Vector3(0f, 2.6f, 0f), new Vector3(6f, 0.2f, 5f), bark);
+
+        // Back + side walls; the split front wall leaves a 1.4 m door opening.
+        BoxSegment(visual, "WallBack", new Vector3(0f, 1.3f, 2.15f), new Vector3(5.5f, 2.4f, 0.2f), wood);
+        BoxSegment(visual, "WallLeft", new Vector3(-2.65f, 1.3f, 0f), new Vector3(0.2f, 2.4f, 4.5f), wood);
+        BoxSegment(visual, "WallRight", new Vector3(2.65f, 1.3f, 0f), new Vector3(0.2f, 2.4f, 4.5f), wood);
+        BoxSegment(visual, "WallFrontLeft", new Vector3(-1.675f, 1.3f, -2.15f), new Vector3(1.95f, 2.4f, 0.2f), wood);
+        BoxSegment(visual, "WallFrontRight", new Vector3(1.675f, 1.3f, -2.15f), new Vector3(1.95f, 2.4f, 0.2f), wood);
+
+        // Floor top is 0.2 m and the lintel bottom is 2.4 m: a 2.2 m clear opening.
+        BoxSegment(visual, "DoorLintel", new Vector3(0f, 2.55f, -2.15f), new Vector3(DoorWidth, 0.3f, 0.2f), wood);
+
+        if (includeTable)
+            SolidMesh(visual, "Table", new Vector3(-1.4f, 0.75f, 0.8f), new Vector3(1.8f, 0.12f, 0.8f), wood, PrimitiveType.Cube);
+
+        return visual;
+    }
+
+    public static Transform CreateSupplyCrate(Transform parent, Vector3 worldPosition,
+        IDictionary<string, Material> materials)
+    {
+        if (parent == null || materials == null)
+            return null;
+
+        Material wood = materials["Wood"];
+        var crate = new GameObject("SupplyCrate");
+        crate.transform.SetParent(parent, true);
+        crate.transform.position = worldPosition;
+
+        var visual = new GameObject("CrateModel").transform;
+        visual.SetParent(crate.transform, false);
+        SolidMesh(visual, "CrateBottom", new Vector3(0f, 0.08f, 0f), new Vector3(0.82f, 0.16f, 0.82f), wood, PrimitiveType.Cube);
+        SolidMesh(visual, "CrateFront", new Vector3(0f, 0.34f, -0.36f), new Vector3(0.82f, 0.52f, 0.1f), wood, PrimitiveType.Cube);
+        SolidMesh(visual, "CrateBack", new Vector3(0f, 0.34f, 0.36f), new Vector3(0.82f, 0.52f, 0.1f), wood, PrimitiveType.Cube);
+        SolidMesh(visual, "CrateLeft", new Vector3(-0.36f, 0.34f, 0f), new Vector3(0.1f, 0.52f, 0.62f), wood, PrimitiveType.Cube);
+        SolidMesh(visual, "CrateRight", new Vector3(0.36f, 0.34f, 0f), new Vector3(0.1f, 0.52f, 0.62f), wood, PrimitiveType.Cube);
+
+        var lidPivot = new GameObject("LidHinge").transform;
+        lidPivot.SetParent(crate.transform, false);
+        lidPivot.localPosition = new Vector3(0f, 0.6f, 0.36f);
+        SolidMesh(lidPivot, "Lid", new Vector3(0f, 0f, -0.36f), new Vector3(0.82f, 0.08f, 0.76f), wood, PrimitiveType.Cube);
+
+        var collider = crate.AddComponent<BoxCollider>();
+        collider.center = new Vector3(0f, 0.3f, 0f);
+        collider.size = new Vector3(0.82f, 0.62f, 0.82f);
+
+        var contents = new GameObject("Contents").transform;
+        contents.SetParent(crate.transform, false);
+        var interactable = crate.AddComponent<SupplyCrate>();
+        var serialized = new SerializedObject(interactable);
+        serialized.FindProperty("contentsRoot").objectReferenceValue = contents;
+        serialized.FindProperty("lidPivot").objectReferenceValue = lidPivot;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        contents.gameObject.SetActive(false);
+        return contents;
+    }
+
+    static GameObject SolidMesh(Transform visual, string name, Vector3 localPos, Vector3 localScale,
+        Material mat, PrimitiveType type)
+    {
+        var mesh = GameObject.CreatePrimitive(type);
+        mesh.name = name;
+        mesh.transform.SetParent(visual, false);
+        mesh.transform.localPosition = localPos;
+        mesh.transform.localScale = localScale;
+        Object.DestroyImmediate(mesh.GetComponent<Collider>());
+        var renderer = mesh.GetComponent<Renderer>();
+        renderer.sharedMaterial = mat;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+        return mesh;
+    }
+
+    static void BoxSegment(Transform parent, string name, Vector3 localPos, Vector3 size, Material mat)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = localPos;
+        var visual = new GameObject("Model_Segment").transform;
+        visual.SetParent(go.transform, false);
+        SolidMesh(visual, "Mesh", Vector3.zero, size, mat, PrimitiveType.Cube);
+        var box = go.AddComponent<BoxCollider>();
+        box.size = size;
     }
 }

@@ -98,6 +98,7 @@ public class MapUI : MonoBehaviour
     private bool _read;
     private bool _built;
     private bool _wholeIsland;
+    private bool _cornerMapOpen;
     private float _zoom = 1f;
     private float _nextMarkerUpdate;
     private float _nextCornerMapUpdate;
@@ -227,10 +228,32 @@ public class MapUI : MonoBehaviour
             panel.transform.SetAsLastSibling();
     }
 
+    private bool HasMapAccess()
+    {
+        return _unlocked || (inventory != null && inventory.GetCount(mapItemName) > 0);
+    }
+
+    public void ToggleCornerMap()
+    {
+        if (!HasMapAccess())
+            return;
+
+        _cornerMapOpen = !_cornerMapOpen;
+        if (_cornerMapOpen && sfx != null)
+            sfx.PlayPage();
+
+        UpdateCornerMap();
+
+        if (_cornerMapOpen && !_read)
+        {
+            _read = true;
+            onMapRead?.Invoke();
+        }
+    }
+
     public void Open()
     {
-        bool owned = _unlocked || (inventory != null && inventory.GetCount(mapItemName) > 0);
-        if (!owned)
+        if (!HasMapAccess())
             return;
 
         if (panel != null)
@@ -278,19 +301,19 @@ public class MapUI : MonoBehaviour
 
     private void Update()
     {
-        if (Time.unscaledTime >= _nextCornerMapUpdate)
-        {
-            _nextCornerMapUpdate = Time.unscaledTime + 0.1f;
-            UpdateCornerMap();
-        }
-
         Keyboard keyboard = Keyboard.current;
         if (keyboard != null && keyboard.mKey.wasPressedThisFrame && !MapInputBlocked())
         {
             if (IsOpen)
                 Close();
             else
-                Open();
+                ToggleCornerMap();
+        }
+
+        if (_cornerMapOpen || Time.unscaledTime >= _nextCornerMapUpdate)
+        {
+            _nextCornerMapUpdate = Time.unscaledTime + 0.1f;
+            UpdateCornerMap();
         }
 
         if (!IsOpen)
@@ -427,8 +450,14 @@ public class MapUI : MonoBehaviour
         if (_cornerMapRoot == null)
             return;
 
-        bool hasMap = _unlocked || (inventory != null && inventory.GetCount(mapItemName) > 0);
-        bool visible = hasMap && player != null && !IsOpen && !MapInputBlocked();
+        if (player == null)
+        {
+            CharacterController controller = FindAnyObjectByType<CharacterController>();
+            if (controller != null)
+                player = controller.transform;
+        }
+
+        bool visible = _cornerMapOpen && HasMapAccess() && player != null && !IsOpen && !MapInputBlocked();
         SetActive(_cornerMapRoot.gameObject, visible);
         if (!visible || _cornerMapViewport == null || _cornerPlayerDot == null)
             return;

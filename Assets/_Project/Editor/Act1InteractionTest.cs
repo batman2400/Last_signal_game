@@ -22,6 +22,7 @@ public static class Act1InteractionTest
         int count = 0;
         int act2Count = 0;
         int act2NoCollider = 0;
+        int act2EmptyCrate = 0;
         for (int i = 0; i < roots.Length; i++)
         {
             MonoBehaviour[] behaviours = roots[i].GetComponentsInChildren<MonoBehaviour>(true);
@@ -37,6 +38,7 @@ public static class Act1InteractionTest
                 List<Collider> colliders = GetRelevantColliders(behaviour);
                 List<string> flags = GetFlags(behaviour, colliders, allColliders, spawn);
                 if (isAct2 && flags.Contains("NO COLLIDER")) act2NoCollider++;
+                if (isAct2 && flags.Contains("EMPTY CRATE")) act2EmptyCrate++;
                 string distance = spawn != null
                     ? Vector3.Distance(spawn.position, behaviour.transform.position).ToString("F1") + "m"
                     : "unknown";
@@ -58,7 +60,8 @@ public static class Act1InteractionTest
         }
 
         report.AppendLine("[Act1InteractionTest] Total interactables: " + count);
-        report.AppendLine("[Act2InteractionTest] Act 2 interactables: " + act2Count + " NO_COLLIDER=" + act2NoCollider);
+        report.AppendLine("[Act2InteractionTest] Act 2 interactables: " + act2Count
+            + " NO_COLLIDER=" + act2NoCollider + " EMPTY_CRATE=" + act2EmptyCrate);
         Debug.Log(report.ToString());
     }
 
@@ -110,6 +113,14 @@ public static class Act1InteractionTest
         Collider[] allColliders, Transform spawn)
     {
         var flags = new List<string>();
+
+        if (behaviour is SupplyCrate crate)
+        {
+            PickupItem[] cratePickups = crate.GetComponentsInChildren<PickupItem>(true);
+            if (cratePickups.Length == 0)
+                flags.Add("EMPTY CRATE");
+        }
+
         if (colliders.Count == 0)
             flags.Add("NO COLLIDER");
         else

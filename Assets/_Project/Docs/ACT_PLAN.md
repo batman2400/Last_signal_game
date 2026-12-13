@@ -21,6 +21,13 @@ unpack/optimise** before shipping. Only the crossbow bolt uses its real FBX
 (`Art/Act2/RangePost2/wooden-crate-low-poly-pbr/crossbow-bolt/source/Crossbow Bolt.fbx`).
 The bolt's inventory key stays `Crossbow Bolts`; the pickup prompt shows `Arrows`.
 
+The wrecked tank is still the primitive proxy built by `Act2SceneBuilder.CreateTank`. The
+`Art/Act2/military-tank` asset is **needs unpack/optimise**: `source/military tank.zip`
+contains only `rigging animation.fbx` (6.49 MB, 525 meshes, 167,062 triangles) plus loose
+textures that include a 3840×2160 PNG and a 4000×1900 JPEG. It exceeds the ~30k-triangle
+and 2K-texture budget, so do not import it automatically; unpack, decimate and convert to
+2K textures first.
+
 ## Item names and state
 
 Keep inventory names distinct: `Power Battery`, `Radio Battery`, `Lighter`, `Raw Meat`, `Cooked Meat`, `Crossbow`, `Arrow`, and `Machete`. `GameStateManager` tracks `powerBatteryLocation` (Rawlins, carried, droppedAtCourt, delivered), captain alive, ambush cleared, door powered, radio battery found, signal sent, and weapon storage unlocked across scene loads. The map shows the player in blue, next objective in yellow, and only known danger markers in red; the corner map uses a blue player dot.

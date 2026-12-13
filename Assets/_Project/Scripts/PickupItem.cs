@@ -36,7 +36,7 @@ public class PickupItem : MonoBehaviour, IInteractable
 
     public void Interact(PlayerInteractor interactor)
     {
-        if (interactor == null || _collected)
+        if (interactor == null || _collected || !interactor.CanReach(transform))
             return;
 
         var inventory = interactor.GetComponent<SimpleInventory>();

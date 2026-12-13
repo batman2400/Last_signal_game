@@ -47,7 +47,7 @@ public class SupplyCrate : MonoBehaviour, IInteractable
 
     public void Interact(PlayerInteractor interactor)
     {
-        if (_opened || _opening || contentsRoot == null)
+        if (_opened || _opening || contentsRoot == null || interactor == null || !interactor.CanReach(transform))
             return;
 
         _opening = true;

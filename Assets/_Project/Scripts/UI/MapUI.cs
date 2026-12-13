@@ -369,7 +369,6 @@ public class MapUI : MonoBehaviour
     private static bool MapInputBlocked()
     {
         return Act1FlowManager.BlocksGameplay
-            || Act1FlowManager.IsReading
             || Act2FlowManager.BlocksGameplay
             || Act2IslandFlowManager.BlocksGameplay
             || Act3FlowManager.BlocksMap
@@ -549,13 +548,6 @@ public class MapUI : MonoBehaviour
     {
         if (_cornerMapRoot == null)
             return;
-
-        if (player == null)
-        {
-            CharacterController controller = FindAnyObjectByType<CharacterController>();
-            if (controller != null)
-                player = controller.transform;
-        }
 
         bool visible = _cornerMapOpen && HasMapAccess() && player != null && !IsOpen && !MapInputBlocked();
         SetActive(_cornerMapRoot.gameObject, visible);

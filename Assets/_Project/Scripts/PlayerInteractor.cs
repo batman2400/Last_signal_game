@@ -112,23 +112,8 @@ public class PlayerInteractor : MonoBehaviour
             if (behaviour == null || !behaviour.isActiveAndEnabled)
                 continue;
 
-            Vector3 toCenter = hit.collider.bounds.center - ray.origin;
-            float distToCenter = toCenter.magnitude;
-            if (distToCenter > 0.01f && Physics.Raycast(
-                ray.origin,
-                toCenter / distToCenter,
-                out RaycastHit losHit,
-                distToCenter,
-                interactableLayers,
-                QueryTriggerInteraction.Ignore))
-            {
-                if (!losHit.collider.transform.IsChildOf(transform)
-                    && losHit.collider.GetComponentInParent<IInteractable>() != interactable
-                    && losHit.distance < distToCenter - 0.1f)
-                {
-                    continue;
-                }
-            }
+            if (!CanReach(hit.collider.transform))
+                continue;
 
             if (hit.distance < bestDistance)
             {
@@ -138,6 +123,46 @@ public class PlayerInteractor : MonoBehaviour
         }
 
         return bestTarget;
+    }
+
+    public bool CanReach(Transform target)
+    {
+        if (target == null || viewCamera == null || interactRange <= 0f)
+            return false;
+        Collider targetCollider = target.GetComponent<Collider>();
+        if (targetCollider == null)
+            return false;
+
+        Ray ray = viewCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+        Vector3 point = targetCollider.bounds.ClosestPoint(ray.origin);
+        Vector3 toPoint = point - ray.origin;
+        float distance = toPoint.magnitude;
+        if (distance > interactRange)
+            return false;
+        if (distance <= 0.01f)
+            return true;
+
+        int count = Physics.RaycastNonAlloc(ray.origin, toPoint / distance, _hitBuffer,
+            distance + 0.05f, interactableLayers, QueryTriggerInteraction.Ignore);
+        float nearestBlocker = float.MaxValue;
+        Collider nearestCollider = null;
+        for (int i = 0; i < count; i++)
+        {
+            Collider collider = _hitBuffer[i].collider;
+            if (collider == null || collider.transform == transform || collider.transform.IsChildOf(transform))
+                continue;
+            if (_hitBuffer[i].distance < nearestBlocker)
+            {
+                nearestBlocker = _hitBuffer[i].distance;
+                nearestCollider = collider;
+            }
+        }
+
+        if (nearestCollider == null
+            || nearestCollider.transform == target
+            || nearestCollider.transform.IsChildOf(target))
+            return true;
+        return nearestBlocker >= distance - 0.02f;
     }
 
 }

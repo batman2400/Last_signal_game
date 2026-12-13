@@ -91,7 +91,7 @@ public class WeaponCombatController : MonoBehaviour
 
     private bool CombatBlocked()
     {
-        if (Act1FlowManager.BlocksGameplay || Act1FlowManager.IsReading || Act1FlowManager.MapIsOpen)
+        if (Act1FlowManager.BlocksGameplay || Act1FlowManager.MapIsOpen)
             return true;
         if (Act2FlowManager.BlocksGameplay || Act2FlowManager.MapIsOpen)
             return true;

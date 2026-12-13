@@ -51,6 +51,7 @@ public class Act2IslandFlowManager : MonoBehaviour
     private bool _started;
     private Act2Phase _phase;
     private Transform _playerTransform;
+    private GameplayHint _gameplayHint;
     private readonly object _pauseKey = new object();
     private readonly object _endingKey = new object();
     private readonly object _completeKey = new object();
@@ -67,12 +68,14 @@ public class Act2IslandFlowManager : MonoBehaviour
 
     private void OnEnable()
     {
+        UIInputState.RegisterPauseHandler(this, CanOpenPause, TogglePause);
         if (vitals != null) vitals.onDied.AddListener(HandleDeath);
         if (inventory != null) inventory.OnInventoryChanged += HandleInventory;
     }
 
     private void OnDisable()
     {
+        UIInputState.UnregisterPauseHandler(this);
         if (vitals != null) vitals.onDied.RemoveListener(HandleDeath);
         if (inventory != null) inventory.OnInventoryChanged -= HandleInventory;
     }
@@ -83,6 +86,8 @@ public class Act2IslandFlowManager : MonoBehaviour
     {
         if (Act1FlowManager.Instance == null)
             UIInputState.ResetForScene(inputs);
+        _gameplayHint = FindAnyObjectByType<GameplayHint>(FindObjectsInactive.Include);
+        _playerTransform = inputs != null ? inputs.transform : inventory != null ? inventory.transform : FindAnyObjectByType<CharacterController>()?.transform;
 
         if (pausePanel != null) pausePanel.SetActive(false);
         if (deathPanel != null) deathPanel.SetActive(false);
@@ -136,18 +141,8 @@ public class Act2IslandFlowManager : MonoBehaviour
 
         if (_complete)
         {
-            if (keyboard.escapeKey.wasPressedThisFrame && UIInputState.TryCloseTop())
-                return;
             if (keyboard.rKey.wasPressedThisFrame) RestartAct();
             else if (keyboard.nKey.wasPressedThisFrame) TryAct3();
-            return;
-        }
-
-        if (keyboard.escapeKey.wasPressedThisFrame)
-        {
-            if (UIInputState.TryCloseTop())
-                return;
-            TogglePause();
             return;
         }
 
@@ -183,17 +178,6 @@ public class Act2IslandFlowManager : MonoBehaviour
 
     private Transform ResolvePlayerTransform()
     {
-        if (_playerTransform != null)
-            return _playerTransform;
-        if (inputs != null)
-            _playerTransform = inputs.transform;
-        else if (inventory != null)
-            _playerTransform = inventory.transform;
-        else
-        {
-            var cc = FindAnyObjectByType<CharacterController>();
-            if (cc != null) _playerTransform = cc.transform;
-        }
         return _playerTransform;
     }
 
@@ -221,18 +205,21 @@ public class Act2IslandFlowManager : MonoBehaviour
         switch (phase)
         {
             case Act2Phase.Road:
+                _gameplayHint?.Show("Next: find the army tank on the road.");
                 if (objectives != null)
                     objectives.SetAll("Objective: Follow the road to the wrecked tank", "Status: Map read; survival drain started", "Find the tank at Blocked Road");
                 if (map != null && tankTarget != null) map.SetMapObjective(tankTarget, "Wrecked Tank");
                 ObjectiveBeam.Show(tankTarget, label: "Wrecked Tank");
                 break;
             case Act2Phase.Post2:
+                _gameplayHint?.Show("The road is blocked. Find Range Post 2 nearby.");
                 if (objectives != null)
                     objectives.SetAll("Objective: Reach Range Post 2", "Status: Tank reached", "Continue to Range Post 2");
                 if (map != null && post2Target != null) map.SetMapObjective(post2Target, "Range Post 2");
                 ObjectiveBeam.Show(post2Target, label: "Range Post 2");
                 break;
             case Act2Phase.GetWeapon:
+                _gameplayHint?.Show("Press E to open the crate. Take the Crossbow.");
                 if (objectives != null)
                     objectives.SetAll("Objective: Open the crate and take the Crossbow", "Status: Range Post 2 reached", "E - Open crate; E - Take Crossbow, Arrows, Lighter");
                 if (map != null && crateTarget != null) map.SetMapObjective(crateTarget, "Supply Crate");
@@ -261,6 +248,7 @@ public class Act2IslandFlowManager : MonoBehaviour
         if (inventory == null) return;
         if ((_phase == Act2Phase.Post2 || _phase == Act2Phase.GetWeapon) && inventory.GetCount("Crossbow") > 0)
         {
+            _gameplayHint?.Show("You have a weapon. Act 2 complete.");
             GameStateManager state = GameStateManager.Instance;
             if (state != null) state.MarkAct2WeaponObtained();
             SetPhase(Act2Phase.Done);
@@ -272,10 +260,12 @@ public class Act2IslandFlowManager : MonoBehaviour
         _paused = !_paused;
         if (pausePanel != null) pausePanel.SetActive(_paused);
         if (_paused)
-            UIInputState.Push(_pauseKey, TogglePause, pauseTime: true, dismissible: true);
+            UIInputState.Push(_pauseKey, TogglePause, pauseTime: true, dismissible: true, pauseMenu: true);
         else
             UIInputState.Pop(_pauseKey);
     }
+
+    private bool CanOpenPause() => isActiveAndEnabled && _started && !_paused && !_complete && !_ending;
 
     private void CompleteAct()
     {

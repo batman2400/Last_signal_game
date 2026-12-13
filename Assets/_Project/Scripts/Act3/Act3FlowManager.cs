@@ -89,6 +89,7 @@ public class Act3FlowManager : MonoBehaviour
 
     private void OnEnable()
     {
+        UIInputState.RegisterPauseHandler(this, CanOpenPause, TogglePause);
         if (burialSite != null)
             burialSite.onGraveDug.AddListener(HandleGraveDug);
         if (vitals != null)
@@ -110,6 +111,7 @@ public class Act3FlowManager : MonoBehaviour
 
     private void OnDisable()
     {
+        UIInputState.UnregisterPauseHandler(this);
         if (burialSite != null)
             burialSite.onGraveDug.RemoveListener(HandleGraveDug);
         if (vitals != null)
@@ -183,9 +185,6 @@ public class Act3FlowManager : MonoBehaviour
 
         if (_complete)
         {
-            if (keyboard.escapeKey.wasPressedThisFrame && UIInputState.TryCloseTop())
-                return;
-
             if (keyboard.rKey.wasPressedThisFrame)
                 RestartAct();
             else if (keyboard.nKey.wasPressedThisFrame)
@@ -195,15 +194,6 @@ public class Act3FlowManager : MonoBehaviour
 
         if (cutscene != null && cutscene.IsPlaying)
             return;
-
-        if (keyboard.escapeKey.wasPressedThisFrame)
-        {
-            if (UIInputState.TryCloseTop())
-                return;
-
-            TogglePause();
-            return;
-        }
 
         if (_paused)
         {
@@ -619,10 +609,13 @@ public class Act3FlowManager : MonoBehaviour
         if (pausePanel != null)
             pausePanel.SetActive(_paused);
         if (_paused)
-            UIInputState.Push(_pauseKey, TogglePause, pauseTime: true, dismissible: true);
+            UIInputState.Push(_pauseKey, TogglePause, pauseTime: true, dismissible: true, pauseMenu: true);
         else
             UIInputState.Pop(_pauseKey);
     }
+
+    private bool CanOpenPause() => isActiveAndEnabled && !_paused && !_complete && !_ending
+        && (cutscene == null || !cutscene.IsPlaying);
 
     private IEnumerator HideSubtitle(int token)
     {

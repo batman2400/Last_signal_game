@@ -253,10 +253,7 @@ public static class Act2SceneBuilder
         scaler.referenceResolution = new Vector2(1920f, 1080f);
         scaler.matchWidthOrHeight = 0.5f;
         canvasGo.AddComponent<GraphicRaycaster>();
-
-        var events = new GameObject("EventSystem");
-        events.AddComponent<UnityEngine.EventSystems.EventSystem>();
-        events.AddComponent<InputSystemUIInputModule>();
+        Act1SceneBuilder.EnsureEditorEventSystem();
 
         ctx.Crosshair = ImageGo("Crosshair", canvasGo.transform, new Color(1f, 1f, 1f, 0.9f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(6f, 6f));
         ctx.Prompt = Label(ctx, "PromptText", canvasGo.transform, string.Empty, new Vector2(0.5f, 0.5f), new Vector2(0f, -70f), new Vector2(900f, 40f), 26f, Color.white, TextAlignmentOptions.Center);
@@ -289,11 +286,7 @@ public static class Act2SceneBuilder
         ctx.Compass = canvasGo.AddComponent<CompassHUD>();
         ctx.MapUi = canvasGo.AddComponent<MapUI>();
 
-        if (UnityEngine.Object.FindAnyObjectByType<UnityEngine.EventSystems.EventSystem>() == null)
-        {
-            var es = new GameObject("EventSystem", typeof(UnityEngine.EventSystems.EventSystem), typeof(InputSystemUIInputModule));
-            es.transform.SetParent(null);
-        }
+        Act1SceneBuilder.EnsureEditorEventSystem();
 
         ctx.InventoryPanel = Panel(ctx, "InventoryPanel", canvasGo.transform, new Color(0.05f, 0.06f, 0.05f, 0.9f));
         Label(ctx, "InventoryTitle", ctx.InventoryPanel.transform, "INVENTORY  (Tab or Esc to close)", new Vector2(0.5f, 1f), new Vector2(0f, -40f), new Vector2(800f, 44f), 32f, new Color(0.95f, 0.9f, 0.7f), TextAlignmentOptions.Center);
@@ -336,17 +329,15 @@ public static class Act2SceneBuilder
         ctx.InventoryPanel = FindUiObject(canvas, "InventoryPanel");
         ctx.InventoryListContainer = canvas.Find("InventoryPanel/ItemList");
 
+        if (canvas.GetComponent<GraphicRaycaster>() == null)
+            canvas.gameObject.AddComponent<GraphicRaycaster>();
         ctx.Compass = canvas.GetComponent<CompassHUD>();
         if (ctx.Compass == null) ctx.Compass = canvas.gameObject.AddComponent<CompassHUD>();
         ctx.MapUi = canvas.GetComponent<MapUI>();
         if (ctx.MapUi == null) ctx.MapUi = canvas.gameObject.AddComponent<MapUI>();
         if (ctx.Vignette == null) ctx.Vignette = UnityEngine.Object.FindAnyObjectByType<DamageVignette>();
 
-        if (UnityEngine.Object.FindAnyObjectByType<UnityEngine.EventSystems.EventSystem>() == null)
-        {
-            var es = new GameObject("EventSystem", typeof(UnityEngine.EventSystems.EventSystem), typeof(InputSystemUIInputModule));
-            es.transform.SetParent(null);
-        }
+        Act1SceneBuilder.EnsureEditorEventSystem();
     }
 
     static T FindUi<T>(Transform root, string path) where T : Component

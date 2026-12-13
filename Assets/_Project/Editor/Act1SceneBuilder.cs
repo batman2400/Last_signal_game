@@ -903,11 +903,7 @@ public static class Act1SceneBuilder
         ctx.BookUi = canvasGo.AddComponent<ReadableItemUI>();
         ctx.MapUi = canvasGo.AddComponent<MapUI>();
 
-        if (Object.FindAnyObjectByType<EventSystem>() == null)
-        {
-            var es = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
-            es.transform.SetParent(null);
-        }
+        EnsureEditorEventSystem();
 
         ctx.InventoryPanel = Panel(ctx, "InventoryPanel", canvasGo.transform, new Color(0.05f, 0.06f, 0.05f, 0.9f));
         Label(ctx, "InventoryTitle", ctx.InventoryPanel.transform, "INVENTORY  (Tab or Esc to close)", new Vector2(0.5f, 1f), new Vector2(0f, -40f), new Vector2(800f, 44f), 32f, new Color(0.95f, 0.9f, 0.7f), TextAlignmentOptions.Center);
@@ -922,7 +918,35 @@ public static class Act1SceneBuilder
         ctx.InventoryListContainer = listBox.transform;
         ctx.InventoryPanel.SetActive(false);
 
-        Label(ctx, "InventoryHint", canvasGo.transform, "Tab: Inventory (Use / Remove)", new Vector2(1f, 0f), new Vector2(-24f, 24f), new Vector2(360f, 28f), 18f, new Color(0.9f, 0.9f, 0.9f, 0.8f), TextAlignmentOptions.BottomRight);
+        Label(ctx, "InventoryHint", canvasGo.transform, "I / Tab: Inventory (Use / Remove)", new Vector2(1f, 0f), new Vector2(-24f, 24f), new Vector2(360f, 28f), 18f, new Color(0.9f, 0.9f, 0.9f, 0.8f), TextAlignmentOptions.BottomRight);
+    }
+
+    internal static void EnsureEditorEventSystem()
+    {
+        EventSystem[] systems = Object.FindObjectsByType<EventSystem>(FindObjectsInactive.Include);
+        EventSystem primary = null;
+        for (int i = 0; i < systems.Length; i++)
+        {
+            if (systems[i] == null)
+                continue;
+            if (primary == null)
+                primary = systems[i];
+            else
+                Object.DestroyImmediate(systems[i].gameObject);
+        }
+
+        if (primary == null)
+        {
+            var es = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+            es.transform.SetParent(null);
+            primary = es.GetComponent<EventSystem>();
+        }
+
+        var legacy = primary.GetComponent<StandaloneInputModule>();
+        if (legacy != null)
+            Object.DestroyImmediate(legacy);
+        if (primary.GetComponent<InputSystemUIInputModule>() == null)
+            primary.gameObject.AddComponent<InputSystemUIInputModule>();
     }
 
     static void CreateLandmarks(Ctx ctx)

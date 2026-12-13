@@ -21,14 +21,17 @@ public class UniversityEntrance : MonoBehaviour, IInteractable
     public string GetPromptText()
     {
         if (_unlocked)
-            return _opening ? "Door is opening" : "University entrance open";
-        return "Door locked — Restore University power first";
+            return _opening ? "Door is opening" : _open >= 1f ? "University entrance open" : "Press E to open the University entrance";
+        return "Door locked: building has no power";
     }
 
     public void Interact(PlayerInteractor interactor)
     {
         if (_unlocked)
+        {
+            OpenDoor();
             return;
+        }
 
         onLockedAttempt?.Invoke();
     }
@@ -39,13 +42,19 @@ public class UniversityEntrance : MonoBehaviour, IInteractable
             return;
 
         _unlocked = true;
+        onDoorUnlocked?.Invoke();
+    }
+
+    private void OpenDoor()
+    {
+        if (!_unlocked || _opening || _open >= 1f)
+            return;
+
         _opening = true;
         if (doorBlocker != null)
             doorBlocker.enabled = false;
         if (approachTrigger != null)
             approachTrigger.enabled = false;
-
-        onDoorUnlocked?.Invoke();
     }
 
     private void Update()
@@ -68,12 +77,26 @@ public class UniversityEntrance : MonoBehaviour, IInteractable
 
     private void OnTriggerEnter(Collider other)
     {
-        if (_unlocked || _approachFired || other == null)
+        if (other == null)
             return;
         if (other.GetComponentInParent<FirstPersonController>() == null)
             return;
 
+        if (_unlocked)
+        {
+            OpenDoor();
+            return;
+        }
+
+        if (_approachFired)
+            return;
         _approachFired = true;
         onLockedAttempt?.Invoke();
+    }
+
+    private void OnTriggerStay(Collider other)
+    {
+        if (_unlocked && other != null && other.GetComponentInParent<FirstPersonController>() != null)
+            OpenDoor();
     }
 }

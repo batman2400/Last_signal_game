@@ -1,0 +1,239 @@
+using System.Collections;
+#if UNITY_EDITOR
+using UnityEditor;
+#endif
+using StarterAssets;
+using TMPro;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+
+[DefaultExecutionOrder(50)]
+public class Act2IslandFlowManager : MonoBehaviour
+{
+    private enum Act2Phase
+    {
+        Road,
+        Post2,
+        GetWeapon,
+        Done
+    }
+
+    [SerializeField] private ObjectiveManager objectives;
+    [SerializeField] private MapUI map;
+    [SerializeField] private CompassHUD compass;
+    [SerializeField] private SimpleInventory inventory;
+    [SerializeField] private PlayerVitals vitals;
+    [SerializeField] private StarterAssetsInputs inputs;
+    [SerializeField] private Transform tankTarget;
+    [SerializeField] private Transform post2Target;
+    [SerializeField] private Transform crateTarget;
+    [SerializeField] private GameObject pausePanel;
+    [SerializeField] private GameObject deathPanel;
+    [SerializeField] private GameObject completePanel;
+    [SerializeField] private TMP_Text completeHint;
+    [SerializeField] private TMP_Text deathText;
+
+    public static Act2IslandFlowManager Instance { get; private set; }
+
+    public static bool BlocksGameplay =>
+        Instance != null && (Instance._paused || Instance._complete || Instance._ending || (Instance.inventory != null && Instance.inventory.IsOpen));
+
+    public static bool BlocksMap =>
+        Instance != null && (Instance._paused || Instance._ending);
+
+    public static bool MapIsOpen =>
+        Instance != null && Instance.map != null && Instance.map.IsOpen;
+
+    private bool _paused;
+    private bool _complete;
+    private bool _ending;
+    private Act2Phase _phase;
+    private readonly object _pauseKey = new object();
+    private readonly object _endingKey = new object();
+    private readonly object _completeKey = new object();
+    private readonly object _lookKey = new object();
+
+    private void Awake()
+    {
+        if (Instance != null && Instance != this) { Destroy(this); return; }
+        Instance = this;
+    }
+
+    private void OnEnable()
+    {
+        if (vitals != null) vitals.onDied.AddListener(HandleDeath);
+        if (inventory != null) inventory.OnInventoryChanged += HandleInventory;
+    }
+
+    private void OnDisable()
+    {
+        if (vitals != null) vitals.onDied.RemoveListener(HandleDeath);
+        if (inventory != null) inventory.OnInventoryChanged -= HandleInventory;
+    }
+
+    private void OnDestroy() { if (Instance == this) Instance = null; }
+
+    private void Start()
+    {
+        UIInputState.ResetForScene(inputs);
+        if (pausePanel != null) pausePanel.SetActive(false);
+        if (deathPanel != null) deathPanel.SetActive(false);
+        if (completePanel != null) completePanel.SetActive(false);
+
+        GameStateManager state = GameStateManager.Instance;
+        if (state != null) state.ApplyGearTo(inventory);
+
+        if (map != null) map.EnableMap();
+        if (compass != null) compass.EnableCompass();
+
+        SetPhase(Act2Phase.Road);
+    }
+
+    private void Update()
+    {
+        var keyboard = Keyboard.current;
+        if (keyboard == null || _ending) return;
+
+        if (_complete)
+        {
+            if (keyboard.escapeKey.wasPressedThisFrame && UIInputState.TryCloseTop())
+                return;
+            if (keyboard.rKey.wasPressedThisFrame) RestartAct();
+            else if (keyboard.nKey.wasPressedThisFrame) TryAct3();
+            return;
+        }
+
+        if (keyboard.escapeKey.wasPressedThisFrame)
+        {
+            if (UIInputState.TryCloseTop())
+                return;
+            TogglePause();
+            return;
+        }
+
+        if (_paused)
+        {
+            if (keyboard.rKey.wasPressedThisFrame) RestartAct();
+            else if (keyboard.qKey.wasPressedThisFrame) QuitGame();
+            return;
+        }
+    }
+
+    public void SetLookEnabled(bool enabled)
+    {
+        bool allow = enabled && !_paused && !_complete && !_ending;
+        if (allow)
+            UIInputState.Pop(_lookKey);
+        else
+            UIInputState.Push(_lookKey, null, pauseTime: false, dismissible: false);
+    }
+
+    private void SetPhase(Act2Phase phase)
+    {
+        _phase = phase;
+        GameStateManager state = GameStateManager.Instance;
+
+        switch (phase)
+        {
+            case Act2Phase.Road:
+                if (objectives != null)
+                    objectives.SetAll("Objective: Follow the road to the wrecked tank", "Status: Map read; survival drain started", "Find the tank at Blocked Road");
+                if (map != null && tankTarget != null) map.SetMapObjective(tankTarget, "Wrecked Tank");
+                ObjectiveBeam.Show(tankTarget, label: "Wrecked Tank");
+                break;
+            case Act2Phase.Post2:
+                if (objectives != null)
+                    objectives.SetAll("Objective: Reach Range Post 2", "Status: Tank reached", "Continue to Range Post 2");
+                if (map != null && post2Target != null) map.SetMapObjective(post2Target, "Range Post 2");
+                ObjectiveBeam.Show(post2Target, label: "Range Post 2");
+                break;
+            case Act2Phase.GetWeapon:
+                if (objectives != null)
+                    objectives.SetAll("Objective: Open the crate and take the Crossbow", "Status: Range Post 2 reached", "E - Open crate; E - Take Crossbow, Arrows, Lighter");
+                if (map != null && crateTarget != null) map.SetMapObjective(crateTarget, "Supply Crate");
+                ObjectiveBeam.Show(crateTarget, label: "Supply Crate");
+                break;
+            case Act2Phase.Done:
+                CompleteAct();
+                break;
+        }
+    }
+
+    private void HandleDeath()
+    {
+        if (_ending || _complete) return;
+        _ending = true; _paused = false;
+        UIInputState.Push(_endingKey, null, pauseTime: true, dismissible: false);
+        if (deathPanel != null) deathPanel.SetActive(true);
+        if (deathText != null) deathText.text = "You Died";
+        var controller = FindAnyObjectByType<FirstPersonController>();
+        if (controller != null) controller.enabled = false;
+        StartCoroutine(ReloadAfter(1.6f));
+    }
+
+    private void HandleInventory()
+    {
+        if (inventory == null) return;
+        if (_phase == Act2Phase.Post2 && inventory.GetCount("Crossbow") > 0)
+        {
+            GameStateManager state = GameStateManager.Instance;
+            if (state != null) state.MarkAct2WeaponObtained();
+            SetPhase(Act2Phase.Done);
+        }
+    }
+
+    private void TogglePause()
+    {
+        _paused = !_paused;
+        if (pausePanel != null) pausePanel.SetActive(_paused);
+        if (_paused)
+            UIInputState.Push(_pauseKey, TogglePause, pauseTime: true, dismissible: true);
+        else
+            UIInputState.Pop(_pauseKey);
+    }
+
+    private void CompleteAct()
+    {
+        if (_ending || _complete) return;
+        _complete = true; _paused = false;
+        UIInputState.Push(_completeKey, null, pauseTime: true, dismissible: false);
+        if (pausePanel != null) pausePanel.SetActive(false);
+        if (completePanel != null) completePanel.SetActive(true);
+        if (map != null && map.IsOpen) map.BringToFront();
+        if (completeHint != null) completeHint.text = "R  Replay Act 2\nN  Act 3 (not built yet)\nObjective: Find the boar in the clearing";
+        if (objectives != null)
+            objectives.SetAll("Objective: Act 2 complete", "Status: Crossbow acquired", "Next: Find the boar in the clearing (Act 3)");
+        GameStateManager state = GameStateManager.Instance;
+        if (state != null) state.MarkAct2Done();
+    }
+
+    private void RestartAct()
+    {
+        UIInputState.Clear();
+        SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+    }
+
+    private void QuitGame()
+    {
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
+    }
+
+    private void TryAct3()
+    {
+        var state = GameStateManager.Instance;
+        if (state != null && state.LoadByName(GameStateManager.Act3Scene)) return;
+        if (completeHint != null) completeHint.text = "Act 3 is not in Build Settings.\nR  Replay Act 2";
+    }
+
+    private IEnumerator ReloadAfter(float seconds)
+    {
+        yield return new WaitForSecondsRealtime(seconds);
+        UIInputState.Clear();
+        RestartAct();
+    }
+}

@@ -8,6 +8,7 @@ public class CompassHUD : MonoBehaviour
     [SerializeField] private string compassItemName = "Compass";
 
     private bool _unlocked;
+    private Camera _cachedCam;
 
     private static readonly string[] Headings = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
 
@@ -28,11 +29,12 @@ public class CompassHUD : MonoBehaviour
         if (!owned)
             return;
 
-        Camera cam = Camera.main;
-        if (cam == null)
+        if (_cachedCam == null || !_cachedCam.isActiveAndEnabled)
+            _cachedCam = Camera.main;
+        if (_cachedCam == null)
             return;
 
-        float yaw = Mathf.Repeat(cam.transform.eulerAngles.y, 360f);
+        float yaw = Mathf.Repeat(_cachedCam.transform.eulerAngles.y, 360f);
         int index = Mathf.RoundToInt(yaw / 45f) % 8;
         compassText.text = $"{Headings[index]}  {Mathf.RoundToInt(yaw)}°";
     }

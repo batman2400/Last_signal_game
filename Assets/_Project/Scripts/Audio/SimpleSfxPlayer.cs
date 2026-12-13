@@ -15,6 +15,16 @@ public class SimpleSfxPlayer : MonoBehaviour
     [SerializeField] private AudioClip powerUpClip;
     [SerializeField] private AudioClip horrorStingClip;
     [SerializeField] private AudioClip radioStaticClip;
+    [SerializeField] private AudioClip digClip;
+    [SerializeField] private AudioClip arrowWhooshClip;
+    [SerializeField] private AudioClip macheteSwingClip;
+    [SerializeField] private AudioClip crossbowFireClip;
+    [SerializeField] private AudioClip gunshotClip;
+    [SerializeField] private AudioClip grenadeExplosionClip;
+    [SerializeField] private AudioClip cannibalAlertClip;
+    [SerializeField] private AudioClip bearRoarClip;
+    [SerializeField] private AudioClip bearStaggerClip;
+    [SerializeField] private AudioClip rescueTransmissionClip;
 
     private AudioSource _source;
     private AudioClip _treeFall;
@@ -30,6 +40,16 @@ public class SimpleSfxPlayer : MonoBehaviour
     private AudioClip _powerUp;
     private AudioClip _horrorSting;
     private AudioClip _radioStatic;
+    private AudioClip _dig;
+    private AudioClip _arrowWhoosh;
+    private AudioClip _macheteSwing;
+    private AudioClip _crossbowFire;
+    private AudioClip _gunshot;
+    private AudioClip _grenadeExplosion;
+    private AudioClip _cannibalAlert;
+    private AudioClip _bearRoar;
+    private AudioClip _bearStagger;
+    private AudioClip _rescueTransmission;
     private AudioClip _humLoop;
 
     private void Awake()
@@ -56,6 +76,16 @@ public class SimpleSfxPlayer : MonoBehaviour
     public void PlayPowerUp() => Play(ref _powerUp, powerUpClip, 260f, 0.38f, 0.4f, false);
     public void PlayHorrorSting() => Play(ref _horrorSting, horrorStingClip, 62f, 0.48f, 0.46f, true);
     public void PlayRadioStatic() => Play(ref _radioStatic, radioStaticClip, 1600f, 0.32f, 0.28f, true);
+    public void PlayDig() => Play(ref _dig, digClip, 130f, 0.28f, 0.36f, true);
+    public void PlayArrowWhoosh() => Play(ref _arrowWhoosh, arrowWhooshClip, 980f, 0.16f, 0.36f, true);
+    public void PlayMacheteSwing() => Play(ref _macheteSwing, macheteSwingClip, 460f, 0.14f, 0.32f, true);
+    public void PlayCrossbowFire() => Play(ref _crossbowFire, crossbowFireClip, 340f, 0.14f, 0.35f, false);
+    public void PlayGunshot() => Play(ref _gunshot, gunshotClip, 160f, 0.18f, 0.48f, true);
+    public void PlayGrenadeExplosion() => Play(ref _grenadeExplosion, grenadeExplosionClip, 56f, 0.55f, 0.65f, true);
+    public void PlayCannibalAlert() => Play(ref _cannibalAlert, cannibalAlertClip, 210f, 0.32f, 0.42f, true);
+    public void PlayBearRoar() => Play(ref _bearRoar, bearRoarClip, 72f, 0.62f, 0.56f, true);
+    public void PlayBearStagger() => Play(ref _bearStagger, bearStaggerClip, 110f, 0.42f, 0.45f, true);
+    public void PlayRescueTransmission() => Play(ref _rescueTransmission, rescueTransmissionClip, 780f, 0.44f, 0.38f, false);
 
     public AudioClip GetGeneratorHum()
     {

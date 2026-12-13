@@ -127,6 +127,25 @@ public class Act1FlowManager : MonoBehaviour
         SetRangePostMarkerActive(false);
         ConfigureRangePostWallColliders();
         SetupRangePostSupplies();
+        if (GameStateManager.Instance != null && GameStateManager.Instance.Act1Done)
+        {
+            _phase = Phase.Done;
+            if (vitals != null)
+                vitals.BeginSurvivalDrain();
+            if (map != null)
+                map.EnableMap();
+            UnlockAct2Zones();
+            var act2 = Act2IslandFlowManager.Instance != null
+                ? Act2IslandFlowManager.Instance
+                : FindAnyObjectByType<Act2IslandFlowManager>(FindObjectsInactive.Include);
+            if (act2 != null)
+            {
+                act2.gameObject.SetActive(true);
+                act2.enabled = true;
+                act2.BeginAct2();
+            }
+            return;
+        }
         if (_phase == Phase.Intro)
             ObjectiveBeam.Clear();
     }
@@ -272,6 +291,19 @@ public class Act1FlowManager : MonoBehaviour
         if (vitals != null)
             vitals.BeginSurvivalDrain();
         GameStateManager.Instance?.MarkSurvivalDrainStarted();
+        GameStateManager.Instance?.MarkAct1Done();
+        UnlockAct2Zones();
+
+        var act2 = Act2IslandFlowManager.Instance != null
+            ? Act2IslandFlowManager.Instance
+            : FindAnyObjectByType<Act2IslandFlowManager>(FindObjectsInactive.Include);
+        if (act2 != null)
+        {
+            act2.gameObject.SetActive(true);
+            act2.enabled = true;
+            act2.BeginAct2();
+            return;
+        }
 
         if (_act2MapTarget != null)
             SetNextMapObjective(_act2MapTarget, "Blocked Road");
@@ -288,6 +320,18 @@ public class Act1FlowManager : MonoBehaviour
             "Objective: Follow the road to Range Post 2",
             "Status: Map read; survival drain started",
             "Find the wrecked tank at Blocked Road");
+    }
+
+    private static void UnlockAct2Zones()
+    {
+        ZoneActivator[] activators = FindObjectsByType<ZoneActivator>(FindObjectsInactive.Include);
+        for (int i = 0; i < activators.Length; i++)
+        {
+            if (activators[i] == null)
+                continue;
+            activators[i].SetStoryUnlocked("Tank", true);
+            activators[i].SetStoryUnlocked("RangePost2", true);
+        }
     }
 
     private void HandleDeath()

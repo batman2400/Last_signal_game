@@ -184,7 +184,11 @@ public static class Act2SceneBuilder
 
     static void ConfigureIslandCameraClip(GameObject playerRoot, float farClip)
     {
-        if (playerRoot == null) return;
+        if (playerRoot == null)
+        {
+            Debug.LogError("Act2SceneBuilder: PlayerRoot is null; cannot configure camera far clip.");
+            return;
+        }
         foreach (var cam in playerRoot.GetComponentsInChildren<Camera>(true))
             cam.farClipPlane = farClip;
         foreach (var behaviour in playerRoot.GetComponentsInChildren<Behaviour>(true))
@@ -326,6 +330,8 @@ public static class Act2SceneBuilder
         ctx.Pause = FindUiObject(canvas, "PausePanel");
         ctx.Map = FindUiObject(canvas, "MapPanel");
         ctx.MapArea = FindUi<RectTransform>(canvas, "MapPanel/MapArea");
+        if (ctx.Prompt == null || ctx.ObjectiveText == null || ctx.Map == null || ctx.MapArea == null)
+            Debug.LogError("Act2SceneBuilder: Adopted Canvas is missing required Act 1 UI elements (PromptText/ObjectiveText/MapPanel/MapArea).");
         ctx.InventoryPanel = FindUiObject(canvas, "InventoryPanel");
         ctx.InventoryListContainer = canvas.Find("InventoryPanel/ItemList");
 
@@ -368,7 +374,7 @@ public static class Act2SceneBuilder
         CreatePathMarkers(ctx, BlockedRoad, RiverFord_FoodBunker);
         ctx.Crate = CreateCrate(ctx, ctx.RangePost2);
 
-        CreateZoneActivator(ctx, ctx.TankMark, ctx.RangePost2);
+        CreateZoneActivator(ctx, ctx.TankMark, ctx.Tank, ctx.RangePost2);
     }
 
     static Transform Zone(Ctx ctx, string name, Vector2 xz)
@@ -379,7 +385,7 @@ public static class Act2SceneBuilder
         return go.transform;
     }
 
-    static void CreateZoneActivator(Ctx ctx, Transform tankMark, Transform rangePost)
+    static void CreateZoneActivator(Ctx ctx, Transform tankMark, Transform tank, Transform rangePost)
     {
         var go = new GameObject("ZoneActivator");
         go.transform.SetParent(ctx.World, true);
@@ -401,7 +407,7 @@ public static class Act2SceneBuilder
             z.FindPropertyRelative("deactivateRadius").floatValue = deactivate;
         }
 
-        SetZone(0, "Tank", tankMark, tankMark.gameObject, ZoneActivator.ZoneMode.AlwaysOn, ZoneActivate, ZoneDeactivate);
+        SetZone(0, "Tank", tankMark, tank.gameObject, ZoneActivator.ZoneMode.StoryLocked, ZoneActivate, ZoneDeactivate);
         SetZone(1, "RangePost2", ctx.Post2Mark, rangePost.gameObject, ZoneActivator.ZoneMode.StoryLocked, ZoneActivate, ZoneDeactivate);
         so.ApplyModifiedPropertiesWithoutUndo();
     }
@@ -499,22 +505,8 @@ public static class Act2SceneBuilder
     {
         var post = new GameObject("RangePost2");
         post.transform.SetParent(parent, true);
-        post.transform.position = At(ctx, pos.x, pos.y, 0.05f);
-
-        Vector2 approach = new Vector2(BlockedRoad.x - pos.x, BlockedRoad.y - pos.y);
-        if (approach.sqrMagnitude > 0.001f)
-            post.transform.rotation = Quaternion.LookRotation(-approach.normalized, Vector3.up);
-
-        var visual = Child(post.transform, "Model_Booth");
-        SolidMesh(visual, "Floor", new Vector3(0f, 0.1f, 0f), new Vector3(5.5f, 0.2f, 4.5f), ctx.Mat["Wood"], PrimitiveType.Cube);
-        SolidMesh(visual, "Roof", new Vector3(0f, 2.6f, 0f), new Vector3(6f, 0.2f, 5f), ctx.Mat["Bark"], PrimitiveType.Cube);
-        BoxSegment(visual, "WallBack", new Vector3(0f, 1.3f, 2.15f), new Vector3(5.5f, 2.4f, 0.2f), ctx.Mat["Wood"]);
-        BoxSegment(visual, "WallLeft", new Vector3(-2.65f, 1.3f, 0f), new Vector3(0.2f, 2.4f, 4.5f), ctx.Mat["Wood"]);
-        BoxSegment(visual, "WallRight", new Vector3(2.65f, 1.3f, 0f), new Vector3(0.2f, 2.4f, 4.5f), ctx.Mat["Wood"]);
-        BoxSegment(visual, "WallFrontLeft", new Vector3(-1.675f, 1.3f, -2.15f), new Vector3(1.95f, 2.4f, 0.2f), ctx.Mat["Wood"]);
-        BoxSegment(visual, "WallFrontRight", new Vector3(1.675f, 1.3f, -2.15f), new Vector3(1.95f, 2.4f, 0.2f), ctx.Mat["Wood"]);
-        BoxSegment(visual, "DoorLintel", new Vector3(0f, 2.55f, -2.15f), new Vector3(1.4f, 0.3f, 0.2f), ctx.Mat["Wood"]);
-
+        RangePostShelterBuilder.BuildShelter(post.transform, At(ctx, pos.x, pos.y, 0.05f),
+            new Vector3(BlockedRoad.x, 0f, BlockedRoad.y), ctx.Mat, true);
         Child(post.transform, "Items");
         LiftAboveTerrain(ctx, post.transform, 0.05f);
         return post.transform;
@@ -548,45 +540,51 @@ public static class Act2SceneBuilder
     static Transform CreateCrate(Ctx ctx, Transform post)
     {
         var items = post.Find("Items");
-        if (items == null) return null;
-        var crate = new GameObject("SupplyCrate");
-        crate.transform.SetParent(items, true);
-        crate.transform.position = post.TransformPoint(new Vector3(1.35f, 0.2f, 0.65f));
+        if (items == null)
+        {
+            Debug.LogError("Act2SceneBuilder: RangePost2 is missing 'Items' child; cannot create SupplyCrate.");
+            return null;
+        }
 
-        var visual = new GameObject("CrateModel").transform;
-        visual.SetParent(crate.transform, false);
-        SolidMesh(visual, "CrateBottom", new Vector3(0f, 0.08f, 0f), new Vector3(0.82f, 0.16f, 0.82f), ctx.Mat["Wood"], PrimitiveType.Cube);
-        SolidMesh(visual, "CrateFront", new Vector3(0f, 0.34f, -0.36f), new Vector3(0.82f, 0.52f, 0.1f), ctx.Mat["Wood"], PrimitiveType.Cube);
-        SolidMesh(visual, "CrateBack", new Vector3(0f, 0.34f, 0.36f), new Vector3(0.82f, 0.52f, 0.1f), ctx.Mat["Wood"], PrimitiveType.Cube);
-        SolidMesh(visual, "CrateLeft", new Vector3(-0.36f, 0.34f, 0f), new Vector3(0.1f, 0.52f, 0.62f), ctx.Mat["Wood"], PrimitiveType.Cube);
-        SolidMesh(visual, "CrateRight", new Vector3(0.36f, 0.34f, 0f), new Vector3(0.1f, 0.52f, 0.62f), ctx.Mat["Wood"], PrimitiveType.Cube);
-        var lidPivot = new GameObject("LidHinge").transform;
-        lidPivot.SetParent(crate.transform, false);
-        lidPivot.localPosition = new Vector3(0f, 0.6f, 0.36f);
-        SolidMesh(lidPivot, "Lid", new Vector3(0f, 0f, -0.36f), new Vector3(0.82f, 0.08f, 0.76f), ctx.Mat["Wood"], PrimitiveType.Cube);
+        Transform contents = RangePostShelterBuilder.CreateSupplyCrate(items,
+            post.TransformPoint(new Vector3(1.35f, 0.2f, 0.65f)), ctx.Mat);
+        if (contents == null)
+        {
+            Debug.LogError("Act2SceneBuilder: Could not create the Range Post 2 SupplyCrate.");
+            return null;
+        }
 
-        var collider = crate.AddComponent<BoxCollider>();
-        collider.center = new Vector3(0f, 0.3f, 0f);
-        collider.size = new Vector3(0.82f, 0.62f, 0.82f);
-
-        var contents = new GameObject("Contents").transform;
-        contents.SetParent(crate.transform, false);
-        var interactable = crate.AddComponent<SupplyCrate>();
-        var serialized = new SerializedObject(interactable);
-        serialized.FindProperty("contentsRoot").objectReferenceValue = contents;
-        serialized.FindProperty("lidPivot").objectReferenceValue = lidPivot;
-        serialized.ApplyModifiedPropertiesWithoutUndo();
-        contents.gameObject.SetActive(false);
-
-        CreateModelPickup(ctx, contents, "Crossbow", contents.position + new Vector3(-0.24f, 0.68f, -0.12f),
+        // Create under the active Items root first, then pack into Contents exactly like Act 1.
+        Vector3 crateWorld = contents.parent.position;
+        CreateModelPickup(ctx, items, "Crossbow", crateWorld + Vector3.up * 0.5f,
             null, 0.6f, ctx.Mat["Metal"], PrimitiveType.Cube, "Crossbow");
         for (int i = 0; i < 3; i++)
-            CreateModelPickup(ctx, contents, "Crossbow Bolts", contents.position + new Vector3(0f, 0.68f, (i - 1) * 0.14f),
+            CreateModelPickup(ctx, items, "Crossbow Bolts", crateWorld + Vector3.up * 0.5f,
                 BoltModelPath, 0.18f, ctx.Mat["Wood"], PrimitiveType.Cylinder, "Arrows");
-        CreateModelPickup(ctx, contents, "Lighter", contents.position + new Vector3(0.24f, 0.68f, 0.12f),
+        CreateModelPickup(ctx, items, "Lighter", crateWorld + Vector3.up * 0.5f,
             null, 0.12f, ctx.Mat["MetalDark"], PrimitiveType.Cube, "Lighter");
 
-        return contents;
+        PickupItem[] pickups = items.GetComponentsInChildren<PickupItem>(true);
+        int packedIndex = 0;
+        for (int i = 0; i < pickups.Length; i++)
+        {
+            if (pickups[i] == null)
+                continue;
+
+            Transform item = pickups[i].transform;
+            item.SetParent(contents, true);
+            int column = packedIndex % 3;
+            int row = packedIndex / 3;
+            item.localPosition = new Vector3((column - 1) * 0.16f, 0.14f + row * 0.08f, (row - 0.5f) * 0.12f);
+            item.localRotation = Quaternion.identity;
+            item.gameObject.SetActive(false);
+            packedIndex++;
+        }
+
+        if (packedIndex == 0)
+            Debug.LogError("Act2SceneBuilder: Range Post 2 SupplyCrate ended up EMPTY CRATE (no PickupItem children).");
+
+        return contents.parent;
     }
 
     static TMP_FontAsset FindFont()
@@ -629,7 +627,11 @@ public static class Act2SceneBuilder
 
     static float Ground(Ctx ctx, float x, float z)
     {
-        if (ctx == null || ctx.Terrain == null || ctx.Terrain.terrainData == null) return 0f;
+        if (ctx == null || ctx.Terrain == null || ctx.Terrain.terrainData == null)
+        {
+            Debug.LogError("Act2SceneBuilder: Missing Terrain or TerrainData while sampling ground height.");
+            return 0f;
+        }
         return ctx.Terrain.SampleHeight(new Vector3(x, 0f, z)) + ctx.Terrain.transform.position.y;
     }
 
@@ -640,9 +642,17 @@ public static class Act2SceneBuilder
 
     static void LiftAboveTerrain(Ctx ctx, Transform t, float clearance)
     {
-        if (t == null) return;
+        if (t == null)
+        {
+            Debug.LogError("Act2SceneBuilder: LiftAboveTerrain called with null transform.");
+            return;
+        }
         var renderers = t.GetComponentsInChildren<Renderer>(true);
-        if (renderers.Length == 0) return;
+        if (renderers.Length == 0)
+        {
+            Debug.LogError($"Act2SceneBuilder: No Renderers found under '{t.name}' for LiftAboveTerrain.");
+            return;
+        }
         Bounds b = renderers[0].bounds;
         for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
         float minTerrain = float.MaxValue;
@@ -693,9 +703,18 @@ public static class Act2SceneBuilder
 
     static void SetObject(UnityEngine.Object target, string field, UnityEngine.Object value)
     {
+        if (target == null)
+        {
+            Debug.LogError($"Act2SceneBuilder: SetObject target is null for field '{field}'.");
+            return;
+        }
         var so = new SerializedObject(target);
         var prop = so.FindProperty(field);
-        if (prop == null) return;
+        if (prop == null)
+        {
+            Debug.LogError($"Act2SceneBuilder: Serialized field '{field}' not found on {target.GetType().Name}.");
+            return;
+        }
         prop.objectReferenceValue = value;
         so.ApplyModifiedPropertiesWithoutUndo();
     }

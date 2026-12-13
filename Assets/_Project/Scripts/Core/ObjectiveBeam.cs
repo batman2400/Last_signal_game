@@ -6,9 +6,10 @@ public static class ObjectiveBeam
 {
     // Shared near/far guidance parameters for all act flows.
     public const float NearDistanceMeters = 600f;
-    // 2 m radius gives a 4 m total beam width while keeping the marker compact.
-    public const float BeamRadiusMeters = 2f;
-    public const float BeamHeightMeters = 150f;
+    // 3 m radius gives a 6 m total beam width at the base while staying easy to read.
+    public const float BeamRadiusMeters = 3f;
+    // Tall enough to be visible over ridges and trees; the shader fades the top out.
+    public const float BeamHeightMeters = 1000f;
     public const float ArrowSizePixels = 64f;
     public const float ArrowEdgeInsetPixels = 72f;
     public static readonly Color ObjectiveBeamColor = new Color(1f, 0.78f, 0.12f, 0.38f);

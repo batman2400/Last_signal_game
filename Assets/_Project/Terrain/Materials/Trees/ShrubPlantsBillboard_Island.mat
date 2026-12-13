@@ -11,8 +11,7 @@ Material:
   m_Shader: {fileID: 4800000, guid: 0f465929dfb2594408a217d30f4c714e, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords:
-  - _WINDTYPE_WINDOFF
+  m_ValidKeywords: []
   m_InvalidKeywords:
   - GentleBreeze
   - _BACKFACECULLING_ON
@@ -36,6 +35,7 @@ Material:
   - _TRANSLUCENCYTREETANGENTS_ON
   - _VERTEXPOSITIONYOFF_ON
   - _WINDTYPE_STRONGWIND
+  - _WINDTYPE_WINDOFF
   - _WORLDUP_ON
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 1

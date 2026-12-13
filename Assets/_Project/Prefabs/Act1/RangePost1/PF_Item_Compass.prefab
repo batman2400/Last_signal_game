@@ -58,9 +58,9 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 4026516472181049881}
   serializedVersion: 2
-  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0.9200134, y: 0.79999924, z: -0.42999268}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalRotation: {x: -0, y: -0.3523948, z: -0, w: 0.93585145}
+  m_LocalPosition: {x: -0.9800204, y: 0.87000084, z: 0.800003}
+  m_LocalScale: {x: 1.0000001, y: 1, z: 1.0000001}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 122787318157066490}
@@ -81,7 +81,7 @@ BoxCollider:
     serializedVersion: 2
     m_Bits: 0
   m_LayerOverridePriority: 0
-  m_IsTrigger: 0
+  m_IsTrigger: 1
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
@@ -100,6 +100,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PickupItem
   itemName: Compass
+  displayName: 
   amount: 1
   pickupSfx: {fileID: 0}
   onPickup:
@@ -133,7 +134,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0.0000000023841857, y: 0.016871467, z: -0.0056253527}
-  m_LocalScale: {x: 4.9888783, y: 4.9888783, z: 4.9888783}
+  m_LocalScale: {x: 4.988878, y: 4.988878, z: 4.988878}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 122787318157066490}

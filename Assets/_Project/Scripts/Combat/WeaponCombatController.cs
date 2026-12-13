@@ -95,6 +95,8 @@ public class WeaponCombatController : MonoBehaviour
             return true;
         if (Act2FlowManager.BlocksGameplay || Act2FlowManager.MapIsOpen)
             return true;
+        if (Act2IslandFlowManager.BlocksGameplay || Act2IslandFlowManager.MapIsOpen)
+            return true;
         if (Act3FlowManager.BlocksGameplay || Act3FlowManager.MapIsOpen)
             return true;
         if (Act4FlowManager.BlocksGameplay || Act4FlowManager.MapIsOpen)

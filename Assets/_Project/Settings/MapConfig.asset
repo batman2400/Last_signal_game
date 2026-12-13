@@ -1,0 +1,68 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 617642d8f25a43ecaf58c90d14ee3f21, type: 3}
+  m_Name: MapConfig
+  m_EditorClassIdentifier: Assembly-CSharp::MapConfig
+  directions:
+  - label: N
+    fill: {r: 0.78, g: 0.12, b: 0.1, a: 1}
+    highlight: {r: 1, g: 0.16, b: 0.12, a: 1}
+    glow: {r: 1, g: 0.12, b: 0.08, a: 0.22}
+    pointScale: 1
+    diagonal: 0
+  - label: NE
+    fill: {r: 0.66, g: 0.5, b: 0.29, a: 1}
+    highlight: {r: 1, g: 0.22, b: 0.16, a: 1}
+    glow: {r: 1, g: 0.12, b: 0.08, a: 0.2}
+    pointScale: 0.76
+    diagonal: 1
+  - label: E
+    fill: {r: 0.28, g: 0.2, b: 0.14, a: 1}
+    highlight: {r: 1, g: 0.22, b: 0.16, a: 1}
+    glow: {r: 1, g: 0.12, b: 0.08, a: 0.2}
+    pointScale: 0.92
+    diagonal: 0
+  - label: SE
+    fill: {r: 0.68, g: 0.53, b: 0.32, a: 1}
+    highlight: {r: 1, g: 0.22, b: 0.16, a: 1}
+    glow: {r: 1, g: 0.12, b: 0.08, a: 0.2}
+    pointScale: 0.76
+    diagonal: 1
+  - label: S
+    fill: {r: 0.28, g: 0.2, b: 0.14, a: 1}
+    highlight: {r: 1, g: 0.22, b: 0.16, a: 1}
+    glow: {r: 1, g: 0.12, b: 0.08, a: 0.2}
+    pointScale: 0.92
+    diagonal: 0
+  - label: SW
+    fill: {r: 0.66, g: 0.5, b: 0.29, a: 1}
+    highlight: {r: 1, g: 0.22, b: 0.16, a: 1}
+    glow: {r: 1, g: 0.12, b: 0.08, a: 0.2}
+    pointScale: 0.76
+    diagonal: 1
+  - label: W
+    fill: {r: 0.28, g: 0.2, b: 0.14, a: 1}
+    highlight: {r: 1, g: 0.22, b: 0.16, a: 1}
+    glow: {r: 1, g: 0.12, b: 0.08, a: 0.2}
+    pointScale: 0.92
+    diagonal: 0
+  - label: NW
+    fill: {r: 0.68, g: 0.53, b: 0.32, a: 1}
+    highlight: {r: 1, g: 0.22, b: 0.16, a: 1}
+    glow: {r: 1, g: 0.12, b: 0.08, a: 0.2}
+    pointScale: 0.76
+    diagonal: 1
+  creamEdge: {r: 0.97, g: 0.87, b: 0.67, a: 1}
+  compassRing: {r: 0.25, g: 0.18, b: 0.11, a: 0.95}
+  cardinalLabel: {r: 0.25, g: 0.17, b: 0.1, a: 1}
+  diagonalLabel: {r: 0.52, g: 0.39, b: 0.23, a: 1}
+  labelOutline: {r: 0.08, g: 0.055, b: 0.035, a: 1}

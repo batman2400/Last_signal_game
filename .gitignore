@@ -24,3 +24,8 @@
 *.opendb
 *.VC.db
 *.unityproj
+
+*.ztl
+*.ztl.meta
+FortFlaglerBatteryRawlins.zip
+FortFlaglerBatteryRawlins.zip.meta

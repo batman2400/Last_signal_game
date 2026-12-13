@@ -167,11 +167,11 @@ public class Act2IslandFlowManager : MonoBehaviour
         if (player == null)
             return;
 
-        if (_phase == Act2Phase.Road && tankTarget != null && HorizontalDistance(player.position, tankTarget.position) <= 18f)
+        if (_phase == Act2Phase.Road && tankTarget != null && HorizontalDistance(player.position, tankTarget.position) <= TankReachDistanceMeters)
         {
             SetPhase(Act2Phase.Post2);
         }
-        else if (_phase == Act2Phase.Post2 && post2Target != null && HorizontalDistance(player.position, post2Target.position) <= 14f)
+        else if (_phase == Act2Phase.Post2 && post2Target != null && HorizontalDistance(player.position, post2Target.position) <= Post2ReachDistanceMeters)
         {
             if (map != null) map.RevealMarker("Range Post 2");
             SetPhase(Act2Phase.GetWeapon);

@@ -69,7 +69,10 @@ public sealed class ObjectiveArrowIndicator : MonoBehaviour
         }
 
         float distance = Vector3.Distance(_camera.transform.position, _target.position);
-        bool showArrow = distance > ObjectiveBeam.NearDistanceMeters;
+        Vector3 projected = _camera.WorldToScreenPoint(_target.position);
+        bool offscreen = projected.z <= 0f || projected.x < 0f || projected.x > Screen.width
+            || projected.y < 0f || projected.y > Screen.height;
+        bool showArrow = distance > ObjectiveBeam.NearDistanceMeters || offscreen;
         if (_beam != null)
             _beam.SetActive(!showArrow);
         gameObject.SetActive(showArrow);

@@ -18,10 +18,14 @@ public static class Act2SceneBuilder
     const string VolumePath = "Assets/_Project/Settings/Act2VolumeProfile.asset";
     const string ParticleMatPath = "Assets/_Project/Materials/Act2/Spark.mat";
     const string MatDir = "Assets/_Project/Materials/Act2";
-    const string BoltModelPath = "Assets/_Project/Art/Act2/RangePost2/wooden-crate-low-poly-pbr/crossbow-bolt/source/Crossbow Bolt.fbx";
+    // Keep island view distance configurable here to balance visibility and rendering cost.
+    public const float CameraFarClipMeters = 2500f;
+    // Linear fog ends before the camera far clip; the objective beam shader ignores fog.
+    public const float FogEndDistanceMeters = 2000f;
 
-    static Vector2 BlockedRoad = new Vector2(720f, 780f);
-    static Vector2 RiverFord_FoodBunker = new Vector2(900f, 880f);
+    static readonly Vector2 BlockedRoad = new Vector2(720f, 780f);
+    // 14 m west of the road marker: within the terrain pad blend and farther from the eastern river.
+    static readonly Vector2 RangePost2Position = new Vector2(706f, 780f);
     const float ZoneActivate = 500f;
     const float ZoneDeactivate = 550f;
 
@@ -119,13 +123,14 @@ public static class Act2SceneBuilder
             EditorUtility.DisplayProgressBar("Last Signal", "Setting up Act 2 systems and player", 0.35f);
             CreateSystems(ctx);
             CreatePlayer(ctx);
-            ConfigureIslandCameraClip(ctx.PlayerRoot, 700f);
+            ConfigureIslandCameraClip(ctx.PlayerRoot, CameraFarClipMeters);
             CreateUi(ctx);
 
             EditorUtility.DisplayProgressBar("Last Signal", "Placing Act 2 landmarks", 0.55f);
             CreateLandmarks(ctx);
 
             Wire(ctx);
+            ConfigureIslandFog();
 
             EditorUtility.DisplayProgressBar("Last Signal", "Saving Island_Act1 scene", 0.9f);
             EditorSceneManager.MarkSceneDirty(scene);
@@ -180,6 +185,14 @@ public static class Act2SceneBuilder
 
         ctx.Vignette = UnityEngine.Object.FindAnyObjectByType<DamageVignette>();
         if (ctx.Vignette == null) ctx.Vignette = systems.AddComponent<DamageVignette>();
+    }
+
+    static void ConfigureIslandFog()
+    {
+        RenderSettings.fog = true;
+        RenderSettings.fogMode = FogMode.Linear;
+        RenderSettings.fogStartDistance = 0f;
+        RenderSettings.fogEndDistance = FogEndDistanceMeters;
     }
 
     static void ConfigureIslandCameraClip(GameObject playerRoot, float farClip)
@@ -364,14 +377,14 @@ public static class Act2SceneBuilder
         ctx.Zones.SetParent(ctx.World, true);
 
         ctx.TankMark = Zone(ctx, "Zone_Tank", BlockedRoad);
-        ctx.Post2Mark = Zone(ctx, "Zone_RangePost2", RiverFord_FoodBunker);
+        ctx.Post2Mark = Zone(ctx, "Zone_RangePost2", RangePost2Position);
 
         var zoneAct2 = new GameObject("ZoneGroup_RangePost2");
         zoneAct2.transform.SetParent(ctx.World, true);
 
         ctx.Tank = CreateTank(ctx, BlockedRoad, zoneAct2.transform);
-        ctx.RangePost2 = CreateRangePost2(ctx, RiverFord_FoodBunker, zoneAct2.transform);
-        CreatePathMarkers(ctx, BlockedRoad, RiverFord_FoodBunker);
+        ctx.RangePost2 = CreateRangePost2(ctx, RangePost2Position, zoneAct2.transform);
+        CreatePathMarkers(ctx, BlockedRoad, RangePost2Position);
         ctx.Crate = CreateCrate(ctx, ctx.RangePost2);
 
         CreateZoneActivator(ctx, ctx.TankMark, ctx.Tank, ctx.RangePost2);
@@ -556,13 +569,10 @@ public static class Act2SceneBuilder
 
         // Create under the active Items root first, then pack into Contents exactly like Act 1.
         Vector3 crateWorld = contents.parent.position;
-        CreateModelPickup(ctx, items, "Crossbow", crateWorld + Vector3.up * 0.5f,
-            null, 0.6f, ctx.Mat["Metal"], PrimitiveType.Cube, "Crossbow");
+        CreateCrossbowPickup(ctx, items, crateWorld + Vector3.up * 0.5f);
         for (int i = 0; i < 3; i++)
-            CreateModelPickup(ctx, items, "Crossbow Bolts", crateWorld + Vector3.up * 0.5f,
-                BoltModelPath, 0.18f, ctx.Mat["Wood"], PrimitiveType.Cylinder, "Arrows");
-        CreateModelPickup(ctx, items, "Lighter", crateWorld + Vector3.up * 0.5f,
-            null, 0.12f, ctx.Mat["MetalDark"], PrimitiveType.Cube, "Lighter");
+            CreateBoltBundlePickup(ctx, items, crateWorld + Vector3.up * 0.5f);
+        CreateLighterPickup(ctx, items, crateWorld + Vector3.up * 0.5f);
 
         PickupItem[] pickups = items.GetComponentsInChildren<PickupItem>(true);
         int packedIndex = 0;
@@ -837,6 +847,71 @@ public static class Act2SceneBuilder
         return go;
     }
 
+    static GameObject CreateCrossbowPickup(Ctx ctx, Transform parent, Vector3 world)
+    {
+        return CreatePrimitiveVisualPickup(ctx, parent, "Crossbow", world, "Crossbow", new Vector3(1.05f, 0.42f, 0.95f), visual =>
+        {
+            Material wood = ctx.Mat["Bark"];
+            Material metal = ctx.Mat["MetalDark"];
+            AddVisualPrimitive(visual, "Stock", new Vector3(0f, 0f, -0.02f), Quaternion.identity, new Vector3(0.12f, 0.12f, 0.78f), wood, PrimitiveType.Cube);
+            AddVisualPrimitive(visual, "Grip", new Vector3(0f, -0.1f, -0.12f), Quaternion.Euler(-18f, 0f, 0f), new Vector3(0.11f, 0.28f, 0.13f), wood, PrimitiveType.Cube);
+            AddVisualPrimitive(visual, "Limbs", new Vector3(0f, 0.04f, 0.34f), Quaternion.identity, new Vector3(0.9f, 0.07f, 0.08f), metal, PrimitiveType.Cube);
+            AddVisualPrimitive(visual, "String", new Vector3(0f, 0.005f, 0.34f), Quaternion.identity, new Vector3(0.82f, 0.018f, 0.018f), wood, PrimitiveType.Cube);
+            AddVisualPrimitive(visual, "TriggerBlock", new Vector3(0f, -0.08f, -0.16f), Quaternion.identity, new Vector3(0.16f, 0.1f, 0.12f), metal, PrimitiveType.Cube);
+            AddVisualPrimitive(visual, "Trigger", new Vector3(0f, -0.17f, -0.16f), Quaternion.identity, new Vector3(0.04f, 0.13f, 0.04f), metal, PrimitiveType.Cube);
+        });
+    }
+
+    static GameObject CreateBoltBundlePickup(Ctx ctx, Transform parent, Vector3 world)
+    {
+        return CreatePrimitiveVisualPickup(ctx, parent, "Crossbow Bolts", world, "Arrows", new Vector3(0.2f, 0.18f, 0.55f), visual =>
+        {
+            for (int i = -1; i <= 1; i++)
+            {
+                float x = i * 0.045f;
+                AddVisualPrimitive(visual, "BoltShaft_" + i, new Vector3(x, 0f, 0f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.018f, 0.22f, 0.018f), ctx.Mat["Wood"], PrimitiveType.Cylinder);
+                AddVisualPrimitive(visual, "BoltTip_" + i, new Vector3(x, 0f, 0.235f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.018f, 0.045f, 0.018f), ctx.Mat["MetalDark"], PrimitiveType.Cylinder);
+            }
+        });
+    }
+
+    static GameObject CreateLighterPickup(Ctx ctx, Transform parent, Vector3 world)
+    {
+        return CreatePrimitiveVisualPickup(ctx, parent, "Lighter", world, "Lighter", new Vector3(0.2f, 0.3f, 0.2f), visual =>
+        {
+            AddVisualPrimitive(visual, "LighterBody", Vector3.zero, Quaternion.identity, new Vector3(0.09f, 0.22f, 0.09f), ctx.Mat["MetalDark"], PrimitiveType.Cylinder);
+        });
+    }
+
+    static GameObject CreatePrimitiveVisualPickup(Ctx ctx, Transform parent, string itemName, Vector3 world,
+        string displayName, Vector3 pickupSize, Action<Transform> buildVisual)
+    {
+        var go = new GameObject("Item_" + SanitizeName(itemName));
+        go.transform.position = world;
+        go.transform.SetParent(parent, true);
+        Transform visual = Child(go.transform, "Model_Mesh");
+        buildVisual(visual);
+        // The trigger is the only collider on each pickup; visual primitives have theirs removed.
+        var box = go.AddComponent<BoxCollider>();
+        box.isTrigger = true;
+        box.size = pickupSize;
+        var pickup = go.AddComponent<PickupItem>();
+        var so = new SerializedObject(pickup);
+        so.FindProperty("itemName").stringValue = itemName;
+        so.FindProperty("displayName").stringValue = displayName;
+        so.FindProperty("amount").intValue = 1;
+        so.FindProperty("pickupSfx").objectReferenceValue = ctx.Sfx;
+        so.ApplyModifiedPropertiesWithoutUndo();
+        return go;
+    }
+
+    static GameObject AddVisualPrimitive(Transform visual, string name, Vector3 localPos, Quaternion localRotation,
+        Vector3 localScale, Material material, PrimitiveType shape)
+    {
+        GameObject part = SolidMesh(visual, name, localPos, localScale, material, shape);
+        part.transform.localRotation = localRotation;
+        return part;
+    }
     static GameObject CreatePickup(Ctx ctx, Transform parent, string itemName, Vector3 world, Material mat, PrimitiveType shape, Vector3 scale, string displayName = null)
     {
         var go = new GameObject("Item_" + SanitizeName(itemName));

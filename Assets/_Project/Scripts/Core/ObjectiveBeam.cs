@@ -4,11 +4,13 @@ using UnityEngine.UI;
 /// <summary>Shared, low-cost visual for the single currently active world objective.</summary>
 public static class ObjectiveBeam
 {
-    // Shared near/far guidance parameters for all act flows.
-    public const float NearDistanceMeters = 600f;
-    // 3 m radius gives a 6 m total beam width at the base while staying easy to read.
-    public const float BeamRadiusMeters = 3f;
-    // Tall enough to be visible over ridges and trees; the shader fades the top out.
+    // Objectives within this distance use the beam; farther objectives use the screen-edge arrow.
+    // Lower this distance if the longer-range beam becomes expensive on target hardware.
+    public const float NearDistanceMeters = 2500f;
+    // The cylinder diameter is twice this radius: 0.75 m keeps the beam 1.5 m wide.
+    // Lower the radius to reduce fill cost if frame rate drops.
+    public const float BeamRadiusMeters = 0.75f;
+    // A 1000 m beam helps it clear ridges and trees; lower this if needed for performance.
     public const float BeamHeightMeters = 1000f;
     public const float ArrowSizePixels = 64f;
     public const float ArrowEdgeInsetPixels = 72f;

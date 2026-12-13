@@ -11,6 +11,7 @@ Shader "LastSignal/ObjectiveBeamUnlit"
         Tags { "Queue"="Transparent" "RenderType"="Transparent" "RenderPipeline"="UniversalPipeline" }
         Pass
         {
+            // Deliberately omit fog variants and UNITY_APPLY_FOG so the beam stays visible through fog.
             Blend SrcAlpha OneMinusSrcAlpha
             ZWrite Off
             Cull Off

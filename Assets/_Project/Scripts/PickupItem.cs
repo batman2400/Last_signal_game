@@ -4,6 +4,8 @@ using UnityEngine.Events;
 public class PickupItem : MonoBehaviour, IInteractable
 {
     [SerializeField] private string itemName = "Item";
+    [Tooltip("Optional player-facing name. Inventory keeps itemName; prompts use this when set.")]
+    [SerializeField] private string displayName = string.Empty;
     [SerializeField] private int amount = 1;
     [SerializeField] private SimpleSfxPlayer pickupSfx;
     public UnityEvent onPickup;
@@ -11,6 +13,7 @@ public class PickupItem : MonoBehaviour, IInteractable
     private bool _collected;
 
     public string ItemName => itemName;
+    public string DisplayName => string.IsNullOrEmpty(displayName) ? itemName : displayName;
 
     private void Awake()
     {
@@ -28,7 +31,7 @@ public class PickupItem : MonoBehaviour, IInteractable
 
     public string GetPromptText()
     {
-        return $"E - Take {itemName}";
+        return $"E - Take {DisplayName}";
     }
 
     public void Interact(PlayerInteractor interactor)

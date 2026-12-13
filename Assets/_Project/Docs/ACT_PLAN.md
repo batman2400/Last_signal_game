@@ -13,6 +13,14 @@ All eight acts share `Island_Act1` under `IslandActs/ActN`. Keep the existing te
 | 7 | Return to University; deliver Power Battery to PowerBox and open door. Find Radio Battery in comms/server-room locker, send signal, unlock Rawlins weapon storage. | `UniversityAnchor`; then Rawlins at `Valley_ArmyCamp`. Reveal the Rawlins map marker only after Act 4 completes. |
 | 8 | Fight the Wendigo alone; rescue arrives after the kill. | Wendigo arena near (1050,1780), existing `SecondCrashField` / nearby terrain marker; no terrain edits. |
 
+## Act 2 placeholders
+
+The Range Post 2 crossbow and lighter are still primitive proxies (the crossbow is a box,
+the lighter a small dark box), and the crate/lid use simple box meshes. They **need
+unpack/optimise** before shipping. Only the crossbow bolt uses its real FBX
+(`Art/Act2/RangePost2/wooden-crate-low-poly-pbr/crossbow-bolt/source/Crossbow Bolt.fbx`).
+The bolt's inventory key stays `Crossbow Bolts`; the pickup prompt shows `Arrows`.
+
 ## Item names and state
 
 Keep inventory names distinct: `Power Battery`, `Radio Battery`, `Lighter`, `Raw Meat`, `Cooked Meat`, `Crossbow`, `Arrow`, and `Machete`. `GameStateManager` tracks `powerBatteryLocation` (Rawlins, carried, droppedAtCourt, delivered), captain alive, ambush cleared, door powered, radio battery found, signal sent, and weapon storage unlocked across scene loads. The map shows the player in blue, next objective in yellow, and only known danger markers in red; the corner map uses a blue player dot.

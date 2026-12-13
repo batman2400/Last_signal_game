@@ -14,11 +14,11 @@ using UnityEngine.UI;
 
 public static class Act2SceneBuilder
 {
-    const string IslandSourceScenePath = "Assets/_Project/Scenes/IslandTerrain_Generated.unity";
     const string IslandAct1ScenePath = "Assets/_Project/Scenes/Island_Act1.unity";
     const string VolumePath = "Assets/_Project/Settings/Act2VolumeProfile.asset";
     const string ParticleMatPath = "Assets/_Project/Materials/Act2/Spark.mat";
     const string MatDir = "Assets/_Project/Materials/Act2";
+    const string BoltModelPath = "Assets/_Project/Art/Act2/RangePost2/wooden-crate-low-poly-pbr/crossbow-bolt/source/Crossbow Bolt.fbx";
 
     static Vector2 BlockedRoad = new Vector2(720f, 780f);
     static Vector2 RiverFord_FoodBunker = new Vector2(900f, 880f);
@@ -79,14 +79,20 @@ public static class Act2SceneBuilder
             return;
         }
 
+        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(IslandAct1ScenePath) == null)
+        {
+            Debug.LogError("Island_Act1.unity was not found. Run LastSignal/Build Act 1 on Island first, then build Act 2.");
+            return;
+        }
+
         try
         {
-            EditorUtility.DisplayProgressBar("Last Signal", "Loading Island scene", 0.1f);
-            var scene = EditorSceneManager.OpenScene(IslandSourceScenePath, OpenSceneMode.Single);
+            EditorUtility.DisplayProgressBar("Last Signal", "Loading Island_Act1", 0.1f);
+            var scene = EditorSceneManager.OpenScene(IslandAct1ScenePath, OpenSceneMode.Single);
             var islandTerrain = UnityEngine.Object.FindAnyObjectByType<Terrain>();
             if (islandTerrain == null)
             {
-                Debug.LogError("No Terrain found in " + IslandSourceScenePath + ".");
+                Debug.LogError("No Terrain found in " + IslandAct1ScenePath + ".");
                 return;
             }
 
@@ -141,26 +147,20 @@ public static class Act2SceneBuilder
 
     static void CleanupOldAct2Objects(Scene scene)
     {
-        string[] rootNames = { "Act2", "_Zones", "Act2Systems", "ZoneActivator" };
+        // Only remove legacy Act 2 leftovers that sit at the scene root.
+        // Act 1 content lives under IslandActs/Act1 and must survive an Act 2 rebuild.
         var roots = scene.GetRootGameObjects();
         for (int i = 0; i < roots.Length; i++)
         {
             var root = roots[i];
             if (root == null) continue;
-            for (int n = 0; n < rootNames.Length; n++)
+            string name = root.name.ToLowerInvariant();
+            if (name == "act2" || name == "_zones" || name == "act2systems" || name == "zoneactivator" ||
+                name == "guidepath" || name == "tank" || name == "rangepost2" || name == "supplycrate" ||
+                name.Contains("pathtag"))
             {
-                if (root.name == rootNames[n]) { UnityEngine.Object.DestroyImmediate(root); break; }
+                UnityEngine.Object.DestroyImmediate(root);
             }
-        }
-        var all = Resources.FindObjectsOfTypeAll<GameObject>();
-        for (int i = 0; i < all.Length; i++)
-        {
-            var go = all[i];
-            if (go == null || !go.scene.IsValid() || go.scene != scene) continue;
-            if (go.hideFlags != HideFlags.None) continue;
-            string name = go.name.ToLowerInvariant();
-            if (name == "tank" || name == "rangepost2" || name == "supplycrate" || name.Contains("pathtag") || name == "guidepath")
-                UnityEngine.Object.DestroyImmediate(go);
         }
     }
 
@@ -168,10 +168,18 @@ public static class Act2SceneBuilder
     {
         var systems = new GameObject("Act2Systems");
         systems.transform.SetParent(ctx.World, true);
-        ctx.Sfx = systems.AddComponent<SimpleSfxPlayer>();
-        ctx.Objectives = systems.AddComponent<ObjectiveManager>();
+
+        // Reuse Act 1's shared systems when this scene already has them.
+        ctx.Sfx = UnityEngine.Object.FindAnyObjectByType<SimpleSfxPlayer>();
+        if (ctx.Sfx == null) ctx.Sfx = systems.AddComponent<SimpleSfxPlayer>();
+
+        ctx.Objectives = UnityEngine.Object.FindAnyObjectByType<ObjectiveManager>();
+        if (ctx.Objectives == null) ctx.Objectives = systems.AddComponent<ObjectiveManager>();
+
         ctx.Flow = systems.AddComponent<Act2IslandFlowManager>();
-        ctx.Vignette = systems.AddComponent<DamageVignette>();
+
+        ctx.Vignette = UnityEngine.Object.FindAnyObjectByType<DamageVignette>();
+        if (ctx.Vignette == null) ctx.Vignette = systems.AddComponent<DamageVignette>();
     }
 
     static void ConfigureIslandCameraClip(GameObject playerRoot, float farClip)
@@ -191,25 +199,52 @@ public static class Act2SceneBuilder
     {
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/FPP_Player.prefab");
         if (prefab == null) throw new System.IO.FileNotFoundException("Missing Assets/_Project/Prefabs/FPP_Player.prefab");
-        ctx.PlayerRoot = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
-        ctx.PlayerRoot.transform.position = At(ctx, BlockedRoad.x + 1.6f, BlockedRoad.y + 0.2f, 6f);
-        ctx.PlayerRoot.transform.rotation = Quaternion.identity;
+
+        var existing = GameObject.Find("FPP_Player");
+        if (existing != null)
+        {
+            // Act 1 already created the shared player; keep its spawn so Act 1 stays playable.
+            ctx.PlayerRoot = existing;
+        }
+        else
+        {
+            ctx.PlayerRoot = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            ctx.PlayerRoot.name = "FPP_Player";
+            ctx.PlayerRoot.transform.position = At(ctx, BlockedRoad.x + 1.6f, BlockedRoad.y + 0.2f, 6f);
+            ctx.PlayerRoot.transform.rotation = Quaternion.identity;
+        }
+
         ctx.Fpc = ctx.PlayerRoot.GetComponentInChildren<FirstPersonController>(true);
         ctx.Inventory = ctx.PlayerRoot.GetComponentInChildren<SimpleInventory>(true);
         ctx.Injury = ctx.PlayerRoot.GetComponentInChildren<PlayerInjuryStatus>(true);
         ctx.Interactor = ctx.PlayerRoot.GetComponentInChildren<PlayerInteractor>(true);
         ctx.Inputs = ctx.PlayerRoot.GetComponentInChildren<StarterAssetsInputs>(true);
-        ctx.Vitals = ctx.Fpc.gameObject.AddComponent<PlayerVitals>();
-        if (ctx.Fpc != null) { ctx.Fpc.MoveSpeed = 12f; ctx.Fpc.SprintSpeed = 18f; }
-        var injury = new SerializedObject(ctx.Injury);
-        injury.FindProperty("requireBookToCraft").boolValue = true;
-        injury.FindProperty("startInjured").boolValue = false;
-        injury.FindProperty("publishObjectives").boolValue = false;
-        injury.ApplyModifiedPropertiesWithoutUndo();
+        if (ctx.Fpc != null)
+        {
+            ctx.Vitals = ctx.Fpc.GetComponent<PlayerVitals>();
+            if (ctx.Vitals == null) ctx.Vitals = ctx.Fpc.gameObject.AddComponent<PlayerVitals>();
+            ctx.Fpc.MoveSpeed = 12f;
+            ctx.Fpc.SprintSpeed = 18f;
+        }
+        if (ctx.Injury != null)
+        {
+            var injury = new SerializedObject(ctx.Injury);
+            injury.FindProperty("requireBookToCraft").boolValue = true;
+            injury.FindProperty("startInjured").boolValue = false;
+            injury.FindProperty("publishObjectives").boolValue = false;
+            injury.ApplyModifiedPropertiesWithoutUndo();
+        }
     }
 
     static void CreateUi(Ctx ctx)
     {
+        var existingCanvas = GameObject.Find("Canvas");
+        if (existingCanvas != null)
+        {
+            AdoptUi(ctx, existingCanvas.transform);
+            return;
+        }
+
         var canvasGo = new GameObject("Canvas");
         var canvas = canvasGo.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -280,6 +315,52 @@ public static class Act2SceneBuilder
         ctx.Map.SetActive(false);
     }
 
+    static void AdoptUi(Ctx ctx, Transform canvas)
+    {
+        // Reuse the Canvas Act 1 built so the combined island scene keeps one HUD.
+        ctx.Prompt = FindUi<TMP_Text>(canvas, "PromptText");
+        ctx.CompassText = FindUi<TMP_Text>(canvas, "CompassText");
+        ctx.ObjectiveText = FindUi<TMP_Text>(canvas, "ObjectiveText");
+        ctx.InventoryText = FindUi<TMP_Text>(canvas, "InventoryText");
+        ctx.Crosshair = FindUiObject(canvas, "Crosshair");
+        ctx.HealthFill = FindUi<Image>(canvas, "HealthBar/Fill");
+        ctx.StaminaFill = FindUi<Image>(canvas, "StaminaBar/Fill");
+
+        ctx.Death = FindUiObject(canvas, "YouDiedPanel");
+        ctx.DeathText = FindUi<TMP_Text>(canvas, "YouDiedPanel/YouDiedText");
+        ctx.Complete = FindUiObject(canvas, "ActCompletePanel");
+        ctx.CompleteHint = FindUi<TMP_Text>(canvas, "ActCompletePanel/CompleteHint");
+        ctx.Pause = FindUiObject(canvas, "PausePanel");
+        ctx.Map = FindUiObject(canvas, "MapPanel");
+        ctx.MapArea = FindUi<RectTransform>(canvas, "MapPanel/MapArea");
+        ctx.InventoryPanel = FindUiObject(canvas, "InventoryPanel");
+        ctx.InventoryListContainer = canvas.Find("InventoryPanel/ItemList");
+
+        ctx.Compass = canvas.GetComponent<CompassHUD>();
+        if (ctx.Compass == null) ctx.Compass = canvas.gameObject.AddComponent<CompassHUD>();
+        ctx.MapUi = canvas.GetComponent<MapUI>();
+        if (ctx.MapUi == null) ctx.MapUi = canvas.gameObject.AddComponent<MapUI>();
+        if (ctx.Vignette == null) ctx.Vignette = UnityEngine.Object.FindAnyObjectByType<DamageVignette>();
+
+        if (UnityEngine.Object.FindAnyObjectByType<UnityEngine.EventSystems.EventSystem>() == null)
+        {
+            var es = new GameObject("EventSystem", typeof(UnityEngine.EventSystems.EventSystem), typeof(InputSystemUIInputModule));
+            es.transform.SetParent(null);
+        }
+    }
+
+    static T FindUi<T>(Transform root, string path) where T : Component
+    {
+        var t = root.Find(path);
+        return t != null ? t.GetComponent<T>() : null;
+    }
+
+    static GameObject FindUiObject(Transform root, string path)
+    {
+        var t = root.Find(path);
+        return t != null ? t.gameObject : null;
+    }
+
     static void CreateLandmarks(Ctx ctx)
     {
         ctx.Zones = new GameObject("_Zones").transform;
@@ -343,6 +424,7 @@ public static class Act2SceneBuilder
     static void Wire(Ctx ctx)
     {
         SetObject(ctx.Flow, "objectives", ctx.Objectives);
+        SetObject(ctx.Objectives, "objectiveText", ctx.ObjectiveText);
         SetObject(ctx.Flow, "map", ctx.MapUi);
         SetObject(ctx.Flow, "compass", ctx.Compass);
         SetObject(ctx.Flow, "inventory", ctx.Inventory);
@@ -506,12 +588,12 @@ public static class Act2SceneBuilder
         contents.gameObject.SetActive(false);
 
         CreateModelPickup(ctx, contents, "Crossbow", contents.position + new Vector3(-0.24f, 0.68f, -0.12f),
-            "Assets/_Project/Art/Act2/RangePost2/crossbow-bolt/source/Crossbow Bolt.fbx", 0.6f, ctx.Mat["Metal"], PrimitiveType.Cube);
+            null, 0.6f, ctx.Mat["Metal"], PrimitiveType.Cube, "Crossbow");
         for (int i = 0; i < 3; i++)
             CreateModelPickup(ctx, contents, "Crossbow Bolts", contents.position + new Vector3(0f, 0.68f, (i - 1) * 0.14f),
-                "Assets/_Project/Art/Act2/RangePost2/crossbow-bolt/source/Crossbow Bolt.fbx", 0.18f, ctx.Mat["Wood"], PrimitiveType.Cylinder);
+                BoltModelPath, 0.18f, ctx.Mat["Wood"], PrimitiveType.Cylinder, "Arrows");
         CreateModelPickup(ctx, contents, "Lighter", contents.position + new Vector3(0.24f, 0.68f, 0.12f),
-            null, 0.12f, ctx.Mat["MetalDark"], PrimitiveType.Cube);
+            null, 0.12f, ctx.Mat["MetalDark"], PrimitiveType.Cube, "Lighter");
 
         return contents;
     }
@@ -711,13 +793,13 @@ public static class Act2SceneBuilder
         return sb.ToString();
     }
 
-    static GameObject CreateModelPickup(Ctx ctx, Transform parent, string itemName, Vector3 world, string assetPath, float targetSize, Material fallbackMat, PrimitiveType fallbackShape)
+    static GameObject CreateModelPickup(Ctx ctx, Transform parent, string itemName, Vector3 world, string assetPath, float targetSize, Material fallbackMat, PrimitiveType fallbackShape, string displayName = null)
     {
         GameObject prefab = null;
         if (!string.IsNullOrEmpty(assetPath))
             prefab = AssetDatabase.LoadAssetAtPath<GameObject>(assetPath);
         if (prefab == null)
-            return CreatePickup(ctx, parent, itemName, world, fallbackMat, fallbackShape, new Vector3(targetSize, targetSize, targetSize));
+            return CreatePickup(ctx, parent, itemName, world, fallbackMat, fallbackShape, new Vector3(targetSize, targetSize, targetSize), displayName);
 
         var go = new GameObject("Item_" + SanitizeName(itemName));
         go.transform.position = world;
@@ -738,13 +820,14 @@ public static class Act2SceneBuilder
         var pickup = go.AddComponent<PickupItem>();
         var so = new SerializedObject(pickup);
         so.FindProperty("itemName").stringValue = itemName;
+        so.FindProperty("displayName").stringValue = displayName ?? string.Empty;
         so.FindProperty("amount").intValue = 1;
         so.FindProperty("pickupSfx").objectReferenceValue = ctx.Sfx;
         so.ApplyModifiedPropertiesWithoutUndo();
         return go;
     }
 
-    static GameObject CreatePickup(Ctx ctx, Transform parent, string itemName, Vector3 world, Material mat, PrimitiveType shape, Vector3 scale)
+    static GameObject CreatePickup(Ctx ctx, Transform parent, string itemName, Vector3 world, Material mat, PrimitiveType shape, Vector3 scale, string displayName = null)
     {
         var go = new GameObject("Item_" + SanitizeName(itemName));
         go.transform.position = world;
@@ -757,6 +840,7 @@ public static class Act2SceneBuilder
         var pickup = go.AddComponent<PickupItem>();
         var so = new SerializedObject(pickup);
         so.FindProperty("itemName").stringValue = itemName;
+        so.FindProperty("displayName").stringValue = displayName ?? string.Empty;
         so.FindProperty("amount").intValue = 1;
         so.FindProperty("pickupSfx").objectReferenceValue = ctx.Sfx;
         so.ApplyModifiedPropertiesWithoutUndo();

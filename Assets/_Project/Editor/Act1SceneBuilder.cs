@@ -64,7 +64,6 @@ public static class Act1SceneBuilder
         public Transform RationMark;
         public Transform TrapMark;
         public Transform CampMark;
-        public DayNightController DayNight;
         public ObjectiveManager Objectives;
         public Act1FlowManager Flow;
         public DamageVignette Vignette;
@@ -190,6 +189,7 @@ public static class Act1SceneBuilder
             return;
         }
 
+        bool built = false;
         try
         {
             EditorUtility.DisplayProgressBar("Last Signal", "Loading Island scene", 0.1f);
@@ -290,11 +290,18 @@ public static class Act1SceneBuilder
             AddBuildScene(IslandAct1ScenePath);
             AssetDatabase.SaveAssets();
             Debug.Log("Built Act 1 on Island at " + IslandAct1ScenePath + " (original IslandTerrain_Generated.unity untouched).");
+            built = true;
         }
         finally
         {
             ResetAct1Layout();
             EditorUtility.ClearProgressBar();
+        }
+
+        if (built)
+        {
+            // Build Act 2 into the saved Act 1 scene so both acts share the island.
+            Act2SceneBuilder.Build();
         }
     }
 

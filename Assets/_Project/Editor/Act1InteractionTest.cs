@@ -20,6 +20,8 @@ public static class Act1InteractionTest
         report.AppendLine("[Act1InteractionTest] Player spawn: " + (spawn != null ? spawn.position.ToString("F2") : "NOT FOUND"));
 
         int count = 0;
+        int act2Count = 0;
+        int act2NoCollider = 0;
         for (int i = 0; i < roots.Length; i++)
         {
             MonoBehaviour[] behaviours = roots[i].GetComponentsInChildren<MonoBehaviour>(true);
@@ -30,8 +32,11 @@ public static class Act1InteractionTest
                     continue;
 
                 count++;
+                bool isAct2 = IsAct2Path(behaviour.transform);
+                if (isAct2) act2Count++;
                 List<Collider> colliders = GetRelevantColliders(behaviour);
                 List<string> flags = GetFlags(behaviour, colliders, allColliders, spawn);
+                if (isAct2 && flags.Contains("NO COLLIDER")) act2NoCollider++;
                 string distance = spawn != null
                     ? Vector3.Distance(spawn.position, behaviour.transform.position).ToString("F1") + "m"
                     : "unknown";
@@ -47,12 +52,13 @@ public static class Act1InteractionTest
                     + " name='" + behaviour.gameObject.name + "' pos=" + behaviour.transform.position.ToString("F2")
                     + " collider=[" + (colliderInfo.Count > 0 ? string.Join(", ", colliderInfo.ToArray()) : "none")
                     + "] layer=" + LayerMask.LayerToName(behaviour.gameObject.layer) + "(" + behaviour.gameObject.layer
-                    + ") distance=" + distance + " flags="
+                    + ") distance=" + distance + " act2=" + isAct2 + " flags="
                     + (flags.Count > 0 ? string.Join(", ", flags.ToArray()) : "none"));
             }
         }
 
         report.AppendLine("[Act1InteractionTest] Total interactables: " + count);
+        report.AppendLine("[Act2InteractionTest] Act 2 interactables: " + act2Count + " NO_COLLIDER=" + act2NoCollider);
         Debug.Log(report.ToString());
     }
 
@@ -75,6 +81,15 @@ public static class Act1InteractionTest
                 return controller.transform;
         }
         return null;
+    }
+
+    private static bool IsAct2Path(Transform t)
+    {
+        var stack = new Stack<string>();
+        while (t != null) { stack.Push(t.name); t = t.parent; }
+        string path = string.Join("/", stack);
+        return path == "IslandActs/Act2" || path.StartsWith("IslandActs/Act2/") ||
+               path == "Act2" || path.StartsWith("Act2/");
     }
 
     private static List<Collider> GetRelevantColliders(MonoBehaviour behaviour)

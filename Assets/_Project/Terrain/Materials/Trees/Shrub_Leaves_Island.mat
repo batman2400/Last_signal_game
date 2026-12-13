@@ -11,9 +11,7 @@ Material:
   m_Shader: {fileID: 4800000, guid: 5437410a7c7f86e48b62033f9673d912, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords:
-  - _MOBILESHADINGWORLDUP_ON
-  - _WINDTYPE_WINDOFF
+  m_ValidKeywords: []
   m_InvalidKeywords:
   - _BRANCHMASKR_ON
   - _FLUTTERTANGENTMODE_ON
@@ -21,6 +19,7 @@ Material:
   - _LIGHTDETECTBACKFACE_ON
   - _MASKROOTSAUTO_ON
   - _MASKROOTS_ON
+  - _MOBILESHADINGWORLDUP_ON
   - _NORMALMAPBASEDSNOW_ON
   - _PHYSICSINTERACTION_ON
   - _QUADSCATTERONLYBASICCARDS_ON
@@ -31,6 +30,7 @@ Material:
   - _TBRCONUSESNOISEMAP_ON
   - _TRANSLUCENCYTREETANGENTS_ON
   - _WINDTYPE_STRONGWIND
+  - _WINDTYPE_WINDOFF
   m_LightmapFlags: 0
   m_EnableInstancingVariants: 1
   m_DoubleSidedGI: 0

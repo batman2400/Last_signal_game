@@ -223,4 +223,20 @@ public class PlayerVitals : MonoBehaviour
         if (armorFill != null)
             armorFill.fillAmount = Armor / 100f;
     }
+
+#if UNITY_EDITOR
+    private float _nextBlockerLogTime;
+
+    private void OnControllerColliderHit(ControllerColliderHit hit)
+    {
+        if (hit.collider == null || hit.normal.y >= 0.65f)
+            return;
+        if (Time.unscaledTime < _nextBlockerLogTime)
+            return;
+
+        _nextBlockerLogTime = Time.unscaledTime + 1f;
+        Bounds b = hit.collider.bounds;
+        Debug.Log($"[BlockerHit] {hit.collider.gameObject.name} ({hit.collider.GetType().Name}) point={hit.point} normal={hit.normal} boundsCenter={b.center} boundsSize={b.size}");
+    }
+#endif
 }

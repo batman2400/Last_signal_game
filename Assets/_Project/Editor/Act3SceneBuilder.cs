@@ -77,6 +77,10 @@ public static class Act3SceneBuilder
         public Transform PilotMark;
         public Transform CampMark;
         public Transform CacheMark;
+        public Transform Boar;
+        public Transform CaveEntrance;
+        public Transform Bonfire;
+        public Transform Zones;
     }
 
     [MenuItem("Last Signal/Build Act 3 Ambush Scene")]
@@ -114,6 +118,10 @@ public static class Act3SceneBuilder
             EditorUtility.DisplayProgressBar("Last Signal", "Baking NavMesh & Cannibals", 0.78f);
             BakeNavMesh(ctx);
             CreateCannibals(ctx);
+            CreateBoar(ctx);
+            CreateCave(ctx);
+            CreateBonfire(ctx);
+            CreatePathMarkersToUniversity(ctx);
             Wire(ctx);
 
             EditorUtility.DisplayProgressBar("Last Signal", "Saving Act 3", 0.92f);
@@ -854,6 +862,63 @@ public static class Act3SceneBuilder
         for (int i = 0; i < ctx.Cannibals.Length; i++)
             cannibalProp.GetArrayElementAtIndex(i).objectReferenceValue = ctx.Cannibals[i];
         flow.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    static void CreateBoar(Ctx ctx)
+    {
+        if (ctx.Boar != null) return;
+        var boar = new GameObject("Boar");
+        boar.transform.SetParent(ctx.World, true);
+        boar.transform.position = new Vector3(930f, 70.01f, 1185f); // BearClearing
+        ctx.Boar = boar.transform;
+        var ai = boar.AddComponent<BoarAI>();
+        ai.sfx = ctx.Sfx;
+        ai.rawMeatPrefab = null; // will be set by scene
+        // Setup waypoints around the clearing
+        ai.waypoints = new Transform[] { };
+        ai.wanderSpeed = 1.5f;
+        ai.alertRadius = 20f;
+        ai.chargeSpeed = 8f;
+        ai.chargeDuration = 2f;
+        ai.heavyDamage = 40f;
+    }
+
+    static void CreateCave(Ctx ctx)
+    {
+        if (ctx.CaveEntrance != null) return;
+        var cave = new GameObject("CaveEntrance");
+        cave.transform.SetParent(ctx.World, true);
+        cave.transform.position = new Vector3(1566f, 55.65f, 1560f); // CaveEntrance
+        ctx.CaveEntrance = cave.transform;
+        // Simple proxy - just a collider and marker
+        var col = cave.AddComponent<BoxCollider>();
+        col.center = new Vector3(0f, 0f, 0f);
+        col.size = new Vector3(10f, 5f, 10f);
+    }
+
+    static void CreateBonfire(Ctx ctx)
+    {
+        if (ctx.Bonfire != null) return;
+        var bonfire = new GameObject("Bonfire");
+        bonfire.transform.SetParent(ctx.World, true);
+        bonfire.transform.position = new Vector3(1566f, 55.65f, 1560f); // Same as cave entrance
+        ctx.Bonfire = bonfire.transform;
+        var bs = bonfire.AddComponent<BonfireSpot>();
+        bs.Inventory = ctx.Inventory;
+        var bsSo = new SerializedObject(bs);
+        bsSo.FindProperty("sfx").objectReferenceValue = ctx.Sfx;
+        bsSo.FindProperty("lighterItemName").stringValue = "Lighter";
+        bsSo.FindProperty("rawMeatItemName").stringValue = "Raw Meat";
+        bsSo.FindProperty("cookedMeatItemName").stringValue = "Cooked Meat";
+        bsSo.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    static void CreatePathMarkersToUniversity(Ctx ctx)
+    {
+        // Path markers from cave to university anchor
+        ctx.Zones = new GameObject("_Zones").transform;
+        ctx.Zones.transform.SetParent(ctx.World, true);
+        // Simple path - just a marker for now
     }
 
     static void CreateTree(Ctx ctx, Vector3 pos)

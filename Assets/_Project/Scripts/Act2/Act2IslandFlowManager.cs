@@ -47,6 +47,7 @@ public class Act2IslandFlowManager : MonoBehaviour
 
     private bool _paused;
     private bool _complete;
+    private bool _actFinished;
     private bool _ending;
     private bool _started;
     private Act2Phase _phase;
@@ -153,9 +154,17 @@ public class Act2IslandFlowManager : MonoBehaviour
             return;
         }
 
+        if (_actFinished)
+        {
+            if (keyboard.rKey.wasPressedThisFrame) RestartAct();
+            else if (keyboard.nKey.wasPressedThisFrame) TryAct3();
+            return;
+        }
+
         UpdatePhaseProximity();
     }
 
+    // The tank and post are 30 m apart, so these phase radii cannot overlap.
     private const float TankReachDistanceMeters = 18f;
     private const float Post2ReachDistanceMeters = 8f;
 
@@ -248,7 +257,6 @@ public class Act2IslandFlowManager : MonoBehaviour
         if (inventory == null) return;
         if ((_phase == Act2Phase.Post2 || _phase == Act2Phase.GetWeapon) && inventory.GetCount("Crossbow") > 0)
         {
-            _gameplayHint?.Show("You have a weapon. Act 2 complete.");
             GameStateManager state = GameStateManager.Instance;
             if (state != null) state.MarkAct2WeaponObtained();
             SetPhase(Act2Phase.Done);
@@ -269,15 +277,16 @@ public class Act2IslandFlowManager : MonoBehaviour
 
     private void CompleteAct()
     {
-        if (_ending || _complete) return;
-        _complete = true; _paused = false;
-        UIInputState.Push(_completeKey, null, pauseTime: true, dismissible: false);
+        if (_ending || _complete || _actFinished) return;
+        _actFinished = true;
+        UIInputState.Pop(_completeKey);
         if (pausePanel != null) pausePanel.SetActive(false);
-        if (completePanel != null) completePanel.SetActive(true);
+        if (completePanel != null) completePanel.SetActive(false);
         if (map != null && map.IsOpen) map.BringToFront();
         if (completeHint != null) completeHint.text = "R  Replay Act 2\nN  Act 3 (not built yet)\nObjective: Find the boar in the clearing";
         if (objectives != null)
             objectives.SetAll("Objective: Act 2 complete", "Status: Crossbow acquired", "Next: Find the boar in the clearing (Act 3)");
+        _gameplayHint?.Show("You have a weapon. Act 2 complete.");
         GameStateManager state = GameStateManager.Instance;
         if (state != null) state.MarkAct2Done();
     }

@@ -16,6 +16,7 @@ public class SimpleInventory : MonoBehaviour
     [SerializeField] private CompassHUD compass;
     [SerializeField] private MapUI mapUi;
     [SerializeField] private ReadableItemUI bookUi;
+    [SerializeField] private WeaponCombatController weaponCombat;
 
     private readonly Dictionary<string, int> _items = new Dictionary<string, int>();
     private readonly List<string> _orderedKeys = new List<string>();
@@ -30,6 +31,8 @@ public class SimpleInventory : MonoBehaviour
     {
         if (vitals == null)
             vitals = GetComponent<PlayerVitals>();
+        if (weaponCombat == null)
+            weaponCombat = GetComponentInParent<WeaponCombatController>();
         if (mapUi == null)
             mapUi = FindAnyObjectByType<MapUI>(FindObjectsInactive.Include);
         if (bookUi == null)
@@ -464,10 +467,19 @@ public class SimpleInventory : MonoBehaviour
 
         if (itemName == "Crossbow")
         {
+            if (weaponCombat == null)
+                weaponCombat = GetComponentInParent<WeaponCombatController>();
+            if (weaponCombat != null)
+            {
+                weaponCombat.ToggleCrossbowFromInventory();
+                ClosePanel();
+                return;
+            }
+
             int bolts = GetCount("Crossbow Bolts");
             _statusHint = bolts > 0
-                ? $"Crossbow ready ({bolts} bolts) — press 6 to equip, LMB to fire."
-                : "Crossbow ready (no bolts) — press 6 to equip.";
+                ? $"Crossbow ready ({bolts} bolts) — RMB aim, LMB shoot."
+                : "Crossbow ready (no bolts) — use again to stow.";
             RebuildRows();
         }
     }
@@ -486,7 +498,7 @@ public class SimpleInventory : MonoBehaviour
             case "Canned Rations": return "Restores 30 Health and 45 Stamina.";
             case "Instruction Book": return "Field manual with survival notes.";
             case "Lighter": return "Lights campfires and bonfires.";
-            case "Crossbow": return "Silent ranged weapon (press 6 to equip).";
+            case "Crossbow": return "Silent ranged weapon. Use to equip or stow; RMB aims and LMB shoots.";
             case "Crossbow Bolts": return "Ammunition for the Crossbow.";
             case "Stick": return "Crafting material for splints and fires.";
             case "Power Battery": return "Restores power to facility terminals.";

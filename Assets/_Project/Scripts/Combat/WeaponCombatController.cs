@@ -26,6 +26,13 @@ public class WeaponCombatController : MonoBehaviour
     [SerializeField] private Light muzzleFlashLight;
     [SerializeField] private Material projectileMat;
     [SerializeField] private Material particleMat;
+    [SerializeField] private Camera playerCamera;
+    [SerializeField] private GameObject aimReticle;
+    [SerializeField] private GameplayHint gameplayHint;
+
+    private const int CrossbowPoolSize = 10;
+    private CrossbowBolt[] _boltPool;
+    private float _defaultFieldOfView;
 
     private WeaponType _active = WeaponType.None;
     private float _cooldownTimer;
@@ -44,6 +51,8 @@ public class WeaponCombatController : MonoBehaviour
             inventory = GetComponent<SimpleInventory>();
         if (vitals == null)
             vitals = GetComponent<PlayerVitals>();
+        if (playerCamera == null)
+            playerCamera = GetComponentInChildren<Camera>(true);
     }
 
     private void OnEnable()
@@ -60,9 +69,14 @@ public class WeaponCombatController : MonoBehaviour
 
     private void Start()
     {
+        if (playerCamera != null)
+            _defaultFieldOfView = playerCamera.fieldOfView;
+        if (gameplayHint == null)
+            gameplayHint = FindAnyObjectByType<GameplayHint>(FindObjectsInactive.Include);
         if (muzzleFlashLight != null)
             muzzleFlashLight.enabled = false;
 
+        CreateCrossbowPool();
         SyncOwnedWeapons(autoEquipStrongest: true);
         RefreshViewmodels();
         RefreshHud();
@@ -83,14 +97,20 @@ public class WeaponCombatController : MonoBehaviour
         AnimateViewmodel();
 
         if (Time.timeScale <= 0f || CombatBlocked())
+        {
+            SetAiming(false);
             return;
+        }
 
         PollSwitchInput();
+        UpdateCrossbowAim();
         PollAttackInput();
     }
 
     private bool CombatBlocked()
     {
+        if (UIInputState.HasOverlay)
+            return true;
         if (Act1FlowManager.BlocksGameplay || Act1FlowManager.MapIsOpen)
             return true;
         if (Act2FlowManager.BlocksGameplay || Act2FlowManager.MapIsOpen)
@@ -195,6 +215,7 @@ public class WeaponCombatController : MonoBehaviour
 
     private void Equip(WeaponType type)
     {
+        SetAiming(false);
         _active = type;
         RefreshViewmodels();
         RefreshHud();
@@ -220,7 +241,7 @@ public class WeaponCombatController : MonoBehaviour
         if (mouse == null || _cooldownTimer > 0f)
             return;
 
-        if (mouse.rightButton.wasPressedThisFrame && HasWeapon(WeaponType.Grenade))
+        if (_active != WeaponType.Crossbow && mouse.rightButton.wasPressedThisFrame && _active == WeaponType.Grenade)
         {
             ThrowGrenade();
             return;
@@ -293,45 +314,94 @@ public class WeaponCombatController : MonoBehaviour
 
     private void FireCrossbow()
     {
-        if (inventory == null || !inventory.RemoveItem("Crossbow Bolts", 1))
+        if (inventory == null || playerCamera == null)
+            return;
+
+        int poolIndex = FindInactiveBolt();
+        if (poolIndex < 0)
+            return;
+
+        if (!inventory.RemoveItem("Crossbow Bolts", 1))
         {
+            gameplayHint?.Show("No bolts");
             RefreshHud();
             return;
         }
 
-        _cooldownTimer = 0.65f;
+        _cooldownTimer = 1.5f;
         _swingTimer = 0.16f;
         if (sfx != null)
             sfx.PlayCrossbowFire();
 
-        Camera cam = Camera.main;
-        if (cam == null)
-            return;
+        CrossbowBolt bolt = _boltPool[poolIndex];
+        bolt.transform.position = playerCamera.transform.position + playerCamera.transform.forward * 0.55f - playerCamera.transform.up * 0.08f;
+        bolt.gameObject.SetActive(true);
+        bolt.Launch(playerCamera.transform.forward, 46f, 60f, transform.root);
+        RefreshHud();
+    }
 
-        var boltGo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        boltGo.name = "CrossbowBolt";
-        boltGo.transform.position = cam.transform.position + cam.transform.forward * 0.55f - cam.transform.up * 0.08f;
-        boltGo.transform.localScale = new Vector3(0.03f, 0.28f, 0.03f);
-        Destroy(boltGo.GetComponent<Collider>());
-
-        var visualChild = new GameObject("Shaft");
-        visualChild.transform.SetParent(boltGo.transform, false);
-        visualChild.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-        var meshFilter = boltGo.GetComponent<MeshFilter>();
-        var meshRenderer = boltGo.GetComponent<MeshRenderer>();
-        if (meshFilter != null && meshRenderer != null)
+    public void ToggleCrossbowFromInventory()
+    {
+        if (_active == WeaponType.Crossbow)
         {
-            var innerFilter = visualChild.AddComponent<MeshFilter>();
-            innerFilter.sharedMesh = meshFilter.sharedMesh;
-            var innerRenderer = visualChild.AddComponent<MeshRenderer>();
-            innerRenderer.sharedMaterial = projectileMat != null ? projectileMat : meshRenderer.sharedMaterial;
-            Destroy(meshRenderer);
-            Destroy(meshFilter);
+            _active = WeaponType.None;
+            SetAiming(false);
+            RefreshViewmodels();
+            RefreshHud();
+            return;
         }
 
-        var bolt = boltGo.AddComponent<CrossbowBolt>();
-        bolt.Launch(cam.transform.forward, 46f, 60f, transform.root);
-        RefreshHud();
+        if (HasWeapon(WeaponType.Crossbow))
+            Equip(WeaponType.Crossbow);
+    }
+
+    private void CreateCrossbowPool()
+    {
+        _boltPool = new CrossbowBolt[CrossbowPoolSize];
+        for (int i = 0; i < _boltPool.Length; i++)
+        {
+            var root = new GameObject("CrossbowBoltPool_" + i);
+            var visual = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            visual.name = "Shaft";
+            visual.transform.SetParent(root.transform, false);
+            visual.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            visual.transform.localScale = new Vector3(0.025f, 0.3f, 0.025f);
+            var visualCollider = visual.GetComponent<Collider>();
+            if (visualCollider != null) Destroy(visualCollider);
+            var renderer = visual.GetComponent<Renderer>();
+            if (renderer != null && projectileMat != null) renderer.sharedMaterial = projectileMat;
+            var bolt = root.AddComponent<CrossbowBolt>();
+            bolt.InitializePool();
+            _boltPool[i] = bolt;
+            root.SetActive(false);
+        }
+    }
+
+    private int FindInactiveBolt()
+    {
+        if (_boltPool == null) return -1;
+        for (int i = 0; i < _boltPool.Length; i++)
+            if (_boltPool[i] != null && !_boltPool[i].gameObject.activeSelf) return i;
+        return -1;
+    }
+
+    private void UpdateCrossbowAim()
+    {
+        bool aim = _active == WeaponType.Crossbow && Mouse.current != null && Mouse.current.rightButton.isPressed;
+        SetAiming(aim);
+    }
+
+    private void SetAiming(bool aiming)
+    {
+        if (aimReticle != null && aimReticle.activeSelf != aiming)
+            aimReticle.SetActive(aiming);
+        if (playerCamera != null && _defaultFieldOfView > 0f)
+        {
+            float target = aiming ? _defaultFieldOfView - 10f : _defaultFieldOfView;
+            playerCamera.fieldOfView = Mathf.Lerp(playerCamera.fieldOfView, target, Time.unscaledDeltaTime * 12f);
+            if (!aiming && Mathf.Abs(playerCamera.fieldOfView - _defaultFieldOfView) < 0.1f)
+                playerCamera.fieldOfView = _defaultFieldOfView;
+        }
     }
 
     private void FireFirearm()
@@ -473,7 +543,7 @@ public class WeaponCombatController : MonoBehaviour
                 break;
             case WeaponType.Crossbow:
                 int bolts = inventory != null ? inventory.GetCount("Crossbow Bolts") : 0;
-                equippedLine = $"Equipped: Crossbow  ({bolts} Bolts | LMB Fire)";
+                equippedLine = $"Equipped: Crossbow  ({bolts} Bolts | RMB Aim, LMB Shoot | Use to stow)";
                 break;
             case WeaponType.Firearm:
                 int ammo = inventory != null ? inventory.GetCount("Ammo") : 0;

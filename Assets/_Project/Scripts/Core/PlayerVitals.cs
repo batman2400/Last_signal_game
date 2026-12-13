@@ -115,6 +115,13 @@ public class PlayerVitals : MonoBehaviour
         RefreshBars();
     }
 
+    public void SetHealthAndStaminaPercent(float healthPercent, float staminaPercent)
+    {
+        Health = Mathf.Clamp01(healthPercent) * 100f;
+        Stamina = Mathf.Clamp01(staminaPercent) * 100f;
+        RefreshBars();
+    }
+
     public bool TryUseItem(string itemName)
     {
         if (inventory == null || string.IsNullOrEmpty(itemName))

@@ -39,6 +39,10 @@ public class GameStateManager : MonoBehaviour
     public bool RadioBatteryFound { get; private set; }
     public bool SignalSent { get; private set; }
     public bool WeaponStorageUnlocked { get; private set; }
+    public bool CrossbowObtained { get; private set; }
+    public bool LighterObtained { get; private set; }
+    public bool Act1Done { get; private set; }
+    public bool Act2Done { get; private set; }
 
     public void EnterAct(int act)
     {
@@ -127,6 +131,10 @@ public class GameStateManager : MonoBehaviour
     public void MarkAmbushCleared() => AmbushCleared = true;
     public void MarkRadioBatteryFound() => RadioBatteryFound = true;
     public void MarkSignalSent() => SignalSent = true;
+    public void MarkAct2WeaponObtained() => CrossbowObtained = true;
+    public void MarkAct2LighterObtained() => LighterObtained = true;
+    public void MarkAct1Done() => Act1Done = true;
+    public void MarkAct2Done() => Act2Done = true;
     public void UnlockWeaponStorage() => WeaponStorageUnlocked = true;
 
     public void ApplyGearTo(SimpleInventory inventory)
@@ -157,6 +165,10 @@ public class GameStateManager : MonoBehaviour
         RadioBatteryFound = false;
         SignalSent = false;
         WeaponStorageUnlocked = false;
+        CrossbowObtained = false;
+        LighterObtained = false;
+        Act1Done = false;
+        Act2Done = false;
         CurrentAct = 0;
     }
 

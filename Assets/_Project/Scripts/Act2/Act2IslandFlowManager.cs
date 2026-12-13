@@ -48,11 +48,16 @@ public class Act2IslandFlowManager : MonoBehaviour
     private bool _paused;
     private bool _complete;
     private bool _ending;
+    private bool _started;
     private Act2Phase _phase;
+    private Transform _playerTransform;
     private readonly object _pauseKey = new object();
     private readonly object _endingKey = new object();
     private readonly object _completeKey = new object();
     private readonly object _lookKey = new object();
+
+    public bool IsStarted => _started;
+    public string CurrentPhaseName => _started ? _phase.ToString() : "WaitingForAct1";
 
     private void Awake()
     {
@@ -76,22 +81,56 @@ public class Act2IslandFlowManager : MonoBehaviour
 
     private void Start()
     {
-        UIInputState.ResetForScene(inputs);
+        if (Act1FlowManager.Instance == null)
+            UIInputState.ResetForScene(inputs);
+
         if (pausePanel != null) pausePanel.SetActive(false);
         if (deathPanel != null) deathPanel.SetActive(false);
         if (completePanel != null) completePanel.SetActive(false);
 
         GameStateManager state = GameStateManager.Instance;
-        if (state != null) state.ApplyGearTo(inventory);
+        bool shouldStart = Act1FlowManager.Instance == null || (state != null && state.Act1Done);
+        if (shouldStart)
+            BeginAct2();
+    }
 
+    public void BeginAct2()
+    {
+        if (_started || _ending || _complete)
+            return;
+
+        _started = true;
+        GameStateManager state = GameStateManager.Instance;
+        if (state != null)
+        {
+            state.EnterAct(2);
+            state.ApplyGearTo(inventory);
+        }
+
+        UnlockAct2Zones();
+        if (vitals != null) vitals.BeginSurvivalDrain();
         if (map != null) map.EnableMap();
         if (compass != null) compass.EnableCompass();
 
         SetPhase(Act2Phase.Road);
     }
 
+    private static void UnlockAct2Zones()
+    {
+        ZoneActivator[] activators = FindObjectsByType<ZoneActivator>(FindObjectsInactive.Include);
+        for (int i = 0; i < activators.Length; i++)
+        {
+            if (activators[i] == null) continue;
+            activators[i].SetStoryUnlocked("Tank", true);
+            activators[i].SetStoryUnlocked("RangePost2", true);
+        }
+    }
+
     private void Update()
     {
+        if (!_started)
+            return;
+
         var keyboard = Keyboard.current;
         if (keyboard == null || _ending) return;
 
@@ -118,6 +157,48 @@ public class Act2IslandFlowManager : MonoBehaviour
             else if (keyboard.qKey.wasPressedThisFrame) QuitGame();
             return;
         }
+
+        UpdatePhaseProximity();
+    }
+
+    private void UpdatePhaseProximity()
+    {
+        Transform player = ResolvePlayerTransform();
+        if (player == null)
+            return;
+
+        if (_phase == Act2Phase.Road && tankTarget != null && HorizontalDistance(player.position, tankTarget.position) <= 18f)
+        {
+            SetPhase(Act2Phase.Post2);
+        }
+        else if (_phase == Act2Phase.Post2 && post2Target != null && HorizontalDistance(player.position, post2Target.position) <= 14f)
+        {
+            if (map != null) map.RevealMarker("Range Post 2");
+            SetPhase(Act2Phase.GetWeapon);
+        }
+    }
+
+    private Transform ResolvePlayerTransform()
+    {
+        if (_playerTransform != null)
+            return _playerTransform;
+        if (inputs != null)
+            _playerTransform = inputs.transform;
+        else if (inventory != null)
+            _playerTransform = inventory.transform;
+        else
+        {
+            var cc = FindAnyObjectByType<CharacterController>();
+            if (cc != null) _playerTransform = cc.transform;
+        }
+        return _playerTransform;
+    }
+
+    private static float HorizontalDistance(Vector3 a, Vector3 b)
+    {
+        float dx = a.x - b.x;
+        float dz = a.z - b.z;
+        return Mathf.Sqrt(dx * dx + dz * dz);
     }
 
     public void SetLookEnabled(bool enabled)
@@ -175,7 +256,7 @@ public class Act2IslandFlowManager : MonoBehaviour
     private void HandleInventory()
     {
         if (inventory == null) return;
-        if (_phase == Act2Phase.Post2 && inventory.GetCount("Crossbow") > 0)
+        if ((_phase == Act2Phase.Post2 || _phase == Act2Phase.GetWeapon) && inventory.GetCount("Crossbow") > 0)
         {
             GameStateManager state = GameStateManager.Instance;
             if (state != null) state.MarkAct2WeaponObtained();

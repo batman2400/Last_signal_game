@@ -161,6 +161,9 @@ public class Act2IslandFlowManager : MonoBehaviour
         UpdatePhaseProximity();
     }
 
+    private const float TankReachDistanceMeters = 18f;
+    private const float Post2ReachDistanceMeters = 8f;
+
     private void UpdatePhaseProximity()
     {
         Transform player = ResolvePlayerTransform();

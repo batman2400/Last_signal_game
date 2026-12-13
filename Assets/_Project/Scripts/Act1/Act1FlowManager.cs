@@ -19,7 +19,6 @@ public class Act1FlowManager : MonoBehaviour
     [SerializeField] private PlayerInjuryStatus injury;
     [SerializeField] private SimpleInventory inventory;
     [SerializeField] private ObjectiveManager objectives;
-    [SerializeField] private ReadableItemUI readable;
     [SerializeField] private MapUI map;
     [SerializeField] private PlayerVitals vitals;
     [SerializeField] private SimpleSfxPlayer sfx;
@@ -39,9 +38,6 @@ public class Act1FlowManager : MonoBehaviour
     public static bool BlocksGameplay =>
         Instance != null && (Instance._paused || Instance._complete || Instance._ending || (Instance.inventory != null && Instance.inventory.IsOpen));
 
-    public static bool IsReading =>
-        Instance != null && Instance.readable != null && Instance.readable.IsOpen;
-
     public static bool MapIsOpen =>
         Instance != null && Instance.map != null && Instance.map.IsOpen;
 
@@ -53,7 +49,12 @@ public class Act1FlowManager : MonoBehaviour
     private Transform _rangePostTransform;
     private Transform _act2MapTarget;
     private SupplyCrate _supplyCrate;
+    private GameplayHint _gameplayHint;
+    private Transform _playerTransform;
     private bool _arrivedAtRangePost;
+    private bool _landingDamageApplied;
+    private bool _mapHintShown;
+    private bool _compassHintShown;
     private readonly object _pauseKey = new object();
     private readonly object _endingKey = new object();
     private readonly object _lookKey = new object();
@@ -71,14 +72,13 @@ public class Act1FlowManager : MonoBehaviour
 
     private void OnEnable()
     {
+        UIInputState.RegisterPauseHandler(this, CanOpenPause, TogglePause);
         if (intro != null)
         {
             intro.onLanded.AddListener(HandleLanded);
             intro.onUnbuckled.AddListener(HandleUnbuckled);
         }
 
-        if (readable != null)
-            readable.onBookRead.AddListener(HandleBook);
         if (map != null)
             map.onMapRead.AddListener(HandleMap);
         if (vitals != null)
@@ -91,14 +91,13 @@ public class Act1FlowManager : MonoBehaviour
 
     private void OnDisable()
     {
+        UIInputState.UnregisterPauseHandler(this);
         if (intro != null)
         {
             intro.onLanded.RemoveListener(HandleLanded);
             intro.onUnbuckled.RemoveListener(HandleUnbuckled);
         }
 
-        if (readable != null)
-            readable.onBookRead.RemoveListener(HandleBook);
         if (map != null)
             map.onMapRead.RemoveListener(HandleMap);
         if (vitals != null)
@@ -118,6 +117,10 @@ public class Act1FlowManager : MonoBehaviour
     private void Start()
     {
         UIInputState.ResetForScene(inputs);
+        _gameplayHint = FindAnyObjectByType<GameplayHint>(FindObjectsInactive.Include);
+        _playerTransform = inventory != null ? inventory.transform : FindAnyObjectByType<CharacterController>()?.transform;
+        _mapHintShown = inventory != null && inventory.GetCount("Map") > 0;
+        _compassHintShown = inventory != null && inventory.GetCount("Compass") > 0;
         if (pausePanel != null) pausePanel.SetActive(false);
         if (deathPanel != null) deathPanel.SetActive(false);
         if (trapPanel != null) trapPanel.SetActive(false);
@@ -164,15 +167,6 @@ public class Act1FlowManager : MonoBehaviour
                 RestartAct();
             else if (keyboard.nKey.wasPressedThisFrame)
                 TryAct2();
-            return;
-        }
-
-        if (keyboard.escapeKey.wasPressedThisFrame)
-        {
-            if (UIInputState.TryCloseTop())
-                return;
-
-            TogglePause();
             return;
         }
 
@@ -237,10 +231,12 @@ public class Act1FlowManager : MonoBehaviour
             pausePanel.SetActive(_paused);
 
         if (_paused)
-            UIInputState.Push(_pauseKey, TogglePause, pauseTime: true, dismissible: true);
+            UIInputState.Push(_pauseKey, TogglePause, pauseTime: true, dismissible: true, pauseMenu: true);
         else
             UIInputState.Pop(_pauseKey);
     }
+
+    private bool CanOpenPause() => isActiveAndEnabled && _phase != Phase.Done && !_paused && !_complete && !_ending;
 
     private void HandleUnbuckled()
     {
@@ -255,6 +251,12 @@ public class Act1FlowManager : MonoBehaviour
 
     private void HandleLanded()
     {
+        if (!_landingDamageApplied && vitals != null)
+        {
+            _landingDamageApplied = true;
+            vitals.ApplyDamage(25f, Mathf.Max(0f, vitals.Stamina - 60f));
+        }
+        _gameplayHint?.Show("You survived the fall. Follow the trail to find shelter. Use WASD to move.");
         // Story adjusted: no stick/vine splint step. Player goes directly to Range Post 1.
         _phase = Phase.Loot;
         if (injury != null && injury.IsInjured)
@@ -272,14 +274,6 @@ public class Act1FlowManager : MonoBehaviour
             "Range Post 1 is ahead - get map, compass, bandages, food");
     }
 
-    private void HandleBook()
-    {
-        // Book is optional in the new flow; keep as no-op hint refresh only before map.
-        if (_phase != Phase.Loot || objectives == null)
-            return;
-        objectives.SetHint("Read the Map (M) to start survival drain");
-    }
-
     // HandleSplint removed with splint phase.
 
     private void HandleMap()
@@ -288,6 +282,7 @@ public class Act1FlowManager : MonoBehaviour
             return;
 
         _phase = Phase.Done;
+        _gameplayHint?.Show("Next: find the army tank on the road.");
         if (vitals != null)
             vitals.BeginSurvivalDrain();
         GameStateManager.Instance?.MarkSurvivalDrainStarted();
@@ -341,6 +336,16 @@ public class Act1FlowManager : MonoBehaviour
 
     private void HandleInventory()
     {
+        if (inventory != null && inventory.GetCount("Map") > 0 && !_mapHintShown)
+        {
+            _mapHintShown = true;
+            _gameplayHint?.Show("Press M or Tab to read the map.");
+        }
+        if (inventory != null && inventory.GetCount("Compass") > 0 && !_compassHintShown)
+        {
+            _compassHintShown = true;
+            _gameplayHint?.Show("The compass shows north.");
+        }
         if (_phase == Phase.Loot)
             TryAdvanceLoot();
     }
@@ -445,17 +450,12 @@ public class Act1FlowManager : MonoBehaviour
 
     private void SetRangePostMarkerActive(bool active)
     {
-        CacheRangePostBeacon();
         // The shared objective beam replaces the old narrow local beacon.
         if (_rangePostBeacon != null)
             _rangePostBeacon.SetActive(false);
-
-        var post = GameObject.Find("RangePost1");
-        if (post == null)
-            post = GameObject.Find("PF_RangePost1");
-        if (post == null)
+        if (_rangePostTransform == null)
             return;
-        var light = post.transform.Find("Model_Booth/RangePostMarkerLight");
+        var light = _rangePostTransform.Find("Model_Booth/RangePostMarkerLight");
         if (light != null)
             light.gameObject.SetActive(active);
     }
@@ -658,10 +658,7 @@ public class Act1FlowManager : MonoBehaviour
     {
         if (_arrivedAtRangePost || _phase != Phase.Loot)
             return;
-        if (_rangePostTransform == null)
-            CacheRangePostBeacon();
-
-        Transform player = inventory != null ? inventory.transform : FindAnyObjectByType<CharacterController>()?.transform;
+        Transform player = _playerTransform;
         if (player == null || _rangePostTransform == null)
             return;
 
@@ -671,6 +668,7 @@ public class Act1FlowManager : MonoBehaviour
             return;
 
         _arrivedAtRangePost = true;
+        _gameplayHint?.Show("Press E to open the crate.");
         SetRangePostMarkerActive(false);
         if (map != null)
             map.ClearMapObjective();

@@ -81,7 +81,6 @@ public static class Act1SceneBuilder
         public GameObject Death;
         public GameObject TrapPanel;
         public GameObject Complete;
-        public GameObject Book;
         public GameObject Map;
         public GameObject InventoryPanel;
         public Transform InventoryListContainer;
@@ -96,7 +95,6 @@ public static class Act1SceneBuilder
         public PlayerInteractor Interactor;
         public StarterAssetsInputs Inputs;
         public IntroTreeFall Intro;
-        public ReadableItemUI BookUi;
         public MapUI MapUi;
         public CompassHUD Compass;
         public PlayerVitals Vitals;
@@ -831,7 +829,7 @@ public static class Act1SceneBuilder
         }
 
         var injury = new SerializedObject(ctx.Injury);
-        injury.FindProperty("requireBookToCraft").boolValue = true;
+        injury.FindProperty("requireBookToCraft").boolValue = false;
         injury.FindProperty("startInjured").boolValue = false;
         injury.FindProperty("publishObjectives").boolValue = false;
         injury.ApplyModifiedPropertiesWithoutUndo();
@@ -850,6 +848,7 @@ public static class Act1SceneBuilder
 
         ctx.Crosshair = ImageGo("Crosshair", canvasGo.transform, new Color(1f, 1f, 1f, 0.9f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(6f, 6f));
         ctx.Prompt = Label(ctx, "PromptText", canvasGo.transform, string.Empty, new Vector2(0.5f, 0.5f), new Vector2(0f, -70f), new Vector2(900f, 40f), 26f, Color.white, TextAlignmentOptions.Center);
+        GameplayHint.CreateForCanvas(canvasGo.transform, ctx.Font);
         ctx.HuntPrompt = Label(ctx, "HuntPrompt", canvasGo.transform, string.Empty, new Vector2(0.5f, 0.5f), new Vector2(0f, -110f), new Vector2(900f, 36f), 24f, new Color(1f, 0.85f, 0.45f), TextAlignmentOptions.Center);
         ctx.HuntPrompt.enabled = false;
         ctx.CompassText = Label(ctx, "CompassText", canvasGo.transform, "N  0°", new Vector2(0.5f, 1f), new Vector2(0f, -28f), new Vector2(280f, 40f), 30f, new Color(0.95f, 0.9f, 0.7f), TextAlignmentOptions.Center);
@@ -871,10 +870,6 @@ public static class Act1SceneBuilder
         SetObject(ctx.Vignette, "overlay", overlay.GetComponent<Image>());
         SetObject(ctx.Vignette, "volume", ctx.Volume);
 
-        ctx.Book = Panel(ctx, "ReadablePanel", canvasGo.transform, new Color(0.08f, 0.06f, 0.04f, 0.92f));
-        Label(ctx, "BookText", ctx.Book.transform, "FIELD MANUAL\n\nSurvival Notes\n- Follow trail markers to Range Post 1\n- Read the map to plan your route\n- Use bandages/food/water to survive\n\nPress I or Esc to close", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760f, 420f), 32f, new Color(0.93f, 0.88f, 0.75f), TextAlignmentOptions.Center);
-        ctx.Book.SetActive(false);
-
         ctx.Map = Panel(ctx, "MapPanel", canvasGo.transform, new Color(0.04f, 0.06f, 0.04f, 0.9f));
         Label(ctx, "MapTitle", ctx.Map.transform, "FOREST MAP", new Vector2(0.5f, 1f), new Vector2(0f, -36f), new Vector2(600f, 40f), 32f, new Color(0.9f, 0.85f, 0.6f), TextAlignmentOptions.Center);
         var area = ImageGo("MapArea", ctx.Map.transform, new Color(0.12f, 0.2f, 0.1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -10f), new Vector2(760f, 760f));
@@ -883,7 +878,7 @@ public static class Act1SceneBuilder
         ctx.Map.SetActive(false);
 
         ctx.Pause = Panel(ctx, "PausePanel", canvasGo.transform, new Color(0f, 0f, 0f, 0.72f));
-        Label(ctx, "PauseText", ctx.Pause.transform, "PAUSED\n\nEsc  Resume\nR  Restart\nQ  Quit", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(700f, 360f), 40f, Color.white, TextAlignmentOptions.Center);
+        Label(ctx, "PauseText", ctx.Pause.transform, "PAUSED\n\nEsc / P / Enter  Resume\nR  Restart\nQ  Quit", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(700f, 360f), 40f, Color.white, TextAlignmentOptions.Center);
         ctx.Pause.SetActive(false);
 
         ctx.Death = Panel(ctx, "YouDiedPanel", canvasGo.transform, new Color(0.15f, 0f, 0f, 0.78f));
@@ -900,7 +895,6 @@ public static class Act1SceneBuilder
         ctx.Complete.SetActive(false);
 
         ctx.Compass = canvasGo.AddComponent<CompassHUD>();
-        ctx.BookUi = canvasGo.AddComponent<ReadableItemUI>();
         ctx.MapUi = canvasGo.AddComponent<MapUI>();
 
         EnsureEditorEventSystem();
@@ -1139,8 +1133,8 @@ public static class Act1SceneBuilder
     static void CreateHut(Ctx ctx)
     {
         var visual = ctx.RangePost1.Find("Model_Booth");
-        // Place post directly on terrain (no concrete pad/slab). Keep floor 0.05 m above ground.
-        ctx.GuardGround = Ground(ctx, Guard.x, Guard.y) + 0.05f;
+        // Raise the flat floor slightly above the highest sample under its footprint.
+        ctx.GuardGround = HighestGround(ctx, Guard.x, Guard.y, 2.75f, 2.25f) + 0.08f;
         ctx.RangePost1.position = new Vector3(Guard.x, ctx.GuardGround, Guard.y);
         if (visual == null)
             return;
@@ -1253,7 +1247,6 @@ public static class Act1SceneBuilder
 
         Vector3 cratePos = contents.parent.position;
         CreateBandagePickup(ctx, items, cratePos);
-        CreatePickup(ctx, items, "Instruction Book", cratePos, ctx.Mat["Paper"], PrimitiveType.Cube, new Vector3(0.24f, 0.08f, 0.3f), "Item_InstructionBook");
         CreatePickup(ctx, items, "Painkillers", cratePos, ctx.Mat["White"], PrimitiveType.Capsule, new Vector3(0.14f, 0.18f, 0.14f), "Item_Painkillers");
         CreatePickup(ctx, items, "Water Bottle", cratePos, ctx.Mat["Water"], PrimitiveType.Cylinder, new Vector3(0.14f, 0.24f, 0.14f), "Item_Water");
         CreatePickup(ctx, items, "Chocolates", cratePos, ctx.Mat["Chocolate"], PrimitiveType.Cube, new Vector3(0.22f, 0.08f, 0.16f), "Item_Chocolates");
@@ -1513,14 +1506,13 @@ public static class Act1SceneBuilder
         interactor.FindProperty("promptText").objectReferenceValue = ctx.Prompt;
         interactor.FindProperty("crosshair").objectReferenceValue = ctx.Crosshair;
         var hide = interactor.FindProperty("hideWhenActive");
-        hide.arraySize = 7;
+        hide.arraySize = 6;
         hide.GetArrayElementAtIndex(0).objectReferenceValue = ctx.Pause;
         hide.GetArrayElementAtIndex(1).objectReferenceValue = ctx.Death;
         hide.GetArrayElementAtIndex(2).objectReferenceValue = ctx.TrapPanel;
         hide.GetArrayElementAtIndex(3).objectReferenceValue = ctx.Complete;
-        hide.GetArrayElementAtIndex(4).objectReferenceValue = ctx.Book;
-        hide.GetArrayElementAtIndex(5).objectReferenceValue = ctx.Map;
-        hide.GetArrayElementAtIndex(6).objectReferenceValue = ctx.InventoryPanel;
+        hide.GetArrayElementAtIndex(4).objectReferenceValue = ctx.Map;
+        hide.GetArrayElementAtIndex(5).objectReferenceValue = ctx.InventoryPanel;
         interactor.ApplyModifiedPropertiesWithoutUndo();
 
         SetObject(ctx.Inventory, "inventoryText", ctx.InventoryText);
@@ -1528,14 +1520,9 @@ public static class Act1SceneBuilder
         SetObject(ctx.Inventory, "itemListContainer", ctx.InventoryListContainer);
         SetObject(ctx.Inventory, "vitals", ctx.Vitals);
         SetObject(ctx.Inventory, "mapUi", ctx.MapUi);
-        SetObject(ctx.Inventory, "bookUi", ctx.BookUi);
         SetObject(ctx.Objectives, "objectiveText", ctx.ObjectiveText);
         SetObject(ctx.Compass, "compassText", ctx.CompassText);
         SetObject(ctx.Compass, "inventory", ctx.Inventory);
-        SetObject(ctx.BookUi, "panel", ctx.Book);
-        SetObject(ctx.BookUi, "inventory", ctx.Inventory);
-        SetObject(ctx.BookUi, "injury", ctx.Injury);
-        SetObject(ctx.BookUi, "sfx", ctx.Sfx);
 
         var map = new SerializedObject(ctx.MapUi);
         map.FindProperty("panel").objectReferenceValue = ctx.Map;
@@ -1589,7 +1576,6 @@ public static class Act1SceneBuilder
         flow.FindProperty("injury").objectReferenceValue = ctx.Injury;
         flow.FindProperty("inventory").objectReferenceValue = ctx.Inventory;
         flow.FindProperty("objectives").objectReferenceValue = ctx.Objectives;
-        flow.FindProperty("readable").objectReferenceValue = ctx.BookUi;
         flow.FindProperty("map").objectReferenceValue = ctx.MapUi;
         flow.FindProperty("vitals").objectReferenceValue = ctx.Vitals;
         flow.FindProperty("sfx").objectReferenceValue = ctx.Sfx;
@@ -2436,16 +2422,16 @@ public static class RangePostShelterBuilder
         Material wood = materials["Wood"];
         Material bark = materials["Bark"];
 
-        // BoxSegment adds a real BoxCollider for the floor and roof, so the shelter is solid.
+        // Keep the flat floor above the sampled terrain and leave 2.8 m under the roof.
         BoxSegment(visual, "Floor", new Vector3(0f, 0.1f, 0f), new Vector3(5.5f, 0.2f, 4.5f), wood);
-        BoxSegment(visual, "Roof", new Vector3(0f, 2.6f, 0f), new Vector3(6f, 0.2f, 5f), bark);
+        BoxSegment(visual, "Roof", new Vector3(0f, 3.1f, 0f), new Vector3(6f, 0.2f, 5f), bark);
 
         // Back + side walls; the split front wall leaves a 1.4 m door opening.
-        BoxSegment(visual, "WallBack", new Vector3(0f, 1.3f, 2.15f), new Vector3(5.5f, 2.4f, 0.2f), wood);
-        BoxSegment(visual, "WallLeft", new Vector3(-2.65f, 1.3f, 0f), new Vector3(0.2f, 2.4f, 4.5f), wood);
-        BoxSegment(visual, "WallRight", new Vector3(2.65f, 1.3f, 0f), new Vector3(0.2f, 2.4f, 4.5f), wood);
-        BoxSegment(visual, "WallFrontLeft", new Vector3(-1.675f, 1.3f, -2.15f), new Vector3(1.95f, 2.4f, 0.2f), wood);
-        BoxSegment(visual, "WallFrontRight", new Vector3(1.675f, 1.3f, -2.15f), new Vector3(1.95f, 2.4f, 0.2f), wood);
+        BoxSegment(visual, "WallBack", new Vector3(0f, 1.55f, 2.15f), new Vector3(5.5f, 2.9f, 0.2f), wood);
+        BoxSegment(visual, "WallLeft", new Vector3(-2.65f, 1.55f, 0f), new Vector3(0.2f, 2.9f, 4.5f), wood);
+        BoxSegment(visual, "WallRight", new Vector3(2.65f, 1.55f, 0f), new Vector3(0.2f, 2.9f, 4.5f), wood);
+        BoxSegment(visual, "WallFrontLeft", new Vector3(-1.675f, 1.55f, -2.15f), new Vector3(1.95f, 2.9f, 0.2f), wood);
+        BoxSegment(visual, "WallFrontRight", new Vector3(1.675f, 1.55f, -2.15f), new Vector3(1.95f, 2.9f, 0.2f), wood);
 
         // Floor top is 0.2 m and the lintel bottom is 2.4 m: a 2.2 m clear opening.
         BoxSegment(visual, "DoorLintel", new Vector3(0f, 2.55f, -2.15f), new Vector3(DoorWidth, 0.3f, 0.2f), wood);

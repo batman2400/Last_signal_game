@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using TMPro;
+using StarterAssets;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -12,6 +13,7 @@ public class SimpleInventory : MonoBehaviour
     [SerializeField] private GameObject inventoryPanel;
     [SerializeField] private Transform itemListContainer;
     [SerializeField] private PlayerVitals vitals;
+    [SerializeField] private CompassHUD compass;
     [SerializeField] private MapUI mapUi;
     [SerializeField] private ReadableItemUI bookUi;
 
@@ -32,6 +34,9 @@ public class SimpleInventory : MonoBehaviour
             mapUi = FindAnyObjectByType<MapUI>(FindObjectsInactive.Include);
         if (bookUi == null)
             bookUi = FindAnyObjectByType<ReadableItemUI>(FindObjectsInactive.Include);
+        if (compass == null)
+            compass = FindAnyObjectByType<CompassHUD>(FindObjectsInactive.Include);
+        UIInputState.RegisterInputs(GetComponentInParent<StarterAssetsInputs>() ?? GetComponentInChildren<StarterAssetsInputs>(true));
     }
 
     private void Start()
@@ -423,8 +428,6 @@ public class SimpleInventory : MonoBehaviour
 
         if (itemName == "Map")
         {
-            if (mapUi == null)
-                mapUi = FindAnyObjectByType<MapUI>(FindObjectsInactive.Include);
             if (mapUi != null)
             {
                 ClosePanel();
@@ -435,8 +438,6 @@ public class SimpleInventory : MonoBehaviour
 
         if (itemName == "Instruction Book")
         {
-            if (bookUi == null)
-                bookUi = FindAnyObjectByType<ReadableItemUI>(FindObjectsInactive.Include);
             if (bookUi != null)
             {
                 ClosePanel();
@@ -447,7 +448,6 @@ public class SimpleInventory : MonoBehaviour
 
         if (itemName == "Compass")
         {
-            var compass = FindAnyObjectByType<CompassHUD>(FindObjectsInactive.Include);
             if (compass != null)
                 compass.EnableCompass();
             _statusHint = "Compass active on top HUD.";
@@ -497,7 +497,7 @@ public class SimpleInventory : MonoBehaviour
 
     private static bool InventoryBlocked()
     {
-        return Act1FlowManager.BlocksGameplay || Act1FlowManager.IsReading || Act1FlowManager.MapIsOpen
+        return Act1FlowManager.BlocksGameplay || Act1FlowManager.MapIsOpen
             || Act2FlowManager.BlocksGameplay || Act2FlowManager.MapIsOpen
             || Act2IslandFlowManager.BlocksGameplay || Act2IslandFlowManager.MapIsOpen
             || Act3FlowManager.BlocksGameplay || Act3FlowManager.MapIsOpen

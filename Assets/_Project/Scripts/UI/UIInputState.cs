@@ -20,9 +20,18 @@ public static class UIInputState
         public Action CloseAction;
         public bool PauseTime;
         public bool Dismissible;
+        public bool PauseMenu;
+    }
+
+    private struct PauseHandler
+    {
+        public object Owner;
+        public Func<bool> CanOpen;
+        public Action Open;
     }
 
     private static readonly List<Entry> Stack = new List<Entry>();
+    private static readonly List<PauseHandler> PauseHandlers = new List<PauseHandler>();
     private static StarterAssetsInputs _inputs;
     private static bool _sceneHooked;
 
@@ -45,6 +54,7 @@ public static class UIInputState
     private static void ResetStatics()
     {
         Stack.Clear();
+        PauseHandlers.Clear();
         _inputs = null;
         if (!_sceneHooked)
         {
@@ -74,10 +84,11 @@ public static class UIInputState
     {
         Stack.Clear();
         _inputs = inputs;
+        EnsureEventSystem();
         ApplyState();
     }
 
-    public static void Push(object owner, Action closeAction = null, bool pauseTime = false, bool dismissible = true)
+    public static void Push(object owner, Action closeAction = null, bool pauseTime = false, bool dismissible = true, bool pauseMenu = false)
     {
         if (owner == null)
             return;
@@ -88,7 +99,8 @@ public static class UIInputState
             Owner = owner,
             CloseAction = closeAction,
             PauseTime = pauseTime,
-            Dismissible = dismissible
+            Dismissible = dismissible,
+            PauseMenu = pauseMenu
         });
         ApplyState();
     }
@@ -104,19 +116,80 @@ public static class UIInputState
 
     public static bool TryCloseTop()
     {
-        if (Stack.Count == 0)
-            return false;
+        for (int i = Stack.Count - 1; i >= 0; i--)
+        {
+            Entry top = Stack[i];
+            if (top.Dismissible)
+            {
+                CloseEntry(top);
+                return true;
+            }
+            // A non-dismissible paused ending must not expose overlays below it.
+            if (top.PauseTime)
+                return false;
+        }
+        return false;
+    }
 
-        Entry top = Stack[Stack.Count - 1];
-        if (!top.Dismissible)
-            return false;
+    public static void RegisterPauseHandler(object owner, Func<bool> canOpen, Action open)
+    {
+        if (owner == null || canOpen == null || open == null)
+            return;
+        UnregisterPauseHandler(owner);
+        PauseHandlers.Add(new PauseHandler { Owner = owner, CanOpen = canOpen, Open = open });
+    }
 
-        if (top.CloseAction != null)
-            top.CloseAction.Invoke();
+    public static void UnregisterPauseHandler(object owner)
+    {
+        if (owner == null)
+            return;
+        for (int i = PauseHandlers.Count - 1; i >= 0; i--)
+            if (ReferenceEquals(PauseHandlers[i].Owner, owner))
+                PauseHandlers.RemoveAt(i);
+    }
+
+    public static void HandleEscape()
+    {
+        if (TryCloseTop())
+            return;
+        if (IsTimePaused)
+            return;
+        OpenTopmostPause();
+    }
+
+    public static void HandleResumeKey()
+    {
+        for (int i = Stack.Count - 1; i >= 0; i--)
+        {
+            Entry entry = Stack[i];
+            if (entry.PauseMenu)
+            {
+                CloseEntry(entry);
+                return;
+            }
+            if (entry.Dismissible || entry.PauseTime)
+                return;
+        }
+    }
+
+    private static void CloseEntry(Entry entry)
+    {
+        if (entry.CloseAction != null)
+            entry.CloseAction.Invoke();
         else
-            Pop(top.Owner);
+            Pop(entry.Owner);
+    }
 
-        return true;
+    private static void OpenTopmostPause()
+    {
+        for (int i = PauseHandlers.Count - 1; i >= 0; i--)
+        {
+            PauseHandler handler = PauseHandlers[i];
+            if (handler.Owner == null || !handler.CanOpen())
+                continue;
+            handler.Open();
+            return;
+        }
     }
 
     public static void Clear()
@@ -163,6 +236,9 @@ public static class UIInputState
 
         if (primary.GetComponent<InputSystemUIInputModule>() == null)
             primary.gameObject.AddComponent<InputSystemUIInputModule>();
+
+        if (primary.GetComponent<UIInputStateDriver>() == null)
+            primary.gameObject.AddComponent<UIInputStateDriver>();
     }
 
     public static void EnsureGraphicRaycaster(Component uiComponent)
@@ -195,9 +271,6 @@ public static class UIInputState
         bool pauseTime = IsTimePaused;
 
         Time.timeScale = pauseTime ? 0f : 1f;
-
-        if (_inputs == null)
-            _inputs = Object.FindAnyObjectByType<StarterAssetsInputs>();
 
         if (_inputs != null)
         {

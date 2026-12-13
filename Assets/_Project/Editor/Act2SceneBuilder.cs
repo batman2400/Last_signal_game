@@ -24,6 +24,8 @@ public static class Act2SceneBuilder
     public const float FogEndDistanceMeters = 2000f;
 
     static readonly Vector2 BlockedRoad = new Vector2(720f, 780f);
+    // Keep the tank on the blocked road and 30 m from Range Post 2.
+    static readonly Vector2 TankPosition = new Vector2(736f, 780f);
     // 14 m west of the road marker: within the terrain pad blend and farther from the eastern river.
     static readonly Vector2 RangePost2Position = new Vector2(706f, 780f);
     const float ZoneActivate = 500f;
@@ -60,6 +62,10 @@ public static class Act2SceneBuilder
         public GameObject PlayerRoot;
         public FirstPersonController Fpc;
         public SimpleInventory Inventory;
+        public WeaponCombatController Combat;
+        public Camera PlayerCamera;
+        public GameplayHint GameplayHint;
+        public GameObject AimReticle;
         public PlayerInjuryStatus Injury;
         public PlayerInteractor Interactor;
         public StarterAssetsInputs Inputs;
@@ -125,6 +131,7 @@ public static class Act2SceneBuilder
             CreatePlayer(ctx);
             ConfigureIslandCameraClip(ctx.PlayerRoot, CameraFarClipMeters);
             CreateUi(ctx);
+            CreateWeaponView(ctx);
 
             EditorUtility.DisplayProgressBar("Last Signal", "Placing Act 2 landmarks", 0.55f);
             CreateLandmarks(ctx);
@@ -148,6 +155,107 @@ public static class Act2SceneBuilder
         {
             EditorUtility.ClearProgressBar();
         }
+    }
+
+    [MenuItem("LastSignal/Diagnose Range Post 2")]
+    public static void DiagnoseRangePost2()
+    {
+        GameObject post2Go = GameObject.Find("RangePost2");
+        GameObject post1Go = GameObject.Find("RangePost1");
+        GameObject player = GameObject.Find("FPP_Player");
+        Terrain terrain = UnityEngine.Object.FindAnyObjectByType<Terrain>();
+        CharacterController controller = player != null ? player.GetComponentInChildren<CharacterController>(true) : null;
+
+        LogPostColliders(post1Go != null ? post1Go.transform : null, "RangePost1");
+        LogPostColliders(post2Go != null ? post2Go.transform : null, "RangePost2");
+        if (post2Go == null)
+        {
+            Debug.LogError("[RangePostDiagnostic] RangePost2 is missing from the loaded scene.");
+            return;
+        }
+        if (controller == null)
+        {
+            Debug.LogError("[RangePostDiagnostic] FPP_Player CharacterController is missing.");
+            return;
+        }
+
+        Physics.SyncTransforms();
+        LogExternalPostOverlaps(post2Go.transform);
+        Debug.Log($"[RangePostDiagnostic] CharacterController radius={controller.radius:0.###}, height={controller.height:0.###}, stepOffset={controller.stepOffset:0.###}, slopeLimit={controller.slopeLimit:0.###}, center={controller.center}");
+        ProbePostCapsule(post2Go.transform, controller, terrain, "outside", new Vector3(0f, 0f, -3.5f));
+        ProbePostCapsule(post2Go.transform, controller, terrain, "door", new Vector3(0f, 0f, -1.8f));
+        ProbePostCapsule(post2Go.transform, controller, terrain, "inside", new Vector3(0f, 0f, 0f));
+    }
+
+    static void LogExternalPostOverlaps(Transform post)
+    {
+        Collider[] postColliders = post.GetComponentsInChildren<Collider>(true);
+        Collider[] overlaps = new Collider[128];
+        for (int i = 0; i < postColliders.Length; i++)
+        {
+            Collider source = postColliders[i];
+            if (source == null || !source.enabled) continue;
+            int count = Physics.OverlapBoxNonAlloc(source.bounds.center, source.bounds.extents, overlaps,
+                Quaternion.identity, ~0, QueryTriggerInteraction.Ignore);
+            for (int j = 0; j < count; j++)
+            {
+                Collider other = overlaps[j];
+                if (other == null || other.transform.IsChildOf(post)) continue;
+                Debug.Log($"[RangePostDiagnostic] external overlap source={source.name} other={other.name} type={other.GetType().Name}");
+            }
+        }
+    }
+
+    static void LogPostColliders(Transform post, string label)
+    {
+        if (post == null)
+        {
+            Debug.Log($"[RangePostDiagnostic] {label}: not present in loaded scene.");
+            return;
+        }
+
+        Debug.Log($"[RangePostDiagnostic] {label} position={post.position}, rotation={post.eulerAngles}, scale={post.lossyScale}");
+        if (label == "RangePost2")
+        {
+            Transform floorTransform = post.Find("Model_Booth/Floor");
+            Transform roofTransform = post.Find("Model_Booth/Roof");
+            BoxCollider floor = floorTransform != null ? floorTransform.GetComponent<BoxCollider>() : null;
+            BoxCollider roof = roofTransform != null ? roofTransform.GetComponent<BoxCollider>() : null;
+            float floorTop = floor != null ? floor.transform.position.y + floor.center.y + floor.size.y * 0.5f : float.NaN;
+            float roofBottom = roof != null ? roof.transform.position.y + roof.center.y - roof.size.y * 0.5f : float.NaN;
+            bool openFront = post.Find("Model_Booth/WallFrontLeft") == null && post.Find("Model_Booth/WallFrontRight") == null;
+            Debug.Log($"[RangePostDiagnostic] RangePost2 floorTopY={floorTop:0.###} roofUndersideY={roofBottom:0.###} clearance={(roofBottom - floorTop):0.###} openingWidth={(openFront ? 5.5f : RangePostShelterBuilder.DoorWidth):0.###} openFront={openFront}");
+        }
+        Collider[] colliders = post.GetComponentsInChildren<Collider>(true);
+        for (int i = 0; i < colliders.Length; i++)
+        {
+            Collider col = colliders[i];
+            if (col == null) continue;
+            if (col is BoxCollider box)
+                Debug.Log($"[RangePostDiagnostic] {label} collider={col.name} type=BoxCollider localCenter={post.InverseTransformPoint(box.transform.TransformPoint(box.center))} localSize={box.size} trigger={col.isTrigger} enabled={col.enabled}");
+            else
+                Debug.Log($"[RangePostDiagnostic] {label} collider={col.name} type={col.GetType().Name} localCenter={post.InverseTransformPoint(col.bounds.center)} localBoundsSize={col.bounds.size} trigger={col.isTrigger} enabled={col.enabled}");
+        }
+    }
+
+    static void ProbePostCapsule(Transform post, CharacterController controller, Terrain terrain, string label, Vector3 localPoint)
+    {
+        Vector3 world = post.TransformPoint(localPoint);
+        float terrainY = terrain != null ? terrain.SampleHeight(world) + terrain.transform.position.y : float.NaN;
+        float floorTop = post.position.y + 0.2f;
+        float feetY = label == "outside" ? terrainY : floorTop;
+        Vector3 rootPosition = new Vector3(world.x, feetY, world.z);
+        Vector3 center = rootPosition + post.TransformVector(controller.center);
+        float segment = Mathf.Max(0f, controller.height * 0.5f - controller.radius);
+        Vector3 lower = center - post.up * segment;
+        Vector3 upper = center + post.up * segment;
+        Collider[] overlaps = new Collider[128];
+        int count = Physics.OverlapCapsuleNonAlloc(lower, upper, controller.radius, overlaps, ~0, QueryTriggerInteraction.Ignore);
+        bool blocked = Physics.CheckCapsule(lower, upper, controller.radius, ~0, QueryTriggerInteraction.Ignore);
+        Debug.Log($"[RangePostDiagnostic] probe={label} world={world} terrainY={terrainY:0.###} floorTopY={floorTop:0.###} blocked={blocked}");
+        for (int i = 0; i < count; i++)
+            if (overlaps[i] != null)
+                Debug.Log($"[RangePostDiagnostic] probe={label} overlap={overlaps[i].name} type={overlaps[i].GetType().Name}");
     }
 
     static void CleanupOldAct2Objects(Scene scene)
@@ -236,6 +344,9 @@ public static class Act2SceneBuilder
         ctx.Injury = ctx.PlayerRoot.GetComponentInChildren<PlayerInjuryStatus>(true);
         ctx.Interactor = ctx.PlayerRoot.GetComponentInChildren<PlayerInteractor>(true);
         ctx.Inputs = ctx.PlayerRoot.GetComponentInChildren<StarterAssetsInputs>(true);
+        ctx.Combat = ctx.PlayerRoot.GetComponent<WeaponCombatController>();
+        if (ctx.Combat == null) ctx.Combat = ctx.PlayerRoot.AddComponent<WeaponCombatController>();
+        ctx.PlayerCamera = ctx.PlayerRoot.GetComponentInChildren<Camera>(true);
         if (ctx.Fpc != null)
         {
             ctx.Vitals = ctx.Fpc.GetComponent<PlayerVitals>();
@@ -243,6 +354,8 @@ public static class Act2SceneBuilder
             ctx.Fpc.MoveSpeed = 12f;
             ctx.Fpc.SprintSpeed = 18f;
         }
+        if (ctx.Inventory != null)
+            SetObject(ctx.Inventory, "weaponCombat", ctx.Combat);
         if (ctx.Injury != null)
         {
             var injury = new SerializedObject(ctx.Injury);
@@ -273,6 +386,7 @@ public static class Act2SceneBuilder
         Act1SceneBuilder.EnsureEditorEventSystem();
 
         ctx.Crosshair = ImageGo("Crosshair", canvasGo.transform, new Color(1f, 1f, 1f, 0.9f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(6f, 6f));
+        EnsureAimReticle(ctx, canvasGo.transform);
         ctx.Prompt = Label(ctx, "PromptText", canvasGo.transform, string.Empty, new Vector2(0.5f, 0.5f), new Vector2(0f, -70f), new Vector2(900f, 40f), 26f, Color.white, TextAlignmentOptions.Center);
         GameplayHint.CreateForCanvas(canvasGo.transform, ctx.Font);
         ctx.CompassText = Label(ctx, "CompassText", canvasGo.transform, "N  0°", new Vector2(0.5f, 1f), new Vector2(0f, -28f), new Vector2(280f, 40f), 30f, new Color(0.95f, 0.9f, 0.7f), TextAlignmentOptions.Center);
@@ -349,6 +463,7 @@ public static class Act2SceneBuilder
             Debug.LogError("Act2SceneBuilder: Adopted Canvas is missing required Act 1 UI elements (PromptText/ObjectiveText/MapPanel/MapArea).");
         ctx.InventoryPanel = FindUiObject(canvas, "InventoryPanel");
         ctx.InventoryListContainer = canvas.Find("InventoryPanel/ItemList");
+        EnsureAimReticle(ctx, canvas);
 
         if (canvas.GetComponent<GraphicRaycaster>() == null)
             canvas.gameObject.AddComponent<GraphicRaycaster>();
@@ -359,6 +474,56 @@ public static class Act2SceneBuilder
         if (ctx.Vignette == null) ctx.Vignette = UnityEngine.Object.FindAnyObjectByType<DamageVignette>();
 
         Act1SceneBuilder.EnsureEditorEventSystem();
+    }
+
+    static void EnsureAimReticle(Ctx ctx, Transform canvas)
+    {
+        Transform existing = canvas.Find("CrossbowAimReticle");
+        if (existing != null)
+        {
+            ctx.AimReticle = existing.gameObject;
+            ctx.AimReticle.SetActive(false);
+            return;
+        }
+
+        var reticle = new GameObject("CrossbowAimReticle", typeof(RectTransform));
+        reticle.transform.SetParent(canvas, false);
+        var rect = reticle.GetComponent<RectTransform>();
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = Vector2.zero;
+        rect.sizeDelta = new Vector2(24f, 24f);
+        ctx.AimReticle = reticle;
+        ImageGo("Top", reticle.transform, Color.white, new Vector2(0.5f, 0.5f), new Vector2(0f, 8f), new Vector2(2f, 6f));
+        ImageGo("Bottom", reticle.transform, Color.white, new Vector2(0.5f, 0.5f), new Vector2(0f, -8f), new Vector2(2f, 6f));
+        ImageGo("Left", reticle.transform, Color.white, new Vector2(0.5f, 0.5f), new Vector2(-8f, 0f), new Vector2(6f, 2f));
+        ImageGo("Right", reticle.transform, Color.white, new Vector2(0.5f, 0.5f), new Vector2(8f, 0f), new Vector2(6f, 2f));
+        reticle.SetActive(false);
+    }
+
+    static void CreateWeaponView(Ctx ctx)
+    {
+        if (ctx.PlayerCamera == null || ctx.Combat == null)
+            return;
+
+        Transform previous = ctx.PlayerCamera.transform.Find("WeaponViewmodels");
+        if (previous != null) UnityEngine.Object.DestroyImmediate(previous.gameObject);
+        var root = Child(ctx.PlayerCamera.transform, "WeaponViewmodels");
+        var crossbow = Child(root, "CrossbowView").gameObject;
+        SolidMesh(crossbow.transform, "Stock", new Vector3(0.28f, -0.22f, 0.56f), new Vector3(0.08f, 0.09f, 0.54f), ctx.Mat["Bark"], PrimitiveType.Cube);
+        SolidMesh(crossbow.transform, "Limbs", new Vector3(0.28f, -0.18f, 0.78f), new Vector3(0.56f, 0.04f, 0.06f), ctx.Mat["MetalDark"], PrimitiveType.Cube);
+        SolidMesh(crossbow.transform, "Trigger", new Vector3(0.28f, -0.29f, 0.52f), new Vector3(0.09f, 0.1f, 0.1f), ctx.Mat["Bark"], PrimitiveType.Cube);
+        crossbow.SetActive(false);
+
+        var so = new SerializedObject(ctx.Combat);
+        so.FindProperty("inventory").objectReferenceValue = ctx.Inventory;
+        so.FindProperty("vitals").objectReferenceValue = ctx.Vitals;
+        so.FindProperty("sfx").objectReferenceValue = ctx.Sfx;
+        so.FindProperty("playerCamera").objectReferenceValue = ctx.PlayerCamera;
+        so.FindProperty("crossbowView").objectReferenceValue = crossbow;
+        so.FindProperty("aimReticle").objectReferenceValue = ctx.AimReticle;
+        so.FindProperty("gameplayHint").objectReferenceValue = UnityEngine.Object.FindAnyObjectByType<GameplayHint>(FindObjectsInactive.Include);
+        so.FindProperty("projectileMat").objectReferenceValue = ctx.Mat["MetalDark"];
+        so.ApplyModifiedPropertiesWithoutUndo();
     }
 
     static T FindUi<T>(Transform root, string path) where T : Component
@@ -378,13 +543,13 @@ public static class Act2SceneBuilder
         ctx.Zones = new GameObject("_Zones").transform;
         ctx.Zones.SetParent(ctx.World, true);
 
-        ctx.TankMark = Zone(ctx, "Zone_Tank", BlockedRoad);
+        ctx.TankMark = Zone(ctx, "Zone_Tank", TankPosition);
         ctx.Post2Mark = Zone(ctx, "Zone_RangePost2", RangePost2Position);
 
         var zoneAct2 = new GameObject("ZoneGroup_RangePost2");
         zoneAct2.transform.SetParent(ctx.World, true);
 
-        ctx.Tank = CreateTank(ctx, BlockedRoad, zoneAct2.transform);
+        ctx.Tank = CreateTank(ctx, TankPosition, zoneAct2.transform);
         ctx.RangePost2 = CreateRangePost2(ctx, RangePost2Position, zoneAct2.transform);
         CreatePathMarkers(ctx, BlockedRoad, RangePost2Position);
         ctx.Crate = CreateCrate(ctx, ctx.RangePost2);
@@ -520,10 +685,10 @@ public static class Act2SceneBuilder
     {
         var post = new GameObject("RangePost2");
         post.transform.SetParent(parent, true);
-        // Raise the flat floor above the highest terrain sample under its footprint.
-        float floorBase = HighestGround(ctx, pos.x, pos.y, 2.75f, 2.25f) + 0.08f;
+        // The floor top is 0.1 m above the highest dense terrain sample, below the controller step height.
+        float floorBase = HighestGround(ctx, pos.x, pos.y, 3.6f, 3.6f) - 0.1f;
         RangePostShelterBuilder.BuildShelter(post.transform, new Vector3(pos.x, floorBase, pos.y),
-            new Vector3(BlockedRoad.x, 0f, BlockedRoad.y), ctx.Mat, true);
+            new Vector3(BlockedRoad.x, 0f, BlockedRoad.y), ctx.Mat, true, openFront: true);
         Child(post.transform, "Items");
         return post.transform;
     }
@@ -563,7 +728,7 @@ public static class Act2SceneBuilder
         }
 
         Transform contents = RangePostShelterBuilder.CreateSupplyCrate(items,
-            post.TransformPoint(new Vector3(1.35f, 0.2f, 0.65f)), ctx.Mat);
+            post.TransformPoint(new Vector3(0f, 0.2f, 1.45f)), ctx.Mat);
         if (contents == null)
         {
             Debug.LogError("Act2SceneBuilder: Could not create the Range Post 2 SupplyCrate.");
@@ -651,12 +816,12 @@ public static class Act2SceneBuilder
     static float HighestGround(Ctx ctx, float x, float z, float halfX, float halfZ)
     {
         float highest = Ground(ctx, x, z);
-        for (int ix = -2; ix <= 2; ix++)
+        for (int ix = -6; ix <= 6; ix++)
         {
-            for (int iz = -2; iz <= 2; iz++)
+            for (int iz = -6; iz <= 6; iz++)
             {
-                float sampleX = x + ix * halfX * 0.5f;
-                float sampleZ = z + iz * halfZ * 0.5f;
+                float sampleX = x + ix * halfX / 6f;
+                float sampleZ = z + iz * halfZ / 6f;
                 highest = Mathf.Max(highest, Ground(ctx, sampleX, sampleZ));
             }
         }

@@ -184,7 +184,11 @@ public static class Act2SceneBuilder
 
     static void ConfigureIslandCameraClip(GameObject playerRoot, float farClip)
     {
-        if (playerRoot == null) return;
+        if (playerRoot == null)
+        {
+            Debug.LogError("Act2SceneBuilder: PlayerRoot is null; cannot configure camera far clip.");
+            return;
+        }
         foreach (var cam in playerRoot.GetComponentsInChildren<Camera>(true))
             cam.farClipPlane = farClip;
         foreach (var behaviour in playerRoot.GetComponentsInChildren<Behaviour>(true))
@@ -326,6 +330,8 @@ public static class Act2SceneBuilder
         ctx.Pause = FindUiObject(canvas, "PausePanel");
         ctx.Map = FindUiObject(canvas, "MapPanel");
         ctx.MapArea = FindUi<RectTransform>(canvas, "MapPanel/MapArea");
+        if (ctx.Prompt == null || ctx.ObjectiveText == null || ctx.Map == null || ctx.MapArea == null)
+            Debug.LogError("Act2SceneBuilder: Adopted Canvas is missing required Act 1 UI elements (PromptText/ObjectiveText/MapPanel/MapArea).");
         ctx.InventoryPanel = FindUiObject(canvas, "InventoryPanel");
         ctx.InventoryListContainer = canvas.Find("InventoryPanel/ItemList");
 
@@ -368,7 +374,7 @@ public static class Act2SceneBuilder
         CreatePathMarkers(ctx, BlockedRoad, RiverFord_FoodBunker);
         ctx.Crate = CreateCrate(ctx, ctx.RangePost2);
 
-        CreateZoneActivator(ctx, ctx.TankMark, ctx.RangePost2);
+        CreateZoneActivator(ctx, ctx.TankMark, ctx.Tank, ctx.RangePost2);
     }
 
     static Transform Zone(Ctx ctx, string name, Vector2 xz)
@@ -379,7 +385,7 @@ public static class Act2SceneBuilder
         return go.transform;
     }
 
-    static void CreateZoneActivator(Ctx ctx, Transform tankMark, Transform rangePost)
+    static void CreateZoneActivator(Ctx ctx, Transform tankMark, Transform tank, Transform rangePost)
     {
         var go = new GameObject("ZoneActivator");
         go.transform.SetParent(ctx.World, true);
@@ -401,7 +407,7 @@ public static class Act2SceneBuilder
             z.FindPropertyRelative("deactivateRadius").floatValue = deactivate;
         }
 
-        SetZone(0, "Tank", tankMark, tankMark.gameObject, ZoneActivator.ZoneMode.AlwaysOn, ZoneActivate, ZoneDeactivate);
+        SetZone(0, "Tank", tankMark, tank.gameObject, ZoneActivator.ZoneMode.StoryLocked, ZoneActivate, ZoneDeactivate);
         SetZone(1, "RangePost2", ctx.Post2Mark, rangePost.gameObject, ZoneActivator.ZoneMode.StoryLocked, ZoneActivate, ZoneDeactivate);
         so.ApplyModifiedPropertiesWithoutUndo();
     }
@@ -548,7 +554,11 @@ public static class Act2SceneBuilder
     static Transform CreateCrate(Ctx ctx, Transform post)
     {
         var items = post.Find("Items");
-        if (items == null) return null;
+        if (items == null)
+        {
+            Debug.LogError("Act2SceneBuilder: RangePost2 is missing 'Items' child; cannot create SupplyCrate.");
+            return null;
+        }
         var crate = new GameObject("SupplyCrate");
         crate.transform.SetParent(items, true);
         crate.transform.position = post.TransformPoint(new Vector3(1.35f, 0.2f, 0.65f));
@@ -629,7 +639,11 @@ public static class Act2SceneBuilder
 
     static float Ground(Ctx ctx, float x, float z)
     {
-        if (ctx == null || ctx.Terrain == null || ctx.Terrain.terrainData == null) return 0f;
+        if (ctx == null || ctx.Terrain == null || ctx.Terrain.terrainData == null)
+        {
+            Debug.LogError("Act2SceneBuilder: Missing Terrain or TerrainData while sampling ground height.");
+            return 0f;
+        }
         return ctx.Terrain.SampleHeight(new Vector3(x, 0f, z)) + ctx.Terrain.transform.position.y;
     }
 
@@ -640,9 +654,17 @@ public static class Act2SceneBuilder
 
     static void LiftAboveTerrain(Ctx ctx, Transform t, float clearance)
     {
-        if (t == null) return;
+        if (t == null)
+        {
+            Debug.LogError("Act2SceneBuilder: LiftAboveTerrain called with null transform.");
+            return;
+        }
         var renderers = t.GetComponentsInChildren<Renderer>(true);
-        if (renderers.Length == 0) return;
+        if (renderers.Length == 0)
+        {
+            Debug.LogError($"Act2SceneBuilder: No Renderers found under '{t.name}' for LiftAboveTerrain.");
+            return;
+        }
         Bounds b = renderers[0].bounds;
         for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
         float minTerrain = float.MaxValue;
@@ -693,9 +715,18 @@ public static class Act2SceneBuilder
 
     static void SetObject(UnityEngine.Object target, string field, UnityEngine.Object value)
     {
+        if (target == null)
+        {
+            Debug.LogError($"Act2SceneBuilder: SetObject target is null for field '{field}'.");
+            return;
+        }
         var so = new SerializedObject(target);
         var prop = so.FindProperty(field);
-        if (prop == null) return;
+        if (prop == null)
+        {
+            Debug.LogError($"Act2SceneBuilder: Serialized field '{field}' not found on {target.GetType().Name}.");
+            return;
+        }
         prop.objectReferenceValue = value;
         so.ApplyModifiedPropertiesWithoutUndo();
     }

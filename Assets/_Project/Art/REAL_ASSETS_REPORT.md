@@ -1,5 +1,28 @@
 # HUD and Act 2 polish report
 
+# Boar combat and respawn report
+
+## First-read findings and causes
+
+| Item | Files and behavior read | Cause found | Planned change |
+|---|---|---|---|
+| 1. Boar behavior | `BoarAI.TakeDamage`, `WanderState`, `AlertState`, `ChargeState`; `Act3IslandFlowManager.KeepBoarObjectiveCurrent` | The boar detects sprint/noise and nearby players before a bolt; its first bolt only enters Alert before a later state tick charges. The Act 3 red beam tracks boar activation only and never checks distance or line of sight. Three-hit death is already present. | Make pre-hit behavior slow and player-agnostic; first bolt directly wakes/charges; keep the three-hit kill; dismiss the red objective once at <=40 m or visible within <=60 m. |
+| 2. Aim cross | `WeaponCombatController.UpdateCrossbowAim`, `SetAiming`, `FireCrossbow`; `CrossbowBolt.Launch`; Act 2 reticle builder | The reticle only appears during RMB, and bolts launch from near the camera straight forward. No camera-centre target ray or muzzle origin is used. | Keep a small centered reticle while equipped, enlarge it while aiming, raycast from the camera centre to 200 m ignoring player colliders, and launch from a cached viewmodel muzzle toward that point. |
+| 3. Boar attack | `BoarAI.ChargeState`, `PlayerVitals.TakeDamage` / `SetHealth` | Contact applies fixed generic damage through `IDamageable`; there is no explicit 1.5 s boar attack cooldown or half-current-health rule. | Cache PlayerVitals and use its `SetHealth`: first successful hit halves current health; second sets health to zero. Gate hits with a 1.5 s cooldown. |
+| 4. Boar sinking | `Act3IslandSceneBuilder.BuildBoar`, `BoarAI.TryEnableAgent`, primitive child positions | The builder starts the root 0.7 m above ground to compensate for a default centered capsule, but `NavMeshAgent.Warp` snaps the root to the navmesh. Primitive legs extend about 0.67 m below that root, so they sink. | Put the root at sampled terrain height, raise geometry under a visual pivot, center the capsule at 0.65 m, and snap the root to cached terrain height at 10 Hz. |
+| 5. Raw Meat | `BoarAI.DeadState`, `Act3IslandSceneBuilder.BuildRawMeatPrefab`, `PickupItem`, `PlayerInteractor`, `Act3IslandFlowManager` | Death spawns only if a prefab loads and uses a fixed clearing drop point, not the death position. The builder fallback is a small cube, the trigger has no 2 m reach, and the prompt is the generic `E - Take Raw Meat`. The existing Act 3 flow already changes to the cave objective when Raw Meat enters inventory. | Spawn at the death point, ground it by raycast/terrain sample, ensure a one-item pickup with a roughly 2 m trigger and small yellow glow, and show `Press E to take Raw Meat`. Keep the existing inventory-driven cave hand-off. |
+| 6. Death and respawn | `PlayerVitals.onDied`, Act 1/2/3/4 flow death handlers, trap lethal path, `GameStateManager`, `SimpleInventory` | Existing flow handlers show old panels and reload after a timer. There is no persistent checkpoint of act, position, flags, or inventory, and inventory contents are private with no snapshot API. | Add one persistent DeathRespawnManager and UI from the Act 1 builder, checkpoint snapshots, Enter/button respawn, and scene reload plus checkpoint restore. Route death and lethal traps through the manager. |
+
+## Decisions
+
+- Checkpoint locations are the first objective areas: Act 1 crash-site player spawn, Act 2 Range Post 2 `(706, 780)`, Act 3 BearClearing `(930, 1185)`, and Act 4 UniversityAnchor `(1000, 1350)`. Later acts without a dedicated island objective use their entered position.
+- Respawn target is `max(1, CurrentAct - 2)`. Health and stamina restore to full at the checkpoint. For Act 1, the restarted tree-fall sequence then sets them to 50%, matching the story start.
+- Reload `Island_Act1` and reapply the in-memory checkpoint after scene initialization. This resets scene-owned state safely: the boar returns, dropped Raw Meat disappears, the bonfire is off, and the crate is refilled. `GameStateManager` and the manager/checkpoint data persist across the reload.
+
+## Unity verification status
+
+- Source inspection completed before implementation. Unity compilation, combat/aim checks, and scene reload tests require the Unity Editor and will be reported after implementation.
+
 ## First-read findings and causes
 
 | Item | Files and behavior read | Cause found | Planned change |

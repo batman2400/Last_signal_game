@@ -79,7 +79,6 @@ public static class Act4SceneBuilder
         public Transform CommsMark;
     }
 
-    [MenuItem("Last Signal/Build Act 4 Endgame Scene")]
     public static void Build()
     {
         if (EditorApplication.isPlaying)

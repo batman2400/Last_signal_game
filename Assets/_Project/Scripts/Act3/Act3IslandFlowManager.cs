@@ -4,7 +4,7 @@ using UnityEngine;
 [DefaultExecutionOrder(60)]
 public sealed class Act3IslandFlowManager : MonoBehaviour
 {
-    private enum Phase { WaitingForAct2, GoToClearing, HuntBoar, CollectMeat, GoToCave, LightFire, EatMeat, Done }
+    private enum Phase { WaitingForAct2, HuntBoar, CollectMeat, GoToCave, LightFire, EatMeat, Done }
 
     [SerializeField] private ZoneActivator zoneActivator;
     [SerializeField] private GameObject zoneContent;
@@ -84,9 +84,6 @@ public sealed class Act3IslandFlowManager : MonoBehaviour
 
         switch (_phase)
         {
-            case Phase.GoToClearing:
-                if (Distance(player.position, clearing.position) <= reachDistanceMeters) SetPhase(Phase.HuntBoar);
-                break;
             case Phase.CollectMeat:
                 HandleInventoryChanged();
                 break;
@@ -111,7 +108,7 @@ public sealed class Act3IslandFlowManager : MonoBehaviour
     {
         _unlocked = true;
         if (zoneActivator != null) zoneActivator.SetStoryUnlocked("Act3", true);
-        if (_phase == Phase.WaitingForAct2) SetPhase(Phase.GoToClearing);
+        if (_phase == Phase.WaitingForAct2) SetPhase(Phase.HuntBoar);
     }
 
     public void OnEnteredCave()
@@ -144,14 +141,31 @@ public sealed class Act3IslandFlowManager : MonoBehaviour
         ObjectiveBeam.Clear();
         Transform target = null;
         string label = string.Empty;
+        Color tint = ObjectiveBeam.ObjectiveBeamColor;
+        bool danger = false;
         switch (phase)
         {
-            case Phase.GoToClearing: target = clearing; label = "Bear Clearing"; _hint?.Show("Find the boar in the clearing."); break;
-            case Phase.HuntBoar: target = boar; label = "Boar"; _hint?.Show("Hunt the boar. Three crossbow hits will bring it down."); break;
-            case Phase.CollectMeat: target = meatDropPoint; label = "Raw Meat"; _hint?.Show("Collect the Raw Meat."); break;
-            case Phase.GoToCave: target = caveEntrance; label = "Cave Entrance"; _hint?.Show("Take the Raw Meat to the cave."); break;
-            case Phase.LightFire: target = bonfireTarget; label = "Bonfire"; _hint?.Show("Use the Lighter and Raw Meat at the bonfire."); break;
-            case Phase.EatMeat: target = bonfireTarget; label = "Cooked Meat"; _hint?.Show("Use Cooked Meat from your inventory."); break;
+            case Phase.HuntBoar:
+                target = boar; label = "Boar"; danger = true; tint = ObjectiveBeam.DangerBeamColor;
+                _hint?.Show("Kill the boar. Three crossbow hits will bring it down - follow the red beam.");
+                break;
+            case Phase.CollectMeat:
+                // The cave is revealed as soon as the boar is down, in the yellow objective beam.
+                target = caveEntrance; label = "Cave Entrance";
+                _hint?.Show("Boar down. Collect the Raw Meat, then take it to the cave.");
+                break;
+            case Phase.GoToCave:
+                target = caveEntrance; label = "Cave Entrance";
+                _hint?.Show("Take the Raw Meat to the cave entrance.");
+                break;
+            case Phase.LightFire:
+                target = bonfireTarget; label = "Bonfire";
+                _hint?.Show("Use the Lighter and Raw Meat at the bonfire.");
+                break;
+            case Phase.EatMeat:
+                target = bonfireTarget; label = "Cooked Meat";
+                _hint?.Show("Use Cooked Meat from your inventory to heal.");
+                break;
             case Phase.Done:
                 target = universityAnchor; label = "University";
                 GameStateManager.Instance?.MarkAct3Done();
@@ -162,10 +176,10 @@ public sealed class Act3IslandFlowManager : MonoBehaviour
         {
             if (map != null)
             {
-                map.RegisterMarker(label, target, MapUI.MarkerKind.Place, true);
+                map.RegisterMarker(label, target, danger ? MapUI.MarkerKind.Danger : MapUI.MarkerKind.Place, true);
                 map.SetMapObjective(target, label);
             }
-            ObjectiveBeam.Show(target, label: label);
+            ObjectiveBeam.Show(target, tint, label);
         }
     }
 

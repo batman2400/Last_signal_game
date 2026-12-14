@@ -215,23 +215,23 @@ public class Act2IslandFlowManager : MonoBehaviour
         switch (phase)
         {
             case Act2Phase.Road:
-                _gameplayHint?.Show("Next: find the army tank on the road.");
+                _gameplayHint?.Show("Next: pass the wrecked tank and find Range Post 2 for the Crossbow, Crossbow Bolts and Lighter.");
                 if (objectives != null)
-                    objectives.SetAll("Objective: Follow the road to the wrecked tank", "Status: Map read; survival drain started", "Find the tank at Blocked Road");
+                    objectives.SetAll("Objective: Follow the road to the wrecked tank", "Status: Map read; survival drain started", "Then reach Range Post 2 for the Crossbow, Bolts and Lighter");
                 if (map != null && tankTarget != null) map.SetMapObjective(tankTarget, "Wrecked Tank");
                 ObjectiveBeam.Show(tankTarget, label: "Wrecked Tank");
                 break;
             case Act2Phase.Post2:
-                _gameplayHint?.Show("The road is blocked. Find Range Post 2 nearby.");
+                _gameplayHint?.Show("The road is blocked. Range Post 2 has the Crossbow, Crossbow Bolts and Lighter.");
                 if (objectives != null)
-                    objectives.SetAll("Objective: Reach Range Post 2", "Status: Tank reached", "Continue to Range Post 2");
+                    objectives.SetAll("Objective: Reach Range Post 2", "Status: Tank reached", "Get the Crossbow, Bolts and Lighter at Range Post 2");
                 if (map != null && post2Target != null) map.SetMapObjective(post2Target, "Range Post 2");
                 ObjectiveBeam.Show(post2Target, label: "Range Post 2");
                 break;
             case Act2Phase.GetWeapon:
-                _gameplayHint?.Show("Press E to open the crate. Take the Crossbow.");
+                _gameplayHint?.Show("Press E to open the crate. Take the Crossbow, Crossbow Bolts and Lighter.");
                 if (objectives != null)
-                    objectives.SetAll("Objective: Open the crate and take the Crossbow", "Status: Range Post 2 reached", "E - Open crate; E - Take Crossbow, Arrows, Lighter");
+                    objectives.SetAll("Objective: Take the Crossbow, Bolts and Lighter", "Status: Range Post 2 reached", "E - Open crate; E - Take Crossbow, Crossbow Bolts and Lighter");
                 if (map != null && crateTarget != null) map.SetMapObjective(crateTarget, "Supply Crate");
                 ObjectiveBeam.Show(crateTarget, label: "Supply Crate");
                 break;
@@ -256,10 +256,17 @@ public class Act2IslandFlowManager : MonoBehaviour
     private void HandleInventory()
     {
         if (inventory == null) return;
-        if ((_phase == Act2Phase.Post2 || _phase == Act2Phase.GetWeapon) && inventory.GetCount("Crossbow") > 0)
+        bool hasCrossbow = inventory.GetCount("Crossbow") > 0;
+        bool hasBolts = inventory.GetCount("Crossbow Bolts") > 0;
+        bool hasLighter = inventory.GetCount("Lighter") > 0;
+        if (_phase == Act2Phase.GetWeapon && hasCrossbow && hasBolts && hasLighter)
         {
             GameStateManager state = GameStateManager.Instance;
-            if (state != null) state.MarkAct2WeaponObtained();
+            if (state != null)
+            {
+                state.MarkAct2WeaponObtained();
+                state.MarkAct2LighterObtained();
+            }
             SetPhase(Act2Phase.Done);
         }
     }
@@ -284,14 +291,21 @@ public class Act2IslandFlowManager : MonoBehaviour
         if (pausePanel != null) pausePanel.SetActive(false);
         if (completePanel != null) completePanel.SetActive(false);
         if (map != null && map.IsOpen) map.BringToFront();
-        if (completeHint != null) completeHint.text = "R  Replay Act 2\nN  Act 3 (not built yet)\nObjective: Find the boar in the clearing";
+        if (completeHint != null) completeHint.text = "R  Replay Act 2";
         if (objectives != null)
-            objectives.SetAll("Objective: Act 2 complete", "Status: Crossbow acquired", "Next: Find the boar in the clearing (Act 3)");
-        _gameplayHint?.Show("You have a weapon. Act 2 complete.");
+            objectives.SetAll("Objective: Kill the boar", "Status: Crossbow, Bolts and Lighter acquired", "Follow the red beam to the boar");
+        _gameplayHint?.Show("Act 2 complete. Kill the boar in the clearing - follow the red beam.");
         GameStateManager state = GameStateManager.Instance;
         if (state != null) state.MarkAct2Done();
         if (map != null) map.ClearMapObjective();
         ObjectiveBeam.Clear();
+
+        // Show the boar objective immediately instead of waiting for the next Act 3 poll.
+        Act3IslandFlowManager act3 = Act3IslandFlowManager.Instance != null
+            ? Act3IslandFlowManager.Instance
+            : FindAnyObjectByType<Act3IslandFlowManager>(FindObjectsInactive.Include);
+        if (act3 != null)
+            act3.ForceUnlockAct3();
     }
 
     private void RestartAct()

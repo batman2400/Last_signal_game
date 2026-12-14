@@ -55,6 +55,7 @@ public class Act1FlowManager : MonoBehaviour
     private bool _landingDamageApplied;
     private bool _mapHintShown;
     private bool _compassHintShown;
+    private bool _rangePost2GearHintShown;
     private readonly object _pauseKey = new object();
     private readonly object _endingKey = new object();
     private readonly object _lookKey = new object();
@@ -263,7 +264,7 @@ public class Act1FlowManager : MonoBehaviour
             string healthFill = vitals != null ? vitals.HealthFillAmount.ToString("0.###") : "n/a";
             Debug.Log($"[Fall] health before/after {healthBefore:0.##}/{healthAfter}, stamina before/after {staminaBefore:0.##}/{staminaAfter}, vitals found {(vitals != null ? "yes" : "no")}, health fill {healthFill}");
         }
-        _gameplayHint?.Show("You survived the fall. Follow the trail to find shelter. Use WASD to move.");
+        _gameplayHint?.Show("You survived the fall. Health and stamina are at 50%. Find Painkillers, a Medkit or food to heal. Follow the trail to Range Post 1.");
         // Story adjusted: no stick/vine splint step. Player goes directly to Range Post 1.
         _phase = Phase.Loot;
         if (injury != null && injury.IsInjured)
@@ -276,9 +277,9 @@ public class Act1FlowManager : MonoBehaviour
             return;
 
         objectives.SetAll(
-            "Objective: Follow the trail to the post",
-            "Status: Arm hurt - keep moving",
-            "Range Post 1 is ahead - get map, compass, bandages, food");
+            "Objective: Heal, then reach Range Post 1",
+            "Status: Health 50% / Stamina 50% - find Painkillers, a Medkit or food",
+            "Range Post 1 is ahead - get Map, Compass, Medkit, bandages and food");
     }
 
     // HandleSplint removed with splint phase.
@@ -289,7 +290,7 @@ public class Act1FlowManager : MonoBehaviour
             return;
 
         _phase = Phase.Done;
-        _gameplayHint?.Show("Next: find the army tank on the road.");
+        _gameplayHint?.Show("Next: pass the wrecked tank and get the Crossbow, Crossbow Bolts and Lighter at Range Post 2.");
         if (vitals != null)
             vitals.BeginSurvivalDrain();
         GameStateManager.Instance?.MarkSurvivalDrainStarted();
@@ -319,9 +320,9 @@ public class Act1FlowManager : MonoBehaviour
             return;
 
         objectives.SetAll(
-            "Objective: Follow the road to Range Post 2",
+            "Objective: Reach Range Post 2",
             "Status: Map read; survival drain started",
-            "Find the wrecked tank at Blocked Road");
+            "Crossbow, Bolts and Lighter are in the Range Post 2 crate");
     }
 
     private static void UnlockAct2Zones()
@@ -353,6 +354,12 @@ public class Act1FlowManager : MonoBehaviour
             _compassHintShown = true;
             _gameplayHint?.Show("The compass shows north.");
         }
+        if (!_rangePost2GearHintShown && inventory != null
+            && inventory.GetCount("Map") > 0 && inventory.GetCount("Compass") > 0)
+        {
+            _rangePost2GearHintShown = true;
+            _gameplayHint?.Show("Next: find the Crossbow, Crossbow Bolts and Lighter at Range Post 2.");
+        }
         if (_phase == Phase.Loot)
             TryAdvanceLoot();
     }
@@ -371,8 +378,8 @@ public class Act1FlowManager : MonoBehaviour
 
         _phase = Phase.ReadMap;
         if (objectives != null)
-            objectives.SetAll("Objective: Read the Map", "Status: Range Post supplies collected",
-                "Open Inventory (I) and Use Map");
+            objectives.SetAll("Objective: Read the Map", "Status: Map and Compass collected",
+                "Then get the Crossbow, Bolts and Lighter at Range Post 2");
     }
 
     private IEnumerator ReloadAfter(float seconds)

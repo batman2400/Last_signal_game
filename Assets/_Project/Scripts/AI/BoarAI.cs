@@ -41,9 +41,13 @@ public class BoarAI : MonoBehaviour, IDamageable
     private float _nextAiUpdate;
     private float _lastAiTime;
     private float _aiDeltaTime;
+    private bool _fallbackMoving;
 
     public int BoltHits => _boltHits;
     public bool IsDead => _fsm.Current == _deadState;
+    public bool IsCharging => _fsm.Current == _charge;
+    public bool IsWalking => _fsm.Current == _wander && (_fallbackMoving
+        || (_agent != null && _agent.enabled && _agent.velocity.sqrMagnitude > 0.04f));
 
     private void Awake() { _agent = GetComponent<NavMeshAgent>(); _terrain = Terrain.activeTerrain; _wander = new WanderState(this); _alert = new AlertState(this); _charge = new ChargeState(this); _deadState = new DeadState(this); }
 
@@ -165,6 +169,7 @@ public class BoarAI : MonoBehaviour, IDamageable
     {
         if (_agent != null && _agent.enabled && _agent.isOnNavMesh)
         {
+            _fallbackMoving = false;
             _agent.isStopped = false;
             _agent.speed = speed;
             _agent.SetDestination(world);
@@ -177,6 +182,7 @@ public class BoarAI : MonoBehaviour, IDamageable
         Vector3 direction = next - transform.position;
         transform.position = next;
         direction.y = 0f;
+        _fallbackMoving = direction.sqrMagnitude > 0.000001f;
         if (direction.sqrMagnitude > 0.001f)
             transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(direction), 8f * _aiDeltaTime);
     }

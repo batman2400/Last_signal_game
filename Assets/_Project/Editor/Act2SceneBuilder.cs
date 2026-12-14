@@ -18,6 +18,8 @@ public static class Act2SceneBuilder
     const string VolumePath = "Assets/_Project/Settings/Act2VolumeProfile.asset";
     const string ParticleMatPath = "Assets/_Project/Materials/Act2/Spark.mat";
     const string MatDir = "Assets/_Project/Materials/Act2";
+    const string BridgeModelPath = "Assets/_Project/Art/models/bridge/source/Bridge.fbx";
+    const string CrossbowModelPath = "Assets/_Project/Art/Act2/crossbow/tripo_convert_be4448f4-0969-48ef-9619-143eb5e9a67a.fbx";
     // Keep island view distance configurable here to balance visibility and rendering cost.
     public const float CameraFarClipMeters = 2500f;
     // Linear fog ends before the camera far clip; the objective beam shader ignores fog.
@@ -76,6 +78,11 @@ public static class Act2SceneBuilder
         public Transform Tank;
         public Transform RangePost2;
         public Transform Crate;
+        public Transform Bridge;
+        public Transform BridgeMarker;
+        public bool RealBridge;
+        public bool RealCrateCrossbow;
+        public bool RealHeldCrossbow;
         public Transform TankMark;
         public Transform Post2Mark;
     }
@@ -145,6 +152,7 @@ public static class Act2SceneBuilder
             AddBuildScene(IslandAct1ScenePath);
             AssetDatabase.SaveAssets();
             Debug.Log("Built Act 2 on Island at " + IslandAct1ScenePath);
+            Debug.Log($"[Act2Builder] Crossbow visuals: crate={(ctx.RealCrateCrossbow ? "REAL" : "FALLBACK")}, held={(ctx.RealHeldCrossbow ? "REAL" : "FALLBACK")}; bridge={(ctx.RealBridge ? "REAL" : "FALLBACK")} at (900, ford height + 0.1, 880), span=28m.");
         }
         catch (Exception ex)
         {
@@ -509,9 +517,26 @@ public static class Act2SceneBuilder
         if (previous != null) UnityEngine.Object.DestroyImmediate(previous.gameObject);
         var root = Child(ctx.PlayerCamera.transform, "WeaponViewmodels");
         var crossbow = Child(root, "CrossbowView").gameObject;
-        SolidMesh(crossbow.transform, "Stock", new Vector3(0.28f, -0.22f, 0.56f), new Vector3(0.08f, 0.09f, 0.54f), ctx.Mat["Bark"], PrimitiveType.Cube);
-        SolidMesh(crossbow.transform, "Limbs", new Vector3(0.28f, -0.18f, 0.78f), new Vector3(0.56f, 0.04f, 0.06f), ctx.Mat["MetalDark"], PrimitiveType.Cube);
-        SolidMesh(crossbow.transform, "Trigger", new Vector3(0.28f, -0.29f, 0.52f), new Vector3(0.09f, 0.1f, 0.1f), ctx.Mat["Bark"], PrimitiveType.Cube);
+        GameObject crossbowAsset = AssetDatabase.LoadAssetAtPath<GameObject>(CrossbowModelPath);
+        int crossbowTriangles = CountModelTriangles(crossbowAsset);
+        const int maxHeldCrossbowTriangles = 25000;
+        if (crossbowAsset != null && crossbowTriangles <= maxHeldCrossbowTriangles)
+        {
+            GameObject heldModel = (GameObject)PrefabUtility.InstantiatePrefab(crossbowAsset);
+            heldModel.name = "CrossbowHeld_REAL";
+            heldModel.transform.SetParent(crossbow.transform, false);
+            FitCrossbowVisual(heldModel.transform, 0.62f, Quaternion.identity);
+            DisableVisualCollidersAndShadows(heldModel);
+            ctx.RealHeldCrossbow = true;
+        }
+        else
+        {
+            SolidMesh(crossbow.transform, "Stock", new Vector3(0.28f, -0.22f, 0.56f), new Vector3(0.08f, 0.09f, 0.54f), ctx.Mat["Bark"], PrimitiveType.Cube);
+            SolidMesh(crossbow.transform, "Limbs", new Vector3(0.28f, -0.18f, 0.78f), new Vector3(0.56f, 0.04f, 0.06f), ctx.Mat["MetalDark"], PrimitiveType.Cube);
+            SolidMesh(crossbow.transform, "Trigger", new Vector3(0.28f, -0.29f, 0.52f), new Vector3(0.09f, 0.1f, 0.1f), ctx.Mat["Bark"], PrimitiveType.Cube);
+            ctx.RealHeldCrossbow = false;
+        }
+        DisableVisualCollidersAndShadows(crossbow);
         crossbow.SetActive(false);
 
         var so = new SerializedObject(ctx.Combat);
@@ -553,8 +578,169 @@ public static class Act2SceneBuilder
         ctx.RangePost2 = CreateRangePost2(ctx, RangePost2Position, zoneAct2.transform);
         CreatePathMarkers(ctx, BlockedRoad, RangePost2Position);
         ctx.Crate = CreateCrate(ctx, ctx.RangePost2);
+        ctx.Bridge = CreateBridge(ctx);
 
         CreateZoneActivator(ctx, ctx.TankMark, ctx.Tank, ctx.RangePost2);
+    }
+
+    static Transform CreateBridge(Ctx ctx)
+    {
+        const float x = 900f, z = 880f, crossingYaw = 26f, span = 28f, deckWidth = 5.5f, deckThickness = 0.2f;
+        Vector3 along = new Vector3(Mathf.Sin(crossingYaw * Mathf.Deg2Rad), 0f, Mathf.Cos(crossingYaw * Mathf.Deg2Rad));
+        float bankA = Ground(ctx, x - along.x * span * 0.5f, z - along.z * span * 0.5f);
+        float bankB = Ground(ctx, x + along.x * span * 0.5f, z + along.z * span * 0.5f);
+        float deckY = Mathf.Max(bankA, bankB) + 0.1f;
+
+        GameObject rootObject = new GameObject("Bridge");
+        Transform root = rootObject.transform;
+        root.SetParent(ctx.World, true);
+        root.position = new Vector3(x, 0f, z);
+        root.rotation = Quaternion.identity;
+        rootObject.isStatic = true;
+        Transform visual = Child(root, "BridgeVisual");
+        visual.localRotation = Quaternion.identity;
+
+        GameObject source = AssetDatabase.LoadAssetAtPath<GameObject>(BridgeModelPath);
+        bool real = source != null;
+        if (real)
+        {
+            GameObject model = (GameObject)PrefabUtility.InstantiatePrefab(source);
+            model.name = "Bridge_FBX_REAL";
+            model.transform.SetParent(visual, false);
+            foreach (Transform part in model.GetComponentsInChildren<Transform>(true))
+            {
+                string partName = part.name.ToLowerInvariant();
+                if (part != model.transform && (partName.Contains("bucket") || partName.Contains("water") || partName.Contains("earth")))
+                    part.gameObject.SetActive(false);
+            }
+
+            foreach (MeshCollider meshCollider in model.GetComponentsInChildren<MeshCollider>(true))
+                UnityEngine.Object.DestroyImmediate(meshCollider);
+
+            Renderer[] renderers = model.GetComponentsInChildren<Renderer>(true);
+            Bounds sourceBounds = BridgeRendererBounds(visual, renderers);
+            Quaternion flatten = sourceBounds.size.y >= sourceBounds.size.x && sourceBounds.size.y >= sourceBounds.size.z
+                ? Quaternion.Euler(90f, 0f, 0f)
+                : sourceBounds.size.x >= sourceBounds.size.z ? Quaternion.Euler(0f, 90f, 0f) : Quaternion.identity;
+            model.transform.localRotation = flatten;
+            Vector3 scale;
+            if (sourceBounds.size.y >= sourceBounds.size.x && sourceBounds.size.y >= sourceBounds.size.z)
+                scale = new Vector3(deckWidth / Mathf.Max(0.01f, sourceBounds.size.x), span / Mathf.Max(0.01f, sourceBounds.size.y), deckThickness / Mathf.Max(0.01f, sourceBounds.size.z));
+            else if (sourceBounds.size.x >= sourceBounds.size.z)
+                scale = new Vector3(span / Mathf.Max(0.01f, sourceBounds.size.x), deckThickness / Mathf.Max(0.01f, sourceBounds.size.y), deckWidth / Mathf.Max(0.01f, sourceBounds.size.z));
+            else
+                scale = new Vector3(deckWidth / Mathf.Max(0.01f, sourceBounds.size.x), deckThickness / Mathf.Max(0.01f, sourceBounds.size.y), span / Mathf.Max(0.01f, sourceBounds.size.z));
+            model.transform.localScale = scale;
+            model.transform.localPosition = new Vector3(-sourceBounds.center.x * scale.x,
+                -sourceBounds.center.y * scale.y, -sourceBounds.center.z * scale.z);
+            Bounds fittedBounds = BridgeRendererBounds(visual, renderers);
+            model.transform.localPosition += Vector3.up * (deckY - fittedBounds.min.y);
+            foreach (Renderer renderer in renderers)
+            {
+                if (renderer == null || !renderer.gameObject.activeInHierarchy) continue;
+                renderer.shadowCastingMode = ShadowCastingMode.On;
+                renderer.receiveShadows = true;
+            }
+            ctx.RealBridge = true;
+        }
+        else
+        {
+            GameObject fallback = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            fallback.name = "BridgeFallbackDeck";
+            fallback.transform.SetParent(visual, false);
+            fallback.transform.localPosition = new Vector3(0f, deckY - deckThickness * 0.5f, 0f);
+            fallback.transform.localScale = new Vector3(deckWidth, deckThickness, span);
+            fallback.GetComponent<Renderer>().sharedMaterial = ctx.Mat["Bark"];
+            UnityEngine.Object.DestroyImmediate(fallback.GetComponent<Collider>());
+            for (int side = -1; side <= 1; side += 2)
+            {
+                GameObject rail = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                rail.name = side < 0 ? "BridgeFallbackRailL" : "BridgeFallbackRailR";
+                rail.transform.SetParent(visual, false);
+                rail.transform.localPosition = new Vector3(side * (deckWidth * 0.5f - 0.15f), deckY + 0.45f, 0f);
+                rail.transform.localScale = new Vector3(0.18f, 0.9f, span);
+                rail.GetComponent<Renderer>().sharedMaterial = ctx.Mat["Bark"];
+                UnityEngine.Object.DestroyImmediate(rail.GetComponent<Collider>());
+            }
+            ctx.RealBridge = false;
+        }
+
+        root.rotation = Quaternion.Euler(0f, crossingYaw, 0f);
+
+        GameObject deckObject = new GameObject("BridgeDeckBoxCollider");
+        deckObject.transform.SetParent(root, false);
+        deckObject.transform.localPosition = new Vector3(0f, deckY - deckThickness * 0.5f, 0f);
+        BoxCollider deckCollider = deckObject.AddComponent<BoxCollider>();
+        deckCollider.size = new Vector3(deckWidth, deckThickness, span);
+        deckObject.isStatic = true;
+        ctx.BridgeMarker = Child(root, "BridgeMarker");
+        ctx.BridgeMarker.localPosition = new Vector3(0f, deckY, 0f);
+        foreach (Transform child in root.GetComponentsInChildren<Transform>(true)) child.gameObject.isStatic = true;
+        IslandBridgeRuntime runtime = rootObject.AddComponent<IslandBridgeRuntime>();
+        runtime.Configure(real, deckObject.transform, ctx.MapUi);
+        ctx.RealBridge = real;
+        return root;
+    }
+
+    [MenuItem("LastSignal/Bridge Audit")]
+    static void BridgeAudit()
+    {
+        Transform bridge = GameObject.Find("IslandActs/Act2/Bridge")?.transform;
+        if (bridge == null) { Debug.LogError("[BridgeAudit] IslandActs/Act2/Bridge missing; run LastSignal/Build Act 2 on Island first."); return; }
+        IslandBridgeRuntime status = bridge.GetComponent<IslandBridgeRuntime>();
+        BoxCollider deck = bridge.Find("BridgeDeckBoxCollider")?.GetComponent<BoxCollider>();
+        Terrain terrain = UnityEngine.Object.FindAnyObjectByType<Terrain>();
+        const float yaw = 26f, span = 28f;
+        Vector3 axis = new Vector3(Mathf.Sin(yaw * Mathf.Deg2Rad), 0f, Mathf.Cos(yaw * Mathf.Deg2Rad));
+        float bankA = terrain != null ? terrain.SampleHeight(bridge.position - axis * (span * 0.5f)) + terrain.transform.position.y : float.NaN;
+        float bankB = terrain != null ? terrain.SampleHeight(bridge.position + axis * (span * 0.5f)) + terrain.transform.position.y : float.NaN;
+        float deckY = deck != null ? deck.bounds.max.y : float.NaN;
+        bool[] blocked = new bool[3];
+        float[] offsets = { -13.5f, 0f, 13.5f };
+        Physics.SyncTransforms();
+        for (int i = 0; i < offsets.Length; i++)
+        {
+            Vector3 point = bridge.position + axis * offsets[i] + Vector3.up * (deckY + 0.4f);
+            blocked[i] = Physics.CheckCapsule(point, point + Vector3.up * 1.05f, 0.32f, ~0, QueryTriggerInteraction.Ignore);
+        }
+        int triangles = 0;
+        Transform visual = bridge.Find("BridgeVisual");
+        if (visual != null) triangles = CountBridgeTriangles(visual.gameObject);
+        Debug.Log($"[BridgeAudit] exists={(bridge != null)} real={(status != null && status.IsRealBridge ? "REAL" : "FALLBACK")} triangles={triangles} position={bridge.position} rendererSize={BridgeRendererBounds(visual, visual != null ? visual.GetComponentsInChildren<Renderer>(true) : null).size} deckTopY={deckY:0.###} bankA={bankA:0.###} bankB={bankB:0.###} deckAboveBankA={deckY - bankA:0.###} deckAboveBankB={deckY - bankB:0.###} capsuleBlockedStart={blocked[0]} capsuleBlockedMiddle={blocked[1]} capsuleBlockedEnd={blocked[2]} boxDeckCollider={(deck != null)}");
+    }
+
+    static Bounds BridgeRendererBounds(Transform relativeTo, Renderer[] renderers)
+    {
+        Bounds bounds = new Bounds(Vector3.zero, Vector3.zero);
+        bool initialized = false;
+        if (relativeTo == null || renderers == null) return bounds;
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            Renderer renderer = renderers[i];
+            if (renderer == null || !renderer.gameObject.activeInHierarchy) continue;
+            Bounds world = renderer.bounds;
+            for (int corner = 0; corner < 8; corner++)
+            {
+                Vector3 point = new Vector3((corner & 1) == 0 ? world.min.x : world.max.x,
+                    (corner & 2) == 0 ? world.min.y : world.max.y,
+                    (corner & 4) == 0 ? world.min.z : world.max.z);
+                point = relativeTo.InverseTransformPoint(point);
+                if (!initialized) { bounds = new Bounds(point, Vector3.zero); initialized = true; }
+                else bounds.Encapsulate(point);
+            }
+        }
+        return bounds;
+    }
+
+    static int CountBridgeTriangles(GameObject model)
+    {
+        int count = 0;
+        if (model == null) return count;
+        foreach (MeshFilter filter in model.GetComponentsInChildren<MeshFilter>(true))
+            if (filter.gameObject.activeInHierarchy && filter.sharedMesh != null) count += filter.sharedMesh.triangles.Length / 3;
+        foreach (SkinnedMeshRenderer renderer in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            if (renderer.gameObject.activeInHierarchy && renderer.sharedMesh != null) count += renderer.sharedMesh.triangles.Length / 3;
+        return count;
     }
 
     static Transform Zone(Ctx ctx, string name, Vector2 xz)
@@ -633,16 +819,16 @@ public static class Act2SceneBuilder
         map.FindProperty("metersPerWorldUnit").floatValue = 1f;
         map.FindProperty("maximumZoom").floatValue = 8f;
         var markers = map.FindProperty("markers");
-        string[] labels = { "Crash Site", "Range Post 1", "Blocked Road", "Range Post 2", "Bear Clearing", "Cave Entrance", "University", "Rawlins", "Weapon Storage" };
+        string[] labels = { "Crash Site", "Range Post 1", "Blocked Road", "Range Post 2", "Bear Clearing", "Cave Entrance", "University", "Rawlins", "Weapon Storage", "Bridge" };
         Transform[] targets =
         {
             FindSceneMarker("CrashStart"), FindSceneMarker("RangePost1"),
             ctx.TankMark, ctx.Post2Mark,
             FindSceneMarker("BearClearing"), FindSceneMarker("CaveEntrance"),
             FindSceneMarker("UniversityAnchor"), FindSceneMarker("Valley_ArmyCamp"),
-            FindSceneMarker("WeaponCenter")
+            FindSceneMarker("WeaponCenter"), ctx.BridgeMarker
         };
-        bool[] hidden = { false, false, false, true, true, true, true, true, true };
+        bool[] hidden = { false, false, false, true, true, true, true, true, true, true };
         markers.arraySize = labels.Length;
         for (int i = 0; i < labels.Length; i++)
         {
@@ -1032,6 +1218,21 @@ public static class Act2SceneBuilder
 
     static GameObject CreateCrossbowPickup(Ctx ctx, Transform parent, Vector3 world)
     {
+        GameObject modelAsset = AssetDatabase.LoadAssetAtPath<GameObject>(CrossbowModelPath);
+        if (modelAsset != null)
+        {
+            ctx.RealCrateCrossbow = true;
+            return CreatePrimitiveVisualPickup(ctx, parent, "Crossbow", world, "Crossbow", new Vector3(1.05f, 0.42f, 0.95f), visual =>
+            {
+                GameObject model = (GameObject)PrefabUtility.InstantiatePrefab(modelAsset);
+                model.name = "CrossbowCrate_REAL";
+                model.transform.SetParent(visual, false);
+                FitCrossbowVisual(model.transform, 0.9f, Quaternion.Euler(90f, 0f, 0f));
+                DisableVisualCollidersAndShadows(model);
+            });
+        }
+
+        ctx.RealCrateCrossbow = false;
         return CreatePrimitiveVisualPickup(ctx, parent, "Crossbow", world, "Crossbow", new Vector3(1.05f, 0.42f, 0.95f), visual =>
         {
             Material wood = ctx.Mat["Bark"];
@@ -1043,6 +1244,53 @@ public static class Act2SceneBuilder
             AddVisualPrimitive(visual, "TriggerBlock", new Vector3(0f, -0.08f, -0.16f), Quaternion.identity, new Vector3(0.16f, 0.1f, 0.12f), metal, PrimitiveType.Cube);
             AddVisualPrimitive(visual, "Trigger", new Vector3(0f, -0.17f, -0.16f), Quaternion.identity, new Vector3(0.04f, 0.13f, 0.04f), metal, PrimitiveType.Cube);
         });
+    }
+
+    static void FitCrossbowVisual(Transform model, float targetLength, Quaternion requestedRotation)
+    {
+        if (model == null) return;
+        model.localRotation = requestedRotation;
+        Renderer[] renderers = model.GetComponentsInChildren<Renderer>(true);
+        Bounds bounds = RendererWorldBounds(renderers);
+        float max = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
+        if (max > 0.001f) model.localScale *= targetLength / max;
+        model.localPosition = Vector3.zero;
+    }
+
+    static Bounds RendererWorldBounds(Renderer[] renderers)
+    {
+        Bounds bounds = new Bounds(Vector3.zero, Vector3.zero);
+        bool set = false;
+        if (renderers != null)
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] == null) continue;
+                if (!set) { bounds = renderers[i].bounds; set = true; }
+                else bounds.Encapsulate(renderers[i].bounds);
+            }
+        return bounds;
+    }
+
+    static void DisableVisualCollidersAndShadows(GameObject visual)
+    {
+        foreach (Collider collider in visual.GetComponentsInChildren<Collider>(true))
+            UnityEngine.Object.DestroyImmediate(collider);
+        foreach (Renderer renderer in visual.GetComponentsInChildren<Renderer>(true))
+        {
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+        }
+    }
+
+    static int CountModelTriangles(GameObject model)
+    {
+        if (model == null) return 0;
+        int triangles = 0;
+        foreach (MeshFilter filter in model.GetComponentsInChildren<MeshFilter>(true))
+            if (filter.sharedMesh != null) triangles += filter.sharedMesh.triangles.Length / 3;
+        foreach (SkinnedMeshRenderer renderer in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            if (renderer.sharedMesh != null) triangles += renderer.sharedMesh.triangles.Length / 3;
+        return triangles;
     }
 
     static GameObject CreateBoltBundlePickup(Ctx ctx, Transform parent, Vector3 world)

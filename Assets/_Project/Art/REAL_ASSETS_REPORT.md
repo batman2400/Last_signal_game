@@ -4,27 +4,32 @@
 
 | Object | Source | Size | Decision |
 |---|---|---:|---|
-| Boar | Extracted `source/BOAR_DEMO.fbx` | 11.028 MB | **REAL**. Copy into `Assets/_Project/Art/Act3/boar-realistic-3d-model-demo-free/model/`. Source FBX has 14,800 triangles, a 134-node skeleton, and three animation stacks: `Boar_Breathing`, `Boar_Idle`, `Boar_WalkFast_F`. It has no run or death clip; use `WalkFast_F` for walk/run and a procedural fall for death. The archive expects `Boar_M_BC.png` and `T_Lower.png`, both already in Assets. |
-| Crossbow | `Zyklus18_Zeile8.zip` → `tripo_convert_be4448f4-0969-48ef-9619-143eb5e9a67a.fbx` | ZIP 60.660 MB; FBX 58.735 MB | **FALLBACK**. The FBX exceeds the 50 MB commit limit, so it is not copied into Assets or committed. Extracted source remains at `E:\Last_signal_extract\crossbow\...`; the project’s primitive crate and held crossbow remain in use. Extracted textures: basecolor 1.151 MB, normal 0.703 MB, metallic 1.875 MB, roughness 1.099 MB, and RM 0.628 MB. |
-| Bridge | `Assets/_Project/Art/models/bridge/source/Bridge.fbx` | 0.568 MB | **REAL**. The FBX contains 21,158 triangles total; the mesh named `Bridge` contributes 2,008 triangles (the remaining FBX meshes are named `Bucket`, `Water`, and `Earth`). `Bridge` source geometry bounds are about 1.99 × 8.60 × 2.19 FBX units; final Unity renderer bounds depend on import axis/unit transforms and will be logged by Bridge Audit. |
+| Boar | Extracted `source/BOAR_DEMO.fbx`, imported at `Assets/_Project/Art/Act3/boar-realistic-3d-model-demo-free/model/BOAR_DEMO.fbx` | 11.028 MB | **REAL**. 14,800 source triangles, a 134-node skeleton, and three animation stacks: `Boar_Breathing`, `Boar_Idle`, `Boar_WalkFast_F`. No run or death clip. `WalkFast_F` drives walk and run; death uses a procedural fall. Expected `Boar_M_BC.png` (5.044 MB, 2048x2048) and `T_Lower.png` (1.938 MB, 2048x2048) already exist in the project. |
+| Crossbow | `Zyklus18_Zeile8.zip` -> `tripo_convert_be4448f4-0969-48ef-9619-143eb5e9a67a.fbx` | ZIP 60.660 MB; FBX 58.735 MB | **FALLBACK** for crate and held views. The FBX exceeds the 50 MB commit limit, so it was not copied into Assets. The existing primitive crate and held visuals remain. Extracted textures: basecolor 1.151 MB, normal 0.703 MB, metallic 1.875 MB, roughness 1.099 MB, RM 0.628 MB. |
+| Bridge | `Assets/_Project/Art/models/bridge/source/Bridge.fbx` | 0.568 MB | **REAL**. 21,158 source triangles total; the mesh named `Bridge` contributes 2,008 triangles (other FBX meshes: `Bucket`, `Water`, `Earth`). Raw source geometry bounds are about 1.99 x 8.60 x 2.19 FBX units. Builder disables the non-bridge meshes, fits the real model to the crossing, and adds a box-only walk deck collider. |
 
 ## Extraction and import decisions
 
-- Boar archive: extracted outside Assets to `E:\Last_signal_extract\boar\`. Only `BOAR_DEMO.fbx` is copied into Assets; the two textures are already in the project. FBX import settings use mesh compression, Read/Write disabled, and animation import enabled.
-- Crossbow archive: extracted outside Assets to `E:\Last_signal_extract\crossbow\`. The model is too large to commit, so no crossbow model or duplicate texture is copied to Assets. The archive and extracted model are not imported into Unity.
-- Bridge FBX import metadata already enables mesh compression and disables Read/Write. There is no bridge texture file in its `textures` folder; the FBX model material import remains enabled.
-- No new glTFast dependency is needed; all selected/copied real models are FBX.
+- Boar archive was extracted outside Assets to `E:\Last_signal_extract\boar\`; only `BOAR_DEMO.fbx` was copied into the project. Its builder sets Read/Write off, high mesh compression, and animation import on. The existing color and lower textures are used in a URP Lit material.
+- Crossbow archive was extracted outside Assets to `E:\Last_signal_extract\crossbow\`. The model remains outside the repository because it exceeds 50 MB. No glTFast dependency is needed; selected models are FBX.
+- Bridge importer metadata already disables Read/Write and enables mesh compression. Its textures folder has no files.
 
-## River crossing decision
+## River crossing and builder result
 
-The generated terrain route from Range Post 2 `(706, 780)` to BearClearing `(930, 1185)` follows `MainTrail` through `RiverFord_FoodBunker` `(900, 880)`. The river course approaches the ford from `(868, 985)` and bends away toward `(975, 905)`; the ford is configured 20 m wide. The route crosses at the ford, so no alternate crossing is needed. Build the bridge under `IslandActs/Act2/Bridge`, centered at `(900, 35.1, 880)` before terrain sampling adjustments, yaw 26 degrees, with a 28 m span (ford width plus 4 m per bank). The builder will sample both bank heights and set the deck 0.1 m above them; Bridge Audit will report the resulting position, renderer size, bank heights, and capsule clearance.
+The generated MainTrail from Range Post 2 `(706, 780)` to BearClearing `(930, 1185)` follows the route through `RiverFord_FoodBunker` `(900, 880)`. River anchors approach from `(868, 985)` and turn toward `(975, 905)`; the ford is 20 m wide. The Act 2 builder places the bridge at `(900, sampled deck Y, 880)`, yaw 26 degrees, with a 28 m span and 5.5 m deck width. It samples both banks and sets the deck top 0.1 m above the higher bank. The audit logs actual Unity renderer bounds, bank heights, deck deltas, box collider presence, and capsule overlap at each end and the middle. The Bridge map marker is hidden until Act 2 is complete.
 
 ## Files over 50 MB for manual copy
 
-- `E:\Last_signal_extract\crossbow\tripo_convert_be4448f4-0969-48ef-9619-143eb5e9a67a.fbx` — 58.735 MB. Do not add it to this repository. The bridge and boar models are under 50 MB. The original crossbow ZIP is 60.660 MB and is not needed for manual installation once extracted.
+- `E:\Last_signal_extract\crossbow\tripo_convert_be4448f4-0969-48ef-9619-143eb5e9a67a.fbx` (58.735 MB). It is intentionally not imported/committed. To use the real crossbow later, copy it to `Assets/_Project/Art/Act2/crossbow/` on the Unity PC; the builder loads it from there. Its extracted ZIP is 60.660 MB and need not be copied.
+
+## Unity steps
+
+1. Open `Island_Act1.unity` in the Unity Editor and let the imported boar FBX finish importing.
+2. Run `LastSignal/Build Act 2 on Island` to rebuild Act 2 and the bridge, then run `LastSignal/Bridge Audit` in Play Mode. Confirm the bridge exists, reports REAL, and the three capsule checks are clear.
+3. Run `LastSignal/Build Act 3 on Island`, then `LastSignal/Act 3 Audit`. Confirm boar reports REAL and 14,800 triangles. In Play Mode, shoot it with bolts: first hit triggers its charge, the third kills it and drops Raw Meat.
+4. If the crossbow FBX is copied to the path above, rerun the Act 2 builder to replace both primitive crossbow views. Without the manual copy, the audit/build log reports FALLBACK.
 
 ## Unverified
 
-- Unity Editor is not available as a command in this workspace. Boar/bridge renderer bounds, actual imported triangle counts, FBX clip import names, bridge collider clearance, the water kill collider behavior, and the menu audit results require the Unity build menus on the Unity PC.
-- The bridge model’s Unity renderer bounds may differ from the raw source geometry bounds due to FBX import transforms; the builder measures and logs those bounds after import.
-
+- Unity Editor is not available as a command in this workspace. Actual FBX renderer bounds, imported animation names/controller playback, runtime triangle count, bridge capsule clearances, and map reveal timing need the listed Unity menu runs.
+- River-water collider and kill-zone behavior were not changed, but walking across the built bridge must be confirmed in Play Mode.

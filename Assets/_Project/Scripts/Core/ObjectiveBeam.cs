@@ -5,11 +5,9 @@ using UnityEngine.UI;
 public static class ObjectiveBeam
 {
     // Objectives within this distance use the beam; farther objectives use the screen-edge arrow.
-    // Lower this distance if the longer-range beam becomes expensive on target hardware.
-    public const float NearDistanceMeters = 2500f;
-    // The cylinder diameter is twice this radius: 0.75 m keeps the beam 1.5 m wide.
-    // Lower the radius to reduce fill cost if frame rate drops.
-    public const float BeamRadiusMeters = 0.75f;
+    public const float NearDistanceMeters = 600f;
+    // The cylinder diameter is twice this radius: 3 m keeps the beam 6 m wide at the base.
+    public const float BeamRadiusMeters = 3f;
     // A 1000 m beam helps it clear ridges and trees; lower this if needed for performance.
     public const float BeamHeightMeters = 1000f;
     public const float ArrowSizePixels = 64f;

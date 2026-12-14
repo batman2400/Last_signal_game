@@ -379,7 +379,7 @@ public class Act1FlowManager : MonoBehaviour
         _phase = Phase.ReadMap;
         if (objectives != null)
             objectives.SetAll("Objective: Read the Map", "Status: Map and Compass collected",
-                "Then get the Crossbow, Bolts and Lighter at Range Post 2");
+                "M - read map, then get the Crossbow, Bolts and Lighter at Range Post 2");
     }
 
     private IEnumerator ReloadAfter(float seconds)

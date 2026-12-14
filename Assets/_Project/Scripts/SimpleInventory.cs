@@ -400,6 +400,8 @@ public class SimpleInventory : MonoBehaviour
     private static bool CanUse(string itemName)
     {
         return itemName == "Bandages"
+            || itemName == "Bandage"
+            || itemName == "Medkit"
             || itemName == "Painkillers"
             || itemName == "Water"
             || itemName == "Water Bottle"
@@ -492,11 +494,15 @@ public class SimpleInventory : MonoBehaviour
             case "Map": return "Shows island landmarks and your objective.";
             case "Compass": return "Displays cardinal heading on the top HUD.";
             case "Bandages": return "Restores 25 Health.";
+            case "Bandage": return "Restores 25 Health.";
+            case "Medkit": return "Restores 60 Health.";
             case "Painkillers": return "Restores 35 Health.";
             case "Water":
             case "Water Bottle": return "Restores 30 Stamina.";
             case "Chocolates": return "Restores 15 Health and 25 Stamina.";
             case "Canned Rations": return "Restores 30 Health and 45 Stamina.";
+            case "Cooked Meat": return "Restores 30 Health and 30 Stamina.";
+            case "Raw Meat": return "Cook it at a lit bonfire.";
             case "Instruction Book": return "Field manual with survival notes.";
             case "Lighter": return "Lights campfires and bonfires.";
             case "Crossbow": return "Silent ranged weapon. Use to equip or stow; RMB aims and LMB shoots.";

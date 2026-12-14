@@ -1250,6 +1250,7 @@ public static class Act1SceneBuilder
         Vector3 cratePos = contents.parent.position;
         CreateBandagePickup(ctx, items, cratePos);
         CreatePickup(ctx, items, "Painkillers", cratePos, ctx.Mat["White"], PrimitiveType.Capsule, new Vector3(0.14f, 0.18f, 0.14f), "Item_Painkillers");
+        CreateMedkitPickup(ctx, items, cratePos);
         CreatePickup(ctx, items, "Water Bottle", cratePos, ctx.Mat["Water"], PrimitiveType.Cylinder, new Vector3(0.14f, 0.24f, 0.14f), "Item_Water");
         CreatePickup(ctx, items, "Chocolates", cratePos, ctx.Mat["Chocolate"], PrimitiveType.Cube, new Vector3(0.22f, 0.08f, 0.16f), "Item_Chocolates");
 
@@ -2387,6 +2388,20 @@ public static class Act1SceneBuilder
             var rend = go.GetComponentInChildren<Renderer>();
             if (rend != null)
                 rend.sharedMaterial = mat;
+        }
+        return go;
+    }
+
+    static GameObject CreateMedkitPickup(Ctx ctx, Transform parent, Vector3 world)
+    {
+        var go = CreatePickup(ctx, parent, "Medkit", world, ctx.Mat["White"], PrimitiveType.Cube,
+            new Vector3(0.3f, 0.18f, 0.24f), "Item_Medkit");
+        Transform visual = go.transform.Find("Model_Mesh");
+        if (visual != null)
+        {
+            // Simple red cross so the medkit reads at a glance beside the other supplies.
+            SolidMesh(visual, "MedkitCrossH", new Vector3(0f, 0.11f, 0f), new Vector3(0.2f, 0.02f, 0.06f), ctx.Mat["Hazard"], PrimitiveType.Cube);
+            SolidMesh(visual, "MedkitCrossV", new Vector3(0f, 0.11f, 0f), new Vector3(0.06f, 0.02f, 0.18f), ctx.Mat["Hazard"], PrimitiveType.Cube);
         }
         return go;
     }

@@ -15,6 +15,13 @@ public class PickupItem : MonoBehaviour, IInteractable
     public string ItemName => itemName;
     public string DisplayName => string.IsNullOrEmpty(displayName) ? itemName : displayName;
 
+    public void Configure(string inventoryName, int count, string promptName)
+    {
+        itemName = inventoryName;
+        amount = Mathf.Max(1, count);
+        displayName = promptName;
+    }
+
     private void Awake()
     {
         // Pickups should be detected by player contact without acting as solid obstacles.
@@ -31,7 +38,7 @@ public class PickupItem : MonoBehaviour, IInteractable
 
     public string GetPromptText()
     {
-        return $"E - Take {DisplayName}";
+        return itemName == "Raw Meat" ? "Press E to take Raw Meat" : $"E - Take {DisplayName}";
     }
 
     public void Interact(PlayerInteractor interactor)

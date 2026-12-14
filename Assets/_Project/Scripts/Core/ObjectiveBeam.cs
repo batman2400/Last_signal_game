@@ -21,6 +21,10 @@ public static class ObjectiveBeam
     private static GameObject _beamObject;
     private static Material _material;
     private static ObjectiveArrowIndicator _indicator;
+    private static Transform _currentTarget;
+
+    public static Transform CurrentTargetForAudit => _currentTarget;
+    public static bool IsVisibleForAudit => _beamObject != null && _beamObject.activeSelf;
 
     public static void Show(Transform target, Color? tint = null, string label = null)
     {
@@ -31,6 +35,7 @@ public static class ObjectiveBeam
         }
 
         EnsureBeam();
+        _currentTarget = target;
         _beamObject.transform.SetParent(target, false);
         _beamObject.transform.localPosition = Vector3.up * (BeamHeightMeters * 0.5f);
         _beamObject.transform.localRotation = Quaternion.identity;
@@ -54,6 +59,7 @@ public static class ObjectiveBeam
 
     public static void Clear()
     {
+        _currentTarget = null;
         if (_beamObject != null)
             _beamObject.SetActive(false);
         if (_indicator != null)

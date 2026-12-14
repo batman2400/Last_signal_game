@@ -16,6 +16,12 @@ using UnityEngine.UI;
 
 public static class Act1SceneBuilder
 {
+    const float HudBarWidth = 320f;
+    const float HudBarHeight = 32f;
+    const float HudLeft = 24f;
+    const float HudTop = 24f;
+    const float HudRowGap = 44f;
+    const float HudLabelWidth = 150f;
     const string ScenePath = "Assets/_Project/Scenes/Act1_Forest.unity";
     const string IslandSourceScenePath = "Assets/_Project/Scenes/IslandTerrain_Generated.unity";
     const string IslandAct1ScenePath = "Assets/_Project/Scenes/Island_Act1.unity";
@@ -307,6 +313,15 @@ public static class Act1SceneBuilder
         }
     }
 
+    [MenuItem("LastSignal/Test Death")]
+    public static void TestDeath()
+    {
+        if (!EditorApplication.isPlaying) { Debug.LogError("Enter Play Mode before testing death."); return; }
+        DeathRespawnManager manager = Object.FindAnyObjectByType<DeathRespawnManager>(FindObjectsInactive.Include);
+        if (manager == null) { Debug.LogError("Build Act 1 on Island first, then enter Play Mode."); return; }
+        manager.TestDeath();
+    }
+
     static void PrepareOutput()
     {
         var open = SceneManager.GetSceneByPath(ScenePath);
@@ -382,6 +397,7 @@ public static class Act1SceneBuilder
             "Act1_Island",
             "_Zones",
             "Act1Systems",
+            "DeathRespawnManager",
             "ZoneActivator",
             "GuardPad",
             "Slab",
@@ -788,6 +804,7 @@ public static class Act1SceneBuilder
         ctx.DayNight = systems.AddComponent<DayNightController>();
         ctx.Objectives = systems.AddComponent<ObjectiveManager>();
         ctx.Flow = systems.AddComponent<Act1FlowManager>();
+        new GameObject("DeathRespawnManager").AddComponent<DeathRespawnManager>();
         ctx.Vignette = systems.AddComponent<DamageVignette>();
         SetObject(ctx.DayNight, "sun", ctx.Sun);
     }
@@ -858,14 +875,14 @@ public static class Act1SceneBuilder
         ctx.CompassText = Label(ctx, "CompassText", canvasGo.transform, "N  0°", new Vector2(0.5f, 1f), new Vector2(0f, -28f), new Vector2(280f, 40f), 30f, new Color(0.95f, 0.9f, 0.7f), TextAlignmentOptions.Center);
         ctx.CompassText.gameObject.SetActive(false);
 
-        var healthBg = ImageGo("HealthBar", canvasGo.transform, new Color(0.05f, 0.05f, 0.05f, 0.7f), new Vector2(0f, 1f), new Vector2(24f, -24f), new Vector2(280f, 18f));
-        ctx.HealthFill = ChildFill(healthBg, new Color(0.75f, 0.16f, 0.12f));
-        var staminaBg = ImageGo("StaminaBar", canvasGo.transform, new Color(0.05f, 0.05f, 0.05f, 0.7f), new Vector2(0f, 1f), new Vector2(24f, -48f), new Vector2(280f, 18f));
-        ctx.StaminaFill = ChildFill(staminaBg, new Color(0.85f, 0.72f, 0.2f));
-        Label(ctx, "HealthLabel", canvasGo.transform, "Health", new Vector2(0f, 1f), new Vector2(310f, -24f), new Vector2(120f, 18f), 16f, Color.white, TextAlignmentOptions.MidlineLeft);
-        Label(ctx, "StaminaLabel", canvasGo.transform, "Stamina", new Vector2(0f, 1f), new Vector2(310f, -48f), new Vector2(120f, 18f), 16f, Color.white, TextAlignmentOptions.MidlineLeft);
+        var healthBg = ImageGo("HealthBar", canvasGo.transform, new Color(0.015f, 0.015f, 0.015f, 1f), new Vector2(0f, 1f), new Vector2(HudLeft, -HudTop), new Vector2(HudBarWidth, HudBarHeight));
+        ctx.HealthFill = ChildFill(healthBg, new Color(0.92f, 0.06f, 0.04f, 1f));
+        var staminaBg = ImageGo("StaminaBar", canvasGo.transform, new Color(0.015f, 0.015f, 0.015f, 1f), new Vector2(0f, 1f), new Vector2(HudLeft, -(HudTop + HudRowGap)), new Vector2(HudBarWidth, HudBarHeight));
+        ctx.StaminaFill = ChildFill(staminaBg, new Color(1f, 0.78f, 0.04f, 1f));
+        Label(ctx, "HealthLabel", canvasGo.transform, "HEALTH", new Vector2(0f, 1f), new Vector2(HudLeft + HudBarWidth + 12f, -HudTop), new Vector2(HudLabelWidth, HudBarHeight), 20f, Color.white, TextAlignmentOptions.MidlineLeft);
+        Label(ctx, "StaminaLabel", canvasGo.transform, "STAMINA", new Vector2(0f, 1f), new Vector2(HudLeft + HudBarWidth + 12f, -(HudTop + HudRowGap)), new Vector2(HudLabelWidth, HudBarHeight), 20f, Color.white, TextAlignmentOptions.MidlineLeft);
 
-        ctx.ObjectiveText = Label(ctx, "ObjectiveText", canvasGo.transform, "Objective: Press E to unbuckle the seat", new Vector2(0f, 1f), new Vector2(24f, -78f), new Vector2(760f, 120f), 22f, Color.white, TextAlignmentOptions.TopLeft);
+        ctx.ObjectiveText = Label(ctx, "ObjectiveText", canvasGo.transform, "Objective: Press E to unbuckle the seat", new Vector2(0f, 1f), new Vector2(24f, -126f), new Vector2(760f, 120f), 22f, Color.white, TextAlignmentOptions.TopLeft);
         ctx.InventoryText = Label(ctx, "InventoryText", canvasGo.transform, "Inventory:\n(Empty)", new Vector2(0f, 0f), new Vector2(24f, 24f), new Vector2(420f, 220f), 20f, Color.white, TextAlignmentOptions.BottomLeft);
 
         var overlay = ImageGo("DamageVignette", canvasGo.transform, new Color(0.65f, 0.02f, 0.02f, 0f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1920f, 1080f));
@@ -876,7 +893,7 @@ public static class Act1SceneBuilder
 
         ctx.Map = Panel(ctx, "MapPanel", canvasGo.transform, new Color(0.04f, 0.06f, 0.04f, 0.9f));
         Label(ctx, "MapTitle", ctx.Map.transform, "FOREST MAP", new Vector2(0.5f, 1f), new Vector2(0f, -36f), new Vector2(600f, 40f), 32f, new Color(0.9f, 0.85f, 0.6f), TextAlignmentOptions.Center);
-        var area = ImageGo("MapArea", ctx.Map.transform, new Color(0.12f, 0.2f, 0.1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -10f), new Vector2(760f, 760f));
+        var area = ImageGo("MapArea", ctx.Map.transform, new Color(0.12f, 0.2f, 0.1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -10f), new Vector2(MapUI.LargeMapSizePixels, MapUI.LargeMapSizePixels));
         ctx.MapArea = area.GetComponent<RectTransform>();
         Label(ctx, "MapHint", ctx.Map.transform, "M to close", new Vector2(0.5f, 0f), new Vector2(0f, 28f), new Vector2(400f, 30f), 20f, Color.white, TextAlignmentOptions.Center);
         ctx.Map.SetActive(false);

@@ -65,16 +65,14 @@ public static class Act3IslandSceneBuilder
 
         Transform[] waypoints = BuildWaypoints(content, terrain, clearing.position);
         Transform boar = BuildBoar(content, clearing.position, brown, iron, waypoints, rawMeatPrefab);
-        Transform meatDropPoint = new GameObject("RawMeatDropPoint").transform;
-        meatDropPoint.SetParent(content, false); meatDropPoint.position = clearing.position + Vector3.up * 0.12f;
-        BoarAI boarAI = boar.GetComponent<BoarAI>(); boarAI.SetRawMeatDropPoint(meatDropPoint);
+        BoarAI boarAI = boar.GetComponent<BoarAI>();
 
         Transform caveRoot = BuildCave(content, cave.position, clearing.position, terrain, stone, dark, out BoxCollider caveZone);
         Transform bonfireTarget = BuildBonfire(caveRoot, log, iron);
         BonfireSpot bonfireSpot = bonfireTarget.GetComponent<BonfireSpot>();
 
         Act3IslandFlowManager flow = root.gameObject.AddComponent<Act3IslandFlowManager>();
-        Set(flow, "clearing", clearing); Set(flow, "boar", boar); Set(flow, "meatDropPoint", meatDropPoint);
+        Set(flow, "clearing", clearing); Set(flow, "boar", boar);
         Set(flow, "caveEntrance", cave); Set(flow, "bonfireTarget", bonfireTarget); Set(flow, "universityAnchor", university);
         Set(flow, "boarAI", boarAI); Set(flow, "bonfire", bonfireSpot); Set(flow, "zoneContent", content.gameObject);
         Set(flow, "map", UnityEngine.Object.FindAnyObjectByType<MapUI>(FindObjectsInactive.Include));

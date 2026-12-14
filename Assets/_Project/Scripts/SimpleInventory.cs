@@ -171,6 +171,16 @@ public class SimpleInventory : MonoBehaviour
         return GetCount(itemName);
     }
 
+    public Dictionary<string, int> CaptureContents() => new Dictionary<string, int>(_items);
+
+    public void RestoreContents(IDictionary<string, int> contents)
+    {
+        _items.Clear();
+        if (contents != null) foreach (KeyValuePair<string, int> entry in contents) if (!string.IsNullOrEmpty(entry.Key) && entry.Value > 0) _items[entry.Key] = entry.Value;
+        RefreshUI();
+        OnInventoryChanged?.Invoke();
+    }
+
     private void RefreshUI()
     {
         if (inventoryText == null)

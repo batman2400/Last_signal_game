@@ -495,6 +495,8 @@ public class Act3FlowManager : MonoBehaviour
 
     private void HandleDeath()
     {
+        DeathRespawnManager manager = DeathRespawnManager.Instance;
+        if (manager != null) { manager.ShowDeath("You Died"); return; }
         if (_ending || _complete)
             return;
 

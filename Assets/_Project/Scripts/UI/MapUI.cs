@@ -9,11 +9,12 @@ using UnityEngine.UI;
 public class MapUI : MonoBehaviour
 {
     // Player location symbols are deliberately larger than ordinary map markers.
-    private const float CornerPlayerDotPixels = 22f;
-    private const float CornerPlayerOutlinePixels = 30f;
-    private const float CornerPlayerShadowPixels = 38f;
-    private const float IslandPlayerWidthPixels = 80f;
-    private const float IslandPlayerHeightPixels = 94f;
+    public const float LargeMapSizePixels = 950f;
+    private const float CornerPlayerDotPixels = 33f;
+    private const float CornerPlayerOutlinePixels = 45f;
+    private const float CornerPlayerShadowPixels = 57f;
+    private const float IslandPlayerWidthPixels = 120f;
+    private const float IslandPlayerHeightPixels = 141f;
     public enum MarkerKind
     {
         Place,
@@ -117,6 +118,24 @@ public class MapUI : MonoBehaviour
     private float _lastScaleZoom = -1f;
 
     public bool IsOpen => panel != null && panel.activeSelf;
+    public Transform CurrentObjectiveTargetForAudit => _objectiveIsSet ? _objectiveTarget : null;
+
+    public bool TryGetMarkerForAudit(string label, out Transform target, out bool known, out bool hidden)
+    {
+        for (int i = 0; i < _registeredMarkers.Count; i++)
+        {
+            MapMarker marker = _registeredMarkers[i];
+            if (marker == null || !string.Equals(marker.label, label, StringComparison.OrdinalIgnoreCase)) continue;
+            target = marker.worldTarget;
+            known = marker.known;
+            hidden = marker.startHidden;
+            return true;
+        }
+        target = null;
+        known = false;
+        hidden = true;
+        return false;
+    }
 
     private void Awake()
     {
@@ -658,7 +677,7 @@ public class MapUI : MonoBehaviour
 
         Vector2 rectSize = mapArea.rect.size;
         if (rectSize.x <= 0f || rectSize.y <= 0f)
-            rectSize = new Vector2(760f, 760f);
+            rectSize = new Vector2(LargeMapSizePixels, LargeMapSizePixels);
         _mapContent.sizeDelta = rectSize;
         _lastViewportSize = rectSize;
     }

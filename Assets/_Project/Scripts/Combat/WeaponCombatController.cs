@@ -32,6 +32,9 @@ public class WeaponCombatController : MonoBehaviour
 
     private const int CrossbowPoolSize = 10;
     private CrossbowBolt[] _boltPool;
+    private readonly RaycastHit[] _aimHits = new RaycastHit[32];
+    private Transform _crossbowMuzzle;
+    private Vector3 _aimTarget;
     private float _defaultFieldOfView;
 
     private WeaponType _active = WeaponType.None;
@@ -77,6 +80,18 @@ public class WeaponCombatController : MonoBehaviour
             muzzleFlashLight.enabled = false;
 
         CreateCrossbowPool();
+        if (crossbowView != null)
+        {
+            Transform muzzle = crossbowView.transform.Find("Muzzle");
+            if (muzzle == null)
+            {
+                GameObject muzzleObject = new GameObject("Muzzle");
+                muzzle = muzzleObject.transform;
+                muzzle.SetParent(crossbowView.transform, false);
+                muzzle.localPosition = new Vector3(0.28f, -0.22f, 0.98f);
+            }
+            _crossbowMuzzle = muzzle;
+        }
         SyncOwnedWeapons(autoEquipStrongest: true);
         RefreshViewmodels();
         RefreshHud();
@@ -333,10 +348,13 @@ public class WeaponCombatController : MonoBehaviour
         if (sfx != null)
             sfx.PlayCrossbowFire();
 
+        Vector3 origin = _crossbowMuzzle != null ? _crossbowMuzzle.position : playerCamera.transform.position + playerCamera.transform.forward * 0.55f;
+        Vector3 direction = (_aimTarget - origin).normalized;
+        if (direction.sqrMagnitude < 0.001f) direction = playerCamera.transform.forward;
         CrossbowBolt bolt = _boltPool[poolIndex];
-        bolt.transform.position = playerCamera.transform.position + playerCamera.transform.forward * 0.55f - playerCamera.transform.up * 0.08f;
+        bolt.transform.position = origin;
         bolt.gameObject.SetActive(true);
-        bolt.Launch(playerCamera.transform.forward, 46f, 60f, transform.root);
+        bolt.Launch(direction, 46f, 60f, transform.root);
         RefreshHud();
     }
 
@@ -388,13 +406,30 @@ public class WeaponCombatController : MonoBehaviour
     private void UpdateCrossbowAim()
     {
         bool aim = _active == WeaponType.Crossbow && Mouse.current != null && Mouse.current.rightButton.isPressed;
+        if (_active == WeaponType.Crossbow && playerCamera != null)
+        {
+            Ray ray = playerCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f));
+            _aimTarget = ray.origin + ray.direction * 200f;
+            int hitCount = Physics.RaycastNonAlloc(ray, _aimHits, 200f, ~0, QueryTriggerInteraction.Ignore);
+            float nearest = float.MaxValue;
+            for (int i = 0; i < hitCount; i++)
+            {
+                Collider hitCollider = _aimHits[i].collider;
+                if (hitCollider == null || hitCollider.transform.IsChildOf(transform.root)) continue;
+                if (_aimHits[i].distance < nearest) { nearest = _aimHits[i].distance; _aimTarget = _aimHits[i].point; }
+            }
+        }
         SetAiming(aim);
     }
 
     private void SetAiming(bool aiming)
     {
-        if (aimReticle != null && aimReticle.activeSelf != aiming)
-            aimReticle.SetActive(aiming);
+        bool showCrosshair = _active == WeaponType.Crossbow && !CombatBlocked();
+        if (aimReticle != null)
+        {
+            if (aimReticle.activeSelf != showCrosshair) aimReticle.SetActive(showCrosshair);
+            aimReticle.transform.localScale = Vector3.one * (aiming ? 1.3f : 0.7f);
+        }
         if (playerCamera != null && _defaultFieldOfView > 0f)
         {
             float target = aiming ? _defaultFieldOfView - 10f : _defaultFieldOfView;

@@ -27,6 +27,7 @@ public class PlayerVitals : MonoBehaviour
     public float Health { get; private set; } = 100f;
     public float HealthFillAmount => healthFill != null ? healthFill.fillAmount : Mathf.Clamp01(Health / MaxHealth);
     public float Stamina { get; private set; } = 100f;
+    public float StaminaFillAmount => staminaFill != null ? staminaFill.fillAmount : Mathf.Clamp01(Stamina / MaxStamina);
     public float Armor { get; private set; }
     public bool DrainActive { get; private set; }
 
@@ -72,6 +73,16 @@ public class PlayerVitals : MonoBehaviour
             _dead = true;
             onDied?.Invoke();
         }
+    }
+
+    public void ResetForRespawn()
+    {
+        _dead = false;
+        Armor = 0f;
+        Health = MaxHealth;
+        Stamina = MaxStamina;
+        DrainActive = GameStateManager.Instance != null && GameStateManager.Instance.SurvivalDrainStarted;
+        RefreshBars();
     }
 
     public void RestoreStamina(float amount)

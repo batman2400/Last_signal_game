@@ -5,6 +5,11 @@ using UnityEngine.SceneManagement;
 
 public class GameStateManager : MonoBehaviour
 {
+    public sealed class ProgressSnapshot
+    {
+        public int Act; public bool Survival, Power, Captain, Ambush, Door, Radio, Signal, Storage, Crossbow, Lighter, Act1, Act2, Act3;
+        public PowerBatteryLocation Battery; public Vector3 BatteryDrop; public string[] Gear;
+    }
     public enum PowerBatteryLocation
     {
         Rawlins,
@@ -55,6 +60,15 @@ public class GameStateManager : MonoBehaviour
             if (map != null)
                 map.RevealMarker("Rawlins");
         }
+    }
+
+    public ProgressSnapshot CaptureProgress() => new ProgressSnapshot { Act = CurrentAct, Survival = SurvivalDrainStarted, Power = Act2PowerRestored, Captain = CaptainAlive, Ambush = AmbushCleared, Door = DoorPowered, Radio = RadioBatteryFound, Signal = SignalSent, Storage = WeaponStorageUnlocked, Crossbow = CrossbowObtained, Lighter = LighterObtained, Act1 = Act1Done, Act2 = Act2Done, Act3 = Act3Done, Battery = PowerBatteryState, BatteryDrop = PowerBatteryDropPosition, Gear = new List<string>(_gear).ToArray() };
+
+    public void RestoreProgress(ProgressSnapshot value)
+    {
+        if (value == null) return;
+        CurrentAct = value.Act; SurvivalDrainStarted = value.Survival; Act2PowerRestored = value.Power; CaptainAlive = value.Captain; AmbushCleared = value.Ambush; DoorPowered = value.Door; RadioBatteryFound = value.Radio; SignalSent = value.Signal; WeaponStorageUnlocked = value.Storage; CrossbowObtained = value.Crossbow; LighterObtained = value.Lighter; Act1Done = value.Act1; Act2Done = value.Act2; Act3Done = value.Act3; PowerBatteryState = value.Battery; PowerBatteryDropPosition = value.BatteryDrop;
+        _gear.Clear(); if (value.Gear != null) for (int i = 0; i < value.Gear.Length; i++) _gear.Add(value.Gear[i]);
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]

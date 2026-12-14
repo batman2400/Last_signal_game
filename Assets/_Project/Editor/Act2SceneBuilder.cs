@@ -14,6 +14,13 @@ using UnityEngine.UI;
 
 public static class Act2SceneBuilder
 {
+    const float HudBarWidth = 320f;
+    const float HudBarHeight = 32f;
+    const float HudLeft = 24f;
+    const float HudTop = 24f;
+    const float HudRowGap = 44f;
+    const float HudLabelWidth = 150f;
+    const float HudObjectiveTop = 126f;
     const string IslandAct1ScenePath = "Assets/_Project/Scenes/Island_Act1.unity";
     const string VolumePath = "Assets/_Project/Settings/Act2VolumeProfile.asset";
     const string ParticleMatPath = "Assets/_Project/Materials/Act2/Spark.mat";
@@ -26,7 +33,7 @@ public static class Act2SceneBuilder
     public const float FogEndDistanceMeters = 2000f;
 
     static readonly Vector2 BlockedRoad = new Vector2(720f, 780f);
-    // Keep the tank on the blocked road and 30 m from Range Post 2.
+    // Keep the tank decoration on the blocked road, clear of Range Post 2.
     static readonly Vector2 TankPosition = new Vector2(736f, 780f);
     // 14 m west of the road marker: within the terrain pad blend and farther from the eastern river.
     static readonly Vector2 RangePost2Position = new Vector2(706f, 780f);
@@ -75,7 +82,6 @@ public static class Act2SceneBuilder
         public MapUI MapUi;
         public CompassHUD Compass;
         public Transform Zones;
-        public Transform Tank;
         public Transform RangePost2;
         public Transform Crate;
         public Transform Bridge;
@@ -138,6 +144,7 @@ public static class Act2SceneBuilder
             CreatePlayer(ctx);
             ConfigureIslandCameraClip(ctx.PlayerRoot, CameraFarClipMeters);
             CreateUi(ctx);
+            ConfigureHudBars(ctx, ctx.ObjectiveText != null ? ctx.ObjectiveText.transform.parent : null);
             CreateWeaponView(ctx);
 
             EditorUtility.DisplayProgressBar("Last Signal", "Placing Act 2 landmarks", 0.55f);
@@ -193,6 +200,34 @@ public static class Act2SceneBuilder
         ProbePostCapsule(post2Go.transform, controller, terrain, "outside", new Vector3(0f, 0f, -3.5f));
         ProbePostCapsule(post2Go.transform, controller, terrain, "door", new Vector3(0f, 0f, -1.8f));
         ProbePostCapsule(post2Go.transform, controller, terrain, "inside", new Vector3(0f, 0f, 0f));
+    }
+
+    [MenuItem("LastSignal/Act 2 Audit")]
+    public static void AuditAct2()
+    {
+        Act2IslandFlowManager flow = UnityEngine.Object.FindAnyObjectByType<Act2IslandFlowManager>(FindObjectsInactive.Include);
+        MapUI map = UnityEngine.Object.FindAnyObjectByType<MapUI>(FindObjectsInactive.Include);
+        PlayerVitals vitals = UnityEngine.Object.FindAnyObjectByType<PlayerVitals>(FindObjectsInactive.Include);
+        Transform post = flow != null ? flow.Post2TargetForAudit : GameObject.Find("IslandActs/Act2/_Zones/Zone_RangePost2")?.transform;
+        Transform tank = GameObject.Find("IslandActs/Act2/ZoneGroup_RangePost2/Tank")?.transform;
+        Transform beamTarget = ObjectiveBeam.CurrentTargetForAudit;
+        Transform markerTarget = null;
+        bool markerKnown = false, markerHidden = true;
+        bool hasPostMarker = map != null && map.TryGetMarkerForAudit("Range Post 2", out markerTarget, out markerKnown, out markerHidden);
+        bool blockedRoadPointsAtTank = tank != null && map != null && map.TryGetMarkerForAudit("Blocked Road", out Transform blockedRoadTarget, out _, out _) && blockedRoadTarget == tank;
+        bool tankMapMarker = map != null && map.TryGetMarkerForAudit("Wrecked Tank", out _, out _, out _);
+        string phase = flow != null ? flow.CurrentPhaseName : "missing";
+        bool beamAtPost = ObjectiveBeam.IsVisibleForAudit && beamTarget != null && beamTarget == post;
+        bool crateBeam = ObjectiveBeam.IsVisibleForAudit && beamTarget != null && beamTarget.name.IndexOf("Crate", StringComparison.OrdinalIgnoreCase) >= 0;
+        bool postMarkerCorrect = hasPostMarker && markerTarget == post;
+        string markerState = hasPostMarker ? $"known={markerKnown} hidden={markerHidden}" : "missing";
+        float health = vitals != null ? vitals.Health : -1f;
+        float stamina = vitals != null ? vitals.Stamina : -1f;
+        float healthFill = vitals != null ? vitals.HealthFillAmount : -1f;
+        float staminaFill = vitals != null ? vitals.StaminaFillAmount : -1f;
+        bool tankObjective = tank != null && (beamTarget == tank || (map != null && map.CurrentObjectiveTargetForAudit == tank));
+        bool halfVitals = vitals != null && Mathf.Abs(healthFill - 0.5f) <= 0.02f && Mathf.Abs(staminaFill - 0.5f) <= 0.02f;
+        Debug.Log($"[Act2Audit] phase={phase} tankExists={(tank != null)} tankObjective={tankObjective} tankMapMarker={tankMapMarker} blockedRoadUsesTank={blockedRoadPointsAtTank} postExists={(post != null)} postPosition={(post != null ? post.position.ToString() : "missing")} postMapMarker={postMarkerCorrect} postMarkerState=({markerState}) beamAtPost={beamAtPost} crateBeam={crateBeam} mapObjectiveAtCrate={(map != null && map.CurrentObjectiveTargetForAudit != null && map.CurrentObjectiveTargetForAudit.name.IndexOf("Crate", StringComparison.OrdinalIgnoreCase) >= 0)} health={health:0.##}/100 healthFill={healthFill:0.##} stamina={stamina:0.##}/100 staminaFill={staminaFill:0.##} halfVitals={halfVitals}");
     }
 
     static void LogExternalPostOverlaps(Transform post)
@@ -400,12 +435,14 @@ public static class Act2SceneBuilder
         ctx.CompassText = Label(ctx, "CompassText", canvasGo.transform, "N  0°", new Vector2(0.5f, 1f), new Vector2(0f, -28f), new Vector2(280f, 40f), 30f, new Color(0.95f, 0.9f, 0.7f), TextAlignmentOptions.Center);
         ctx.CompassText.gameObject.SetActive(false);
 
-        var healthBg = ImageGo("HealthBar", canvasGo.transform, new Color(0.05f, 0.05f, 0.05f, 0.7f), new Vector2(0f, 1f), new Vector2(24f, -24f), new Vector2(280f, 18f));
-        ctx.HealthFill = ChildFill(healthBg, new Color(0.75f, 0.16f, 0.12f));
-        var staminaBg = ImageGo("StaminaBar", canvasGo.transform, new Color(0.05f, 0.05f, 0.05f, 0.7f), new Vector2(0f, 1f), new Vector2(24f, -48f), new Vector2(280f, 18f));
-        ctx.StaminaFill = ChildFill(staminaBg, new Color(0.85f, 0.72f, 0.2f));
+        var healthBg = ImageGo("HealthBar", canvasGo.transform, new Color(0.015f, 0.015f, 0.015f, 1f), new Vector2(0f, 1f), new Vector2(HudLeft, -HudTop), new Vector2(HudBarWidth, HudBarHeight));
+        ctx.HealthFill = ChildFill(healthBg, new Color(0.92f, 0.06f, 0.04f, 1f));
+        var staminaBg = ImageGo("StaminaBar", canvasGo.transform, new Color(0.015f, 0.015f, 0.015f, 1f), new Vector2(0f, 1f), new Vector2(HudLeft, -(HudTop + HudRowGap)), new Vector2(HudBarWidth, HudBarHeight));
+        ctx.StaminaFill = ChildFill(staminaBg, new Color(1f, 0.78f, 0.04f, 1f));
+        Label(ctx, "HealthLabel", canvasGo.transform, "HEALTH", new Vector2(0f, 1f), new Vector2(HudLeft + HudBarWidth + 12f, -HudTop), new Vector2(150f, HudBarHeight), 20f, Color.white, TextAlignmentOptions.MidlineLeft);
+        Label(ctx, "StaminaLabel", canvasGo.transform, "STAMINA", new Vector2(0f, 1f), new Vector2(HudLeft + HudBarWidth + 12f, -(HudTop + HudRowGap)), new Vector2(150f, HudBarHeight), 20f, Color.white, TextAlignmentOptions.MidlineLeft);
 
-        ctx.ObjectiveText = Label(ctx, "ObjectiveText", canvasGo.transform, "Objective: Follow the road to the wrecked tank", new Vector2(0f, 1f), new Vector2(24f, -78f), new Vector2(760f, 120f), 22f, Color.white, TextAlignmentOptions.TopLeft);
+        ctx.ObjectiveText = Label(ctx, "ObjectiveText", canvasGo.transform, "Objective: Find Range Post 2", new Vector2(0f, 1f), new Vector2(24f, -126f), new Vector2(760f, 120f), 22f, Color.white, TextAlignmentOptions.TopLeft);
         ctx.InventoryText = Label(ctx, "InventoryText", canvasGo.transform, "Inventory:\n(Empty)", new Vector2(0f, 0f), new Vector2(24f, 24f), new Vector2(420f, 220f), 20f, Color.white, TextAlignmentOptions.BottomLeft);
 
         var overlay = ImageGo("DamageVignette", canvasGo.transform, new Color(0.65f, 0.02f, 0.02f, 0f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1920f, 1080f));
@@ -443,7 +480,7 @@ public static class Act2SceneBuilder
 
         ctx.Map = Panel(ctx, "MapPanel", canvasGo.transform, new Color(0.04f, 0.05f, 0.07f, 0.92f));
         Label(ctx, "MapTitle", ctx.Map.transform, "ISLAND FIELD MAP", new Vector2(0.5f, 1f), new Vector2(0f, -36f), new Vector2(800f, 40f), 32f, new Color(0.85f, 0.9f, 0.95f), TextAlignmentOptions.Center);
-        var area = ImageGo("MapArea", ctx.Map.transform, new Color(0.1f, 0.12f, 0.14f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -10f), new Vector2(760f, 760f));
+        var area = ImageGo("MapArea", ctx.Map.transform, new Color(0.1f, 0.12f, 0.14f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -10f), new Vector2(MapUI.LargeMapSizePixels, MapUI.LargeMapSizePixels));
         ctx.MapArea = area.GetComponent<RectTransform>();
         ctx.Map.SetActive(false);
     }
@@ -482,6 +519,51 @@ public static class Act2SceneBuilder
         if (ctx.Vignette == null) ctx.Vignette = UnityEngine.Object.FindAnyObjectByType<DamageVignette>();
 
         Act1SceneBuilder.EnsureEditorEventSystem();
+    }
+
+    static void ConfigureHudBars(Ctx ctx, Transform canvas)
+    {
+        ConfigureHudBar(ctx.HealthFill, "HEALTH", canvas, new Vector2(HudLeft, -HudTop), new Color(0.92f, 0.06f, 0.04f, 1f));
+        ConfigureHudBar(ctx.StaminaFill, "STAMINA", canvas, new Vector2(HudLeft, -(HudTop + HudRowGap)), new Color(1f, 0.78f, 0.04f, 1f));
+        if (ctx.ObjectiveText != null)
+            ctx.ObjectiveText.rectTransform.anchoredPosition = new Vector2(HudLeft, -HudObjectiveTop);
+        if (ctx.MapArea != null)
+            ctx.MapArea.sizeDelta = new Vector2(MapUI.LargeMapSizePixels, MapUI.LargeMapSizePixels);
+    }
+
+    static void ConfigureHudBar(Image fill, string labelText, Transform canvas, Vector2 position, Color fillColor)
+    {
+        if (fill == null || canvas == null) return;
+        RectTransform backgroundRect = fill.transform.parent.GetComponent<RectTransform>();
+        if (backgroundRect != null)
+        {
+            backgroundRect.anchorMin = backgroundRect.anchorMax = backgroundRect.pivot = new Vector2(0f, 1f);
+            backgroundRect.anchoredPosition = position;
+            backgroundRect.sizeDelta = new Vector2(HudBarWidth, HudBarHeight);
+        }
+        Image background = backgroundRect != null ? backgroundRect.GetComponent<Image>() : null;
+        if (background != null) background.color = new Color(0.015f, 0.015f, 0.015f, 1f);
+        fill.color = fillColor;
+        RectTransform fillRect = fill.rectTransform;
+        fillRect.anchorMin = Vector2.zero;
+        fillRect.anchorMax = Vector2.one;
+        fillRect.offsetMin = new Vector2(2f, 2f);
+        fillRect.offsetMax = new Vector2(-2f, -2f);
+        fill.type = Image.Type.Filled;
+        fill.fillMethod = Image.FillMethod.Horizontal;
+
+        TMP_Text label = FindUi<TMP_Text>(canvas, labelText == "HEALTH" ? "HealthLabel" : "StaminaLabel");
+        if (label == null)
+            label = Label(new Ctx { Font = FindFont() }, labelText == "HEALTH" ? "HealthLabel" : "StaminaLabel", canvas,
+                labelText, new Vector2(0f, 1f), Vector2.zero, Vector2.zero, 20f, Color.white, TextAlignmentOptions.MidlineLeft);
+        label.text = labelText;
+        label.fontSize = 20f;
+        label.color = Color.white;
+        label.fontStyle = FontStyles.Bold;
+        RectTransform labelRect = label.rectTransform;
+        labelRect.anchorMin = labelRect.anchorMax = labelRect.pivot = new Vector2(0f, 1f);
+        labelRect.anchoredPosition = new Vector2(HudLeft + HudBarWidth + 12f, position.y);
+        labelRect.sizeDelta = new Vector2(HudLabelWidth, HudBarHeight);
     }
 
     static void EnsureAimReticle(Ctx ctx, Transform canvas)
@@ -568,19 +650,18 @@ public static class Act2SceneBuilder
         ctx.Zones = new GameObject("_Zones").transform;
         ctx.Zones.SetParent(ctx.World, true);
 
-        ctx.TankMark = Zone(ctx, "Zone_Tank", TankPosition);
         ctx.Post2Mark = Zone(ctx, "Zone_RangePost2", RangePost2Position);
 
         var zoneAct2 = new GameObject("ZoneGroup_RangePost2");
         zoneAct2.transform.SetParent(ctx.World, true);
 
-        ctx.Tank = CreateTank(ctx, TankPosition, zoneAct2.transform);
+        CreateTank(ctx, TankPosition, zoneAct2.transform);
         ctx.RangePost2 = CreateRangePost2(ctx, RangePost2Position, zoneAct2.transform);
         CreatePathMarkers(ctx, BlockedRoad, RangePost2Position);
         ctx.Crate = CreateCrate(ctx, ctx.RangePost2);
         ctx.Bridge = CreateBridge(ctx);
 
-        CreateZoneActivator(ctx, ctx.TankMark, ctx.Tank, ctx.RangePost2);
+        CreateZoneActivator(ctx, ctx.RangePost2);
     }
 
     static Transform CreateBridge(Ctx ctx)
@@ -751,7 +832,7 @@ public static class Act2SceneBuilder
         return go.transform;
     }
 
-    static void CreateZoneActivator(Ctx ctx, Transform tankMark, Transform tank, Transform rangePost)
+    static void CreateZoneActivator(Ctx ctx, Transform rangePost)
     {
         var go = new GameObject("ZoneActivator");
         go.transform.SetParent(ctx.World, true);
@@ -759,7 +840,7 @@ public static class Act2SceneBuilder
         var so = new SerializedObject(activator);
         so.FindProperty("checkInterval").floatValue = 0.5f;
         var zones = so.FindProperty("zones");
-        zones.arraySize = 2;
+        zones.arraySize = 1;
 
         void SetZone(int index, string name, Transform center, GameObject target, ZoneActivator.ZoneMode mode, float activate, float deactivate)
         {
@@ -773,8 +854,7 @@ public static class Act2SceneBuilder
             z.FindPropertyRelative("deactivateRadius").floatValue = deactivate;
         }
 
-        SetZone(0, "Tank", tankMark, tank.gameObject, ZoneActivator.ZoneMode.StoryLocked, ZoneActivate, ZoneDeactivate);
-        SetZone(1, "RangePost2", ctx.Post2Mark, rangePost.gameObject, ZoneActivator.ZoneMode.StoryLocked, ZoneActivate, ZoneDeactivate);
+        SetZone(0, "RangePost2", ctx.Post2Mark, rangePost.gameObject, ZoneActivator.ZoneMode.StoryLocked, ZoneActivate, ZoneDeactivate);
         so.ApplyModifiedPropertiesWithoutUndo();
     }
 
@@ -793,9 +873,7 @@ public static class Act2SceneBuilder
         SetObject(ctx.Flow, "inventory", ctx.Inventory);
         SetObject(ctx.Flow, "vitals", ctx.Vitals);
         SetObject(ctx.Flow, "inputs", ctx.Inputs);
-        SetObject(ctx.Flow, "tankTarget", ctx.TankMark);
         SetObject(ctx.Flow, "post2Target", ctx.Post2Mark);
-        SetObject(ctx.Flow, "crateTarget", ctx.Crate);
         SetObject(ctx.Flow, "pausePanel", ctx.Pause);
         SetObject(ctx.Flow, "deathPanel", ctx.Death);
         SetObject(ctx.Flow, "completePanel", ctx.Complete);
@@ -823,7 +901,7 @@ public static class Act2SceneBuilder
         Transform[] targets =
         {
             FindSceneMarker("CrashStart"), FindSceneMarker("RangePost1"),
-            ctx.TankMark, ctx.Post2Mark,
+            FindSceneMarker("BlockedRoad"), ctx.Post2Mark,
             FindSceneMarker("BearClearing"), FindSceneMarker("CaveEntrance"),
             FindSceneMarker("UniversityAnchor"), FindSceneMarker("Valley_ArmyCamp"),
             FindSceneMarker("WeaponCenter"), ctx.BridgeMarker

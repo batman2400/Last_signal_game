@@ -5,17 +5,18 @@ using UnityEngine.UI;
 public static class ObjectiveBeam
 {
     // Objectives within this distance use the beam; farther objectives use the screen-edge arrow.
-    // Lower this distance if the longer-range beam becomes expensive on target hardware.
-    public const float NearDistanceMeters = 2500f;
-    // The cylinder diameter is twice this radius: 0.75 m keeps the beam 1.5 m wide.
-    // Lower the radius to reduce fill cost if frame rate drops.
-    public const float BeamRadiusMeters = 0.75f;
-    // A 1000 m beam helps it clear ridges and trees; lower this if needed for performance.
-    public const float BeamHeightMeters = 1000f;
+    public const float NearDistanceMeters = 600f;
+    // Narrow marker column: the cylinder diameter is twice this radius (1.2 m wide).
+    public const float BeamRadiusMeters = 0.6f;
+    // A tall beam clears ridges, trees and the fog band without becoming a wall of colour.
+    public const float BeamHeightMeters = 1500f;
     public const float ArrowSizePixels = 64f;
     public const float ArrowEdgeInsetPixels = 72f;
-    public static readonly Color ObjectiveBeamColor = new Color(1f, 0.78f, 0.12f, 0.38f);
-    public static readonly Color ObjectiveArrowColor = new Color(1f, 0.78f, 0.12f, 1f);
+    // High alpha keeps the objective colour sharp instead of a washed-out haze.
+    public static readonly Color ObjectiveBeamColor = new Color(1f, 0.8f, 0.05f, 0.9f);
+    public static readonly Color ObjectiveArrowColor = new Color(1f, 0.8f, 0.05f, 1f);
+    public static readonly Color DangerBeamColor = new Color(1f, 0.12f, 0.06f, 0.9f);
+    public static readonly Color DangerArrowColor = new Color(1f, 0.12f, 0.06f, 1f);
 
     private static GameObject _beamObject;
     private static Material _material;
@@ -39,12 +40,16 @@ public static class ObjectiveBeam
             Color color = tint ?? ObjectiveBeamColor;
             if (_material.HasProperty("_BaseColor")) _material.SetColor("_BaseColor", color);
             if (_material.HasProperty("_Color")) _material.SetColor("_Color", color);
-            if (_material.HasProperty("_EmissionColor")) _material.SetColor("_EmissionColor", color * 1.8f);
+            if (_material.HasProperty("_EmissionColor"))
+            {
+                // A small emission lift keeps the hue saturated; a large value clips to white.
+                _material.SetColor("_EmissionColor", new Color(color.r * 0.35f, color.g * 0.35f, color.b * 0.35f, 1f));
+            }
         }
 
         EnsureIndicator();
         if (_indicator != null)
-            _indicator.SetTarget(target, string.IsNullOrEmpty(label) ? target.name : label, _beamObject);
+            _indicator.SetTarget(target, string.IsNullOrEmpty(label) ? target.name : label, _beamObject, tint ?? ObjectiveBeamColor);
     }
 
     public static void Clear()
@@ -88,7 +93,7 @@ public static class ObjectiveBeam
             if (_material.HasProperty("_EmissionColor"))
             {
                 _material.EnableKeyword("_EMISSION");
-                _material.SetColor("_EmissionColor", color * 1.8f);
+                _material.SetColor("_EmissionColor", new Color(color.r * 0.35f, color.g * 0.35f, color.b * 0.35f, 1f));
             }
             if (_material.HasProperty("_Surface")) _material.SetFloat("_Surface", 1f);
             if (_material.HasProperty("_Blend")) _material.SetFloat("_Blend", 0f);

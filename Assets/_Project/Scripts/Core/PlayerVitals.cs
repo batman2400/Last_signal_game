@@ -138,6 +138,10 @@ public class PlayerVitals : MonoBehaviour
         {
             case "Bandages":
                 return TryConsume("Bandages", 25f, 0f);
+            case "Bandage":
+                return TryConsume("Bandage", 25f, 0f);
+            case "Medkit":
+                return TryConsume("Medkit", 60f, 0f);
             case "Painkillers":
                 return TryConsume("Painkillers", 35f, 0f);
             case "Water Bottle":

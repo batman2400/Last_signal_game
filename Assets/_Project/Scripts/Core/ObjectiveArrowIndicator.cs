@@ -30,14 +30,22 @@ public sealed class ObjectiveArrowIndicator : MonoBehaviour
         gameObject.SetActive(false);
     }
 
-    public void SetTarget(Transform target, string label, GameObject beam)
+    public void SetTarget(Transform target, string label, GameObject beam, Color? tint = null)
     {
         _target = target;
         _beam = beam;
         if (_camera == null)
             _camera = Camera.main;
+        Color color = tint ?? ObjectiveBeam.ObjectiveArrowColor;
+        color.a = 1f;
+        if (_arrowText != null)
+            _arrowText.color = color;
         if (_titleText != null)
             _titleText.text = label ?? string.Empty;
+        if (_titleText != null)
+            _titleText.color = color;
+        if (_distanceText != null)
+            _distanceText.color = color;
         _nextRefreshTime = 0f;
         RefreshIndicator();
     }

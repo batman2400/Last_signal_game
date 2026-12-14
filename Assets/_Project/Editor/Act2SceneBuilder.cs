@@ -1047,7 +1047,7 @@ public static class Act2SceneBuilder
 
     static GameObject CreateBoltBundlePickup(Ctx ctx, Transform parent, Vector3 world)
     {
-        return CreatePrimitiveVisualPickup(ctx, parent, "Crossbow Bolts", world, "Arrows", new Vector3(0.2f, 0.18f, 0.55f), visual =>
+        return CreatePrimitiveVisualPickup(ctx, parent, "Crossbow Bolts", world, "Crossbow Bolts", new Vector3(0.2f, 0.18f, 0.55f), visual =>
         {
             for (int i = -1; i <= 1; i++)
             {

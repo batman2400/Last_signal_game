@@ -181,7 +181,7 @@ public static class Act3IslandSceneBuilder
         {
             GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(model); instance.name = "BonfireModel"; instance.transform.SetParent(fire, false);
             foreach (Collider col in instance.GetComponentsInChildren<Collider>(true)) UnityEngine.Object.DestroyImmediate(col);
-            foreach (Light light in instance.GetComponentsInChildren<Light>(true)) { light.shadows = LightShadows.None; light.enabled = false; }
+            foreach (Light modelLight in instance.GetComponentsInChildren<Light>(true)) { modelLight.shadows = LightShadows.None; modelLight.enabled = false; }
         }
         else
         {

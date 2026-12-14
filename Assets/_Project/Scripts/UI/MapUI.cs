@@ -559,8 +559,10 @@ public class MapUI : MonoBehaviour
         Vector2 playerLocal = new Vector2((nx - 0.5f) * size.x, (nz - 0.5f) * size.y);
         // Keep the whole marker inside the masked viewport even when the player is at the world edge.
         float markerMargin = CornerPlayerShadowPixels * 0.5f + 2f;
-        playerLocal.x = Mathf.Clamp(playerLocal.x, -size.x * 0.5f + markerMargin, size.x * 0.5f - markerMargin);
-        playerLocal.y = Mathf.Clamp(playerLocal.y, -size.y * 0.5f + markerMargin, size.y * 0.5f - markerMargin);
+        float halfWidth = Mathf.Max(0f, size.x * 0.5f - markerMargin);
+        float halfHeight = Mathf.Max(0f, size.y * 0.5f - markerMargin);
+        playerLocal.x = Mathf.Clamp(playerLocal.x, -halfWidth, halfWidth);
+        playerLocal.y = Mathf.Clamp(playerLocal.y, -halfHeight, halfHeight);
         _cornerPlayerDot.anchoredPosition = playerLocal;
 
         bool hasObjective = _objectiveIsSet;

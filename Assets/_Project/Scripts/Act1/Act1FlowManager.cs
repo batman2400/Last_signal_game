@@ -290,7 +290,7 @@ public class Act1FlowManager : MonoBehaviour
             return;
 
         _phase = Phase.Done;
-        _gameplayHint?.Show("Next: pass the wrecked tank and get the Crossbow, Crossbow Bolts and Lighter at Range Post 2.");
+        _gameplayHint?.Show("Next: Find Range Post 2 and take the Crossbow, Crossbow Bolts and Lighter.");
         if (vitals != null)
             vitals.BeginSurvivalDrain();
         GameStateManager.Instance?.MarkSurvivalDrainStarted();
@@ -309,7 +309,7 @@ public class Act1FlowManager : MonoBehaviour
         }
 
         if (_act2MapTarget != null)
-            SetNextMapObjective(_act2MapTarget, "Blocked Road");
+            SetNextMapObjective(_act2MapTarget, "Range Post 2");
         else
         {
             if (map != null)
@@ -332,7 +332,6 @@ public class Act1FlowManager : MonoBehaviour
         {
             if (activators[i] == null)
                 continue;
-            activators[i].SetStoryUnlocked("Tank", true);
             activators[i].SetStoryUnlocked("RangePost2", true);
         }
     }

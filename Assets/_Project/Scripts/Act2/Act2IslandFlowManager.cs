@@ -13,9 +13,8 @@ public class Act2IslandFlowManager : MonoBehaviour
 {
     private enum Act2Phase
     {
-        Road,
-        Post2,
-        GetWeapon,
+        GoToPost2,
+        GetItems,
         Done
     }
 
@@ -25,9 +24,7 @@ public class Act2IslandFlowManager : MonoBehaviour
     [SerializeField] private SimpleInventory inventory;
     [SerializeField] private PlayerVitals vitals;
     [SerializeField] private StarterAssetsInputs inputs;
-    [SerializeField] private Transform tankTarget;
     [SerializeField] private Transform post2Target;
-    [SerializeField] private Transform crateTarget;
     [SerializeField] private GameObject pausePanel;
     [SerializeField] private GameObject deathPanel;
     [SerializeField] private GameObject completePanel;
@@ -51,6 +48,7 @@ public class Act2IslandFlowManager : MonoBehaviour
     private bool _ending;
     private bool _started;
     private Act2Phase _phase;
+    private float _nextProximityCheck;
     private Transform _playerTransform;
     private GameplayHint _gameplayHint;
     private readonly object _pauseKey = new object();
@@ -60,6 +58,8 @@ public class Act2IslandFlowManager : MonoBehaviour
 
     public bool IsStarted => _started;
     public string CurrentPhaseName => _started ? _phase.ToString() : "WaitingForAct1";
+    public Transform ObjectiveTargetForAudit => _phase == Act2Phase.GoToPost2 ? post2Target : null;
+    public Transform Post2TargetForAudit => post2Target;
 
     private void Awake()
     {
@@ -118,7 +118,7 @@ public class Act2IslandFlowManager : MonoBehaviour
         if (map != null) map.EnableMap();
         if (compass != null) compass.EnableCompass();
 
-        SetPhase(Act2Phase.Road);
+        SetPhase(Act2Phase.GoToPost2);
     }
 
     private static void UnlockAct2Zones()
@@ -127,7 +127,6 @@ public class Act2IslandFlowManager : MonoBehaviour
         for (int i = 0; i < activators.Length; i++)
         {
             if (activators[i] == null) continue;
-            activators[i].SetStoryUnlocked("Tank", true);
             activators[i].SetStoryUnlocked("RangePost2", true);
         }
     }
@@ -164,24 +163,19 @@ public class Act2IslandFlowManager : MonoBehaviour
         UpdatePhaseProximity();
     }
 
-    // The tank and post are 30 m apart, so these phase radii cannot overlap.
-    private const float TankReachDistanceMeters = 18f;
-    private const float Post2ReachDistanceMeters = 8f;
+    private const float Post2ReachDistanceMeters = 6f;
 
     private void UpdatePhaseProximity()
     {
+        if (Time.unscaledTime < _nextProximityCheck) return;
+        _nextProximityCheck = Time.unscaledTime + 0.1f;
         Transform player = ResolvePlayerTransform();
         if (player == null)
             return;
 
-        if (_phase == Act2Phase.Road && tankTarget != null && HorizontalDistance(player.position, tankTarget.position) <= TankReachDistanceMeters)
+        if (_phase == Act2Phase.GoToPost2 && post2Target != null && HorizontalDistance(player.position, post2Target.position) <= Post2ReachDistanceMeters)
         {
-            SetPhase(Act2Phase.Post2);
-        }
-        else if (_phase == Act2Phase.Post2 && post2Target != null && HorizontalDistance(player.position, post2Target.position) <= Post2ReachDistanceMeters)
-        {
-            if (map != null) map.RevealMarker("Range Post 2");
-            SetPhase(Act2Phase.GetWeapon);
+            SetPhase(Act2Phase.GetItems);
         }
     }
 
@@ -209,31 +203,27 @@ public class Act2IslandFlowManager : MonoBehaviour
     private void SetPhase(Act2Phase phase)
     {
         _phase = phase;
-        GameStateManager state = GameStateManager.Instance;
         ObjectiveBeam.Clear();
 
         switch (phase)
         {
-            case Act2Phase.Road:
-                _gameplayHint?.Show("Next: pass the wrecked tank and find Range Post 2 for the Crossbow, Crossbow Bolts and Lighter.");
+            case Act2Phase.GoToPost2:
+                _gameplayHint?.Show("Find Range Post 2.");
                 if (objectives != null)
-                    objectives.SetAll("Objective: Follow the road to the wrecked tank", "Status: Map read; survival drain started", "Then reach Range Post 2 for the Crossbow, Bolts and Lighter");
-                if (map != null && tankTarget != null) map.SetMapObjective(tankTarget, "Wrecked Tank");
-                ObjectiveBeam.Show(tankTarget, label: "Wrecked Tank");
-                break;
-            case Act2Phase.Post2:
-                _gameplayHint?.Show("The road is blocked. Range Post 2 has the Crossbow, Crossbow Bolts and Lighter.");
-                if (objectives != null)
-                    objectives.SetAll("Objective: Reach Range Post 2", "Status: Tank reached", "Get the Crossbow, Bolts and Lighter at Range Post 2");
-                if (map != null && post2Target != null) map.SetMapObjective(post2Target, "Range Post 2");
+                    objectives.SetAll("Objective: Find Range Post 2", "Status: Map read; survival drain started", "The Crossbow, Bolts and Lighter are at the post");
+                if (map != null && post2Target != null)
+                {
+                    map.RevealMarker("Range Post 2");
+                    map.SetMapObjective(post2Target, "Range Post 2");
+                }
                 ObjectiveBeam.Show(post2Target, label: "Range Post 2");
                 break;
-            case Act2Phase.GetWeapon:
-                _gameplayHint?.Show("Press E to open the crate. Take the Crossbow, Crossbow Bolts and Lighter.");
+            case Act2Phase.GetItems:
+                _gameplayHint?.Show("Open the crate (E) and take the Crossbow, Bolts and Lighter.");
                 if (objectives != null)
-                    objectives.SetAll("Objective: Take the Crossbow, Bolts and Lighter", "Status: Range Post 2 reached", "E - Open crate; E - Take Crossbow, Crossbow Bolts and Lighter");
-                if (map != null && crateTarget != null) map.SetMapObjective(crateTarget, "Supply Crate");
-                ObjectiveBeam.Show(crateTarget, label: "Supply Crate");
+                    objectives.SetAll("Objective: Get the supplies", "Status: Range Post 2 reached", "Crossbow, Crossbow Bolts and Lighter");
+                if (map != null) map.ClearMapObjective();
+                ObjectiveBeam.Clear();
                 break;
             case Act2Phase.Done:
                 CompleteAct();
@@ -259,7 +249,7 @@ public class Act2IslandFlowManager : MonoBehaviour
         bool hasCrossbow = inventory.GetCount("Crossbow") > 0;
         bool hasBolts = inventory.GetCount("Crossbow Bolts") > 0;
         bool hasLighter = inventory.GetCount("Lighter") > 0;
-        if (_phase == Act2Phase.GetWeapon && hasCrossbow && hasBolts && hasLighter)
+        if (_phase == Act2Phase.GetItems && hasCrossbow && hasBolts && hasLighter)
         {
             GameStateManager state = GameStateManager.Instance;
             if (state != null)

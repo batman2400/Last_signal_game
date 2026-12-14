@@ -27,6 +27,7 @@ public class PlayerVitals : MonoBehaviour
     public float Health { get; private set; } = 100f;
     public float HealthFillAmount => healthFill != null ? healthFill.fillAmount : Mathf.Clamp01(Health / MaxHealth);
     public float Stamina { get; private set; } = 100f;
+    public float StaminaFillAmount => staminaFill != null ? staminaFill.fillAmount : Mathf.Clamp01(Stamina / MaxStamina);
     public float Armor { get; private set; }
     public bool DrainActive { get; private set; }
 

@@ -17,6 +17,21 @@
 - On reaching Range Post 2 within 6 m, clear the beam and map objective. The post remains a known point-of-interest marker; the crate gets no beam or map objective.
 - Preserve the fall's existing 50% health and stamina values.
 
+## Implemented changes
+
+- HUD bars are 320 x 32 px with opaque near-black backgrounds, red health fill, yellow stamina fill, and bold labels. Both Act 1 and Act 2 builders set these values, including when Act 2 adopts an existing Canvas. `PlayerVitals.RefreshBars` remains the single fill update method. `Act1FlowManager.HandleLanded` continues to set both values to 50%; Act 2 Audit logs their values and whether both fills are at 50%.
+- The large map viewport is 950 x 950 px (from 760 x 760, a 25% increase). Corner-map player dot/white outline/shadow sizes are 33/45/57 px (from 22/30/38); large-map player symbol is 120 x 141 px (from 80 x 94). Both map render paths keep the player marker on top.
+- Act 2 now starts at `GoToPost2`, shows a yellow beam and map objective at the Range Post 2 marker `(706, 780)`, and reveals that marker. At 6 m it enters `GetItems`, clears the beam and map objective, and shows only `Open the crate (E) and take the Crossbow, Bolts and Lighter.` Completion still requires all three existing inventory item names.
+- The tank remains a visible prop. Its dedicated story-locked zone/target was removed; only the Range Post 2 zone is unlocked. The `Blocked Road` marker now points to the actual Blocked Road location. Act 1 hand-off text directs the player to Range Post 2.
+- Added `LastSignal/Act 2 Audit`: it reports phase, tank objective/marker wiring, Blocked Road marker target, Range Post 2 marker and beam, crate beam/map objective, and health/stamina values/fills.
+
+## Unity steps
+
+1. Pull `origin/rebuild/main-line`, create/use `feat/polish-combat-respawn`, then open the project in Unity.
+2. Run `LastSignal/Build Act 1 on Island`. This builder saves Act 1 and chains the Act 2 and Act 3 island builders.
+3. Enter Play Mode. After the tree fall, verify both bars are half full and red/yellow over black. Read the map to hand off into Act 2, then run `LastSignal/Act 2 Audit`; expect `phase=GoToPost2`, a Range Post 2 marker and beam, and no tank marker/objective.
+4. Walk within 6 m of Range Post 2 and run the audit again; expect `phase=GetItems`, no active beam, no crate map objective, and the exact crate hint. Take the Crossbow, Crossbow Bolts, and Lighter and verify Act 2 completes.
+
 ## Verification status
 
-- Source inspection completed before edits. Unity Editor execution and visual confirmation require the Unity PC; results will be listed after implementation.
+- Unity Editor compilation and menu execution were not available in this workspace. Bar colors/size, 50% visual fill after the fall, map sizing/marker layering, and the in-game objective transitions still need the listed Unity runs.

@@ -83,7 +83,6 @@ public static class Act3SceneBuilder
         public Transform Zones;
     }
 
-    [MenuItem("Last Signal/Build Act 3 Ambush Scene")]
     public static void Build()
     {
         if (EditorApplication.isPlaying)

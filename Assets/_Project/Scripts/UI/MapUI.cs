@@ -399,7 +399,7 @@ public class MapUI : MonoBehaviour
         RunBuildStep("Serialized markers", RegisterSerializedMarkers);
         RunBuildStep("Act 5 marker reveal", () =>
         {
-            if (GameStateManager.Instance != null && GameStateManager.Instance.CurrentAct >= 5)
+            if (GameStateManager.Instance != null && GameStateManager.Instance.Act4Done)
                 RevealMarker("Rawlins");
         });
         _zoom = GetDefaultZoom();

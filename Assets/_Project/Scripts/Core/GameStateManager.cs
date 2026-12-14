@@ -44,11 +44,12 @@ public class GameStateManager : MonoBehaviour
     public bool Act1Done { get; private set; }
     public bool Act2Done { get; private set; }
     public bool Act3Done { get; private set; }
+    public bool Act4Done { get; private set; }
 
     public void EnterAct(int act)
     {
         CurrentAct = Mathf.Clamp(act, 1, 8);
-        if (CurrentAct >= 5)
+        if (Act4Done)
         {
             var map = FindAnyObjectByType<MapUI>();
             if (map != null)
@@ -137,6 +138,7 @@ public class GameStateManager : MonoBehaviour
     public void MarkAct1Done() => Act1Done = true;
     public void MarkAct2Done() => Act2Done = true;
     public void MarkAct3Done() => Act3Done = true;
+    public void MarkAct4Done() => Act4Done = true;
     public void UnlockWeaponStorage() => WeaponStorageUnlocked = true;
 
     public void ApplyGearTo(SimpleInventory inventory)
@@ -172,6 +174,7 @@ public class GameStateManager : MonoBehaviour
         Act1Done = false;
         Act2Done = false;
         Act3Done = false;
+        Act4Done = false;
         CurrentAct = 0;
     }
 

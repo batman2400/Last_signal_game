@@ -210,6 +210,7 @@ public sealed class Act3IslandFlowManager : MonoBehaviour
                 break;
             case Phase.CollectMeat:
                 // Keep the cave hidden until the dropped meat has actually been collected.
+                map?.ClearMapObjective();
                 _hint?.Show("Boar down. Press E to take the Raw Meat.");
                 break;
             case Phase.GoToCave:

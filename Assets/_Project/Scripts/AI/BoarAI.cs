@@ -17,6 +17,8 @@ public class BoarAI : MonoBehaviour, IDamageable
     [SerializeField] public GameObject rawMeatPrefab;
     [SerializeField] private TMP_Text huntPrompt;
     [SerializeField] public SimpleSfxPlayer sfx;
+    [SerializeField] private Transform rawMeatDropPoint;
+    [SerializeField] private float aiUpdateInterval = 0.1f;
 
     public UnityEvent onBoarDead;
 
@@ -36,6 +38,9 @@ public class BoarAI : MonoBehaviour, IDamageable
     private int _waypointIndex;
     private int _boltHits;
     private float _chargeTimer;
+    private float _nextAiUpdate;
+    private float _lastAiTime;
+    private float _aiDeltaTime;
 
     public int BoltHits => _boltHits;
     public bool IsDead => _fsm.Current == _deadState;
@@ -51,11 +56,30 @@ public class BoarAI : MonoBehaviour, IDamageable
             _playerInputs = playerController.GetComponent<StarterAssetsInputs>();
             _playerController = playerController.GetComponent<CharacterController>();
         }
-        if (rawMeatPrefab != null) rawMeatPrefab.SetActive(false);
+        _lastAiTime = Time.time;
         TryEnableAgent(); _fsm.SetState(_wander);
     }
 
-    private void Update() { _fsm.Tick(); UpdatePrompt(); }
+    private void Update()
+    {
+        if (Time.timeScale <= 0f || Time.unscaledTime < _nextAiUpdate) return;
+        float elapsed = Mathf.Max(aiUpdateInterval, 0.01f);
+        _nextAiUpdate = Time.unscaledTime + elapsed;
+        float now = Time.time;
+        _aiDeltaTime = Mathf.Max(0f, now - _lastAiTime);
+        _lastAiTime = now;
+        _fsm.Tick();
+        UpdatePrompt();
+    }
+
+    public void ConfigureWaypoints(Transform[] points)
+    {
+        waypoints = points;
+        _waypointIndex = 0;
+        _hasFallbackWaypoint = false;
+    }
+
+    public void SetRawMeatDropPoint(Transform point) => rawMeatDropPoint = point;
 
     private void TryEnableAgent()
     {
@@ -72,9 +96,9 @@ public class BoarAI : MonoBehaviour, IDamageable
     private void UpdatePrompt()
     {
         if (huntPrompt == null) return;
-        bool show = !IsDead && PlayerDistance() <= huntRange && !Act3FlowManager.BlocksGameplay && !Act3FlowManager.MapIsOpen;
+        bool show = !IsDead && PlayerDistance() <= huntRange && !Act3IslandFlowManager.BlocksGameplay && !Act3IslandFlowManager.MapIsOpen;
         huntPrompt.enabled = show;
-        if (show) huntPrompt.text = "Left Click or F to shoot bolt";
+        if (show) huntPrompt.text = "Use the crossbow to shoot the boar";
     }
 
     private float PlayerDistance()
@@ -121,7 +145,7 @@ public class BoarAI : MonoBehaviour, IDamageable
 
         if (!_hasFallbackWaypoint)
         {
-            Vector2 offset = Random.insideUnitCircle * 8f;
+            Vector2 offset = Random.insideUnitCircle * 25f;
             _fallbackWaypoint = transform.position + new Vector3(offset.x, 0f, offset.y);
             _fallbackWaypoint.y = SampleHeight(_fallbackWaypoint);
             _hasFallbackWaypoint = true;
@@ -148,13 +172,13 @@ public class BoarAI : MonoBehaviour, IDamageable
         }
 
         Vector3 next = Vector3.MoveTowards(transform.position,
-            new Vector3(world.x, transform.position.y, world.z), speed * Time.deltaTime);
+            new Vector3(world.x, transform.position.y, world.z), speed * _aiDeltaTime);
         next.y = SampleHeight(next);
         Vector3 direction = next - transform.position;
         transform.position = next;
         direction.y = 0f;
         if (direction.sqrMagnitude > 0.001f)
-            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(direction), 8f * Time.deltaTime);
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(direction), 8f * _aiDeltaTime);
     }
 
     private float SampleHeight(Vector3 world)
@@ -168,7 +192,7 @@ public class BoarAI : MonoBehaviour, IDamageable
     {
         private readonly BoarAI _ai; private float _stuck;
         public WanderState(BoarAI ai) { _ai = ai; }
-        public override void Tick() { if (_ai.PlayerNoisy()) { _ai._fsm.SetState(_ai._alert); return; } Vector3 goal = _ai.CurrentWaypoint(); _ai.MoveToward(goal, _ai.wanderSpeed); Vector3 flatGoal = goal; Vector3 flatPos = _ai.transform.position; flatGoal.y = 0f; flatPos.y = 0f; if (Vector3.Distance(flatPos, flatGoal) < 1.4f) { _ai.AdvanceWaypoint(); _stuck = 0f; } else { _stuck += Time.deltaTime; if (_stuck > 8f) { _ai.AdvanceWaypoint(); _stuck = 0f; } } }
+        public override void Tick() { if (_ai.PlayerNoisy()) { _ai._fsm.SetState(_ai._alert); return; } Vector3 goal = _ai.CurrentWaypoint(); _ai.MoveToward(goal, _ai.wanderSpeed); Vector3 flatGoal = goal; Vector3 flatPos = _ai.transform.position; flatGoal.y = 0f; flatPos.y = 0f; if (Vector3.Distance(flatPos, flatGoal) < 1.4f) { _ai.AdvanceWaypoint(); _stuck = 0f; } else { _stuck += _ai._aiDeltaTime; if (_stuck > 8f) { _ai.AdvanceWaypoint(); _stuck = 0f; } } }
     }
 
     private sealed class AlertState : AIState
@@ -176,7 +200,7 @@ public class BoarAI : MonoBehaviour, IDamageable
         private readonly BoarAI _ai; private float _alertTimer;
         public AlertState(BoarAI ai) { _ai = ai; }
         public override void Enter() { _alertTimer = 0f; }
-        public override void Tick() { _alertTimer += Time.deltaTime; if (_ai._boltHits > 0 || _ai.PlayerNoisy() || _ai.PlayerDistance() <= 8f) { _ai._fsm.SetState(_ai._charge); return; } if (_alertTimer > 5f) _ai._fsm.SetState(_ai._wander); }
+        public override void Tick() { _alertTimer += _ai._aiDeltaTime; if (_ai._boltHits > 0 || _ai.PlayerNoisy() || _ai.PlayerDistance() <= 8f) { _ai._fsm.SetState(_ai._charge); return; } if (_alertTimer > 5f) _ai._fsm.SetState(_ai._wander); }
     }
 
     private sealed class ChargeState : AIState
@@ -188,11 +212,11 @@ public class BoarAI : MonoBehaviour, IDamageable
         {
             if (_ai._player == null) { _ai._fsm.SetState(_ai._wander); return; }
             Vector3 direction = (_ai._player.position - _ai.transform.position).normalized; direction.y = 0f;
-            _ai.transform.forward = Vector3.Lerp(_ai.transform.forward, direction, 6f * Time.deltaTime);
-            _chargeTimer += Time.deltaTime;
+            _ai.transform.forward = Vector3.Lerp(_ai.transform.forward, direction, 6f * _ai._aiDeltaTime);
+            _chargeTimer += _ai._aiDeltaTime;
             if (_chargeTimer >= _ai.chargeDuration || !_ai._player) { _ai._fsm.SetState(_ai._wander); return; }
             if (_ai._agent != null && _ai._agent.enabled && _ai._agent.isOnNavMesh) { _ai._agent.SetDestination(_ai._player.position); _ai._agent.speed = _ai.chargeSpeed; }
-            else { _ai.transform.position += direction * _ai.chargeSpeed * Time.deltaTime; }
+            else { _ai.transform.position += direction * _ai.chargeSpeed * _ai._aiDeltaTime; }
             if (_chargeTimer >= 0.5f && _ai.PlayerDistance() <= 2f) { var dmg = _ai._player.GetComponentInParent<IDamageable>(); if (dmg != null && !dmg.IsDead) { dmg.TakeDamage(_ai.heavyDamage, _ai.transform.position + Vector3.up * 2f, false); _ai._fsm.SetState(_ai._wander); } }
         }
     }
@@ -204,7 +228,11 @@ public class BoarAI : MonoBehaviour, IDamageable
         {
             if (_ai._agent != null) { if (_ai._agent.isOnNavMesh) _ai._agent.isStopped = true; _ai._agent.enabled = false; }
             var body = _ai.GetComponent<Collider>(); if (body != null) body.enabled = false;
-            if (_ai.rawMeatPrefab != null) { var meat = Instantiate(_ai.rawMeatPrefab, _ai.transform.position + Vector3.up * 0.5f, Quaternion.identity); meat.transform.SetParent(null, true); }
+            if (_ai.rawMeatPrefab != null)
+            {
+                Vector3 dropPosition = _ai.rawMeatDropPoint != null ? _ai.rawMeatDropPoint.position : _ai.transform.position + Vector3.up * 0.5f;
+                Instantiate(_ai.rawMeatPrefab, dropPosition, Quaternion.identity);
+            }
             if (_ai.sfx != null) _ai.sfx.PlayHunt();
             _ai.onBoarDead?.Invoke();
         }

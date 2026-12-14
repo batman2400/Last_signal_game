@@ -300,6 +300,8 @@ public static class Act1SceneBuilder
         {
             // Build Act 2 into the saved Act 1 scene so both acts share the island.
             Act2SceneBuilder.Build();
+            // Rebuild Act 3 last in the same shared island scene.
+            Act3IslandSceneBuilder.Build();
         }
     }
 

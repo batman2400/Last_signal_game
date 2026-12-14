@@ -18,6 +18,9 @@ public static class Act2SceneBuilder
     const string VolumePath = "Assets/_Project/Settings/Act2VolumeProfile.asset";
     const string ParticleMatPath = "Assets/_Project/Materials/Act2/Spark.mat";
     const string MatDir = "Assets/_Project/Materials/Act2";
+    const string CrossbowArchivePath = "Assets/_Project/Art/Act2/RangePost2/wooden-crate-low-poly-pbr/heavy-siege-crossbow-windlass-crank/source/Zyklus18_Zeile8.zip";
+    const string CrossbowModelPath = "Assets/_Project/Art/Act2/RangePost2/wooden-crate-low-poly-pbr/heavy-siege-crossbow-windlass-crank/source/Zyklus18_Zeile8.fbx";
+    const string CrossbowBaseColorPath = "Assets/_Project/Art/Act2/RangePost2/wooden-crate-low-poly-pbr/heavy-siege-crossbow-windlass-crank/textures/Zyklus18_Zeile8_basecolor.jpeg";
     // Keep island view distance configurable here to balance visibility and rendering cost.
     public const float CameraFarClipMeters = 2500f;
     // Linear fog ends before the camera far clip; the objective beam shader ignores fog.
@@ -1032,6 +1035,15 @@ public static class Act2SceneBuilder
 
     static GameObject CreateCrossbowPickup(Ctx ctx, Transform parent, Vector3 world)
     {
+        GameObject model = ArchiveModelUtility.EnsureFbx(CrossbowArchivePath, ".fbx", CrossbowModelPath);
+        if (model != null)
+        {
+            // The source model is ~2M triangles; keep the single crate copy and let the
+            // pickup trigger stay simple so it never joins physics/raycast queries.
+            return CreateFbxPickup(ctx, parent, "Crossbow", "Crossbow", world,
+                new Vector3(1.05f, 0.42f, 0.95f), model, 0.95f, 90f, RealCrossbowMaterial());
+        }
+
         return CreatePrimitiveVisualPickup(ctx, parent, "Crossbow", world, "Crossbow", new Vector3(1.05f, 0.42f, 0.95f), visual =>
         {
             Material wood = ctx.Mat["Bark"];
@@ -1043,6 +1055,57 @@ public static class Act2SceneBuilder
             AddVisualPrimitive(visual, "TriggerBlock", new Vector3(0f, -0.08f, -0.16f), Quaternion.identity, new Vector3(0.16f, 0.1f, 0.12f), metal, PrimitiveType.Cube);
             AddVisualPrimitive(visual, "Trigger", new Vector3(0f, -0.17f, -0.16f), Quaternion.identity, new Vector3(0.04f, 0.13f, 0.04f), metal, PrimitiveType.Cube);
         });
+    }
+
+    static Material RealCrossbowMaterial()
+    {
+        const string path = MatDir + "/CrossbowReal.mat";
+        Material existing = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (existing != null)
+            return existing;
+
+        Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+        if (shader == null)
+            return null;
+
+        var material = new Material(shader) { name = "CrossbowReal" };
+        Texture2D baseMap = AssetDatabase.LoadAssetAtPath<Texture2D>(CrossbowBaseColorPath);
+        if (baseMap != null)
+            material.SetTexture("_BaseMap", baseMap);
+        material.SetColor("_BaseColor", baseMap != null ? Color.white : new Color(0.4f, 0.28f, 0.15f));
+        material.SetFloat("_Metallic", 0.05f);
+        material.SetFloat("_Smoothness", 0.32f);
+        AssetDatabase.CreateAsset(material, path);
+        return material;
+    }
+
+    static GameObject CreateFbxPickup(Ctx ctx, Transform parent, string itemName, string displayName, Vector3 world,
+        Vector3 pickupSize, GameObject modelAsset, float targetLength, float yawDegrees, Material material)
+    {
+        var go = new GameObject("Item_" + SanitizeName(itemName));
+        go.transform.position = world;
+        go.transform.SetParent(parent, true);
+        Transform visual = Child(go.transform, "Model_Mesh");
+
+        GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(modelAsset);
+        instance.name = "Model";
+        instance.transform.SetParent(visual, false);
+        ArchiveModelUtility.StripColliders(instance);
+        if (material != null)
+            ArchiveModelUtility.SetMaterial(instance, material);
+        ArchiveModelUtility.FitModel(instance.transform, visual.position, targetLength, yawDegrees, 0f);
+
+        var box = go.AddComponent<BoxCollider>();
+        box.isTrigger = true;
+        box.size = pickupSize;
+        var pickup = go.AddComponent<PickupItem>();
+        var so = new SerializedObject(pickup);
+        so.FindProperty("itemName").stringValue = itemName;
+        so.FindProperty("displayName").stringValue = displayName;
+        so.FindProperty("amount").intValue = 1;
+        so.FindProperty("pickupSfx").objectReferenceValue = ctx.Sfx;
+        so.ApplyModifiedPropertiesWithoutUndo();
+        return go;
     }
 
     static GameObject CreateBoltBundlePickup(Ctx ctx, Transform parent, Vector3 world)

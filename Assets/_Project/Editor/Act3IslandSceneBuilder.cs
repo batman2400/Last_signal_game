@@ -12,6 +12,10 @@ public static class Act3IslandSceneBuilder
     private const string ScenePath = "Assets/_Project/Scenes/Island_Act1.unity";
     private const string RootPath = "Assets/_Project/Prefabs/Act3/PF_Item_RawMeat.prefab";
     private const string TexturePath = "Assets/_Project/Art/Act3/boar-realistic-3d-model-demo-free/textures/Boar_M_BC.png";
+    private const string BoarArchivePath = "Assets/_Project/Art/Act3/boar-realistic-3d-model-demo-free/source/source.zip";
+    private const string BoarModelPath = "Assets/_Project/Art/Act3/boar-realistic-3d-model-demo-free/source/BOAR_DEMO.fbx";
+    private const float BoarRootHeight = 0.7f;
+    private const float BoarModelLength = 1.95f;
     private const string BonfireModelPath = "Assets/_Project/Art/Act3/bonfire/source/bonfire_01.fbx";
     private const float ClearingX = 930f, ClearingZ = 1185f;
     private const float CaveX = 1566f, CaveZ = 1560f;
@@ -124,18 +128,37 @@ public static class Act3IslandSceneBuilder
 
     private static Transform BuildBoar(Transform parent, Vector3 position, Material brown, Material dark, Transform[] waypoints, GameObject meatPrefab)
     {
-        GameObject root = new GameObject("Boar"); root.transform.SetParent(parent, false); root.transform.position = position + Vector3.up * 0.7f;
-        root.AddComponent<CapsuleCollider>().height = 1.3f;
+        GameObject root = new GameObject("Boar"); root.transform.SetParent(parent, false); root.transform.position = position + Vector3.up * BoarRootHeight;
+        CapsuleCollider capsule = root.AddComponent<CapsuleCollider>();
+        capsule.height = 1.3f;
+        capsule.radius = 0.5f;
         NavMeshAgent agent = root.AddComponent<NavMeshAgent>(); agent.radius = 0.45f; agent.height = 1.1f; agent.speed = 1.5f; agent.updateRotation = true;
-        BoxPart(root.transform, "Body", new Vector3(0f, 0.35f, 0f), new Vector3(1.35f, 0.7f, 1.85f), brown);
-        SpherePart(root.transform, "Head", new Vector3(0f, 0.6f, 0.9f), new Vector3(0.62f, 0.55f, 0.65f), brown);
-        BoxPart(root.transform, "LegFL", new Vector3(-0.42f, -0.32f, 0.55f), new Vector3(0.18f, 0.7f, 0.2f), dark);
-        BoxPart(root.transform, "LegFR", new Vector3(0.42f, -0.32f, 0.55f), new Vector3(0.18f, 0.7f, 0.2f), dark);
-        BoxPart(root.transform, "LegBL", new Vector3(-0.42f, -0.32f, -0.55f), new Vector3(0.18f, 0.7f, 0.2f), dark);
-        BoxPart(root.transform, "LegBR", new Vector3(0.42f, -0.32f, -0.55f), new Vector3(0.18f, 0.7f, 0.2f), dark);
-        SpherePart(root.transform, "TuskL", new Vector3(-0.25f, 0.34f, 1.18f), new Vector3(0.13f, 0.24f, 0.12f), dark);
-        SpherePart(root.transform, "TuskR", new Vector3(0.25f, 0.34f, 1.18f), new Vector3(0.13f, 0.24f, 0.12f), dark);
+
+        GameObject boarModel = ArchiveModelUtility.EnsureFbx(BoarArchivePath, "BOAR_DEMO.fbx", BoarModelPath);
+        if (boarModel != null)
+        {
+            // The demo boar is already ~2.05 m long with its feet at the model origin.
+            GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(boarModel);
+            instance.name = "BoarModel";
+            instance.transform.SetParent(root.transform, false);
+            ArchiveModelUtility.StripColliders(instance);
+            ArchiveModelUtility.SetMaterial(instance, brown);
+            ArchiveModelUtility.FitModel(instance.transform, root.transform.position, BoarModelLength, 0f, BoarRootHeight);
+        }
+        else
+        {
+            BoxPart(root.transform, "Body", new Vector3(0f, 0.35f, 0f), new Vector3(1.35f, 0.7f, 1.85f), brown);
+            SpherePart(root.transform, "Head", new Vector3(0f, 0.6f, 0.9f), new Vector3(0.62f, 0.55f, 0.65f), brown);
+            BoxPart(root.transform, "LegFL", new Vector3(-0.42f, -0.32f, 0.55f), new Vector3(0.18f, 0.7f, 0.2f), dark);
+            BoxPart(root.transform, "LegFR", new Vector3(0.42f, -0.32f, 0.55f), new Vector3(0.18f, 0.7f, 0.2f), dark);
+            BoxPart(root.transform, "LegBL", new Vector3(-0.42f, -0.32f, -0.55f), new Vector3(0.18f, 0.7f, 0.2f), dark);
+            BoxPart(root.transform, "LegBR", new Vector3(0.42f, -0.32f, -0.55f), new Vector3(0.18f, 0.7f, 0.2f), dark);
+            SpherePart(root.transform, "TuskL", new Vector3(-0.25f, 0.34f, 1.18f), new Vector3(0.13f, 0.24f, 0.12f), dark);
+            SpherePart(root.transform, "TuskR", new Vector3(0.25f, 0.34f, 1.18f), new Vector3(0.13f, 0.24f, 0.12f), dark);
+        }
+
         BoarAI ai = root.AddComponent<BoarAI>(); ai.ConfigureWaypoints(waypoints); ai.rawMeatPrefab = meatPrefab;
+        Debug.Log("[Act3] Boar visual: " + (boarModel != null ? "BOAR_DEMO.fbx" : "primitive proxy"));
         return root.transform;
     }
 

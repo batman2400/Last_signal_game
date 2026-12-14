@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using StarterAssets;
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.AI;
@@ -13,6 +14,10 @@ public static class Act3IslandSceneBuilder
     private const string RootPath = "Assets/_Project/Prefabs/Act3/PF_Item_RawMeat.prefab";
     private const string TexturePath = "Assets/_Project/Art/Act3/boar-realistic-3d-model-demo-free/textures/Boar_M_BC.png";
     private const string BonfireModelPath = "Assets/_Project/Art/Act3/bonfire/source/bonfire_01.fbx";
+    private const string BoarModelPath = "Assets/_Project/Art/Act3/boar-realistic-3d-model-demo-free/model/BOAR_DEMO.fbx";
+    private const string BoarBaseColorPath = "Assets/_Project/Art/Act3/boar-realistic-3d-model-demo-free/textures/Boar_M_BC.png";
+    private const string BoarLowerTexturePath = "Assets/_Project/Art/Act3/boar-realistic-3d-model-demo-free/textures/T_Lower.png";
+    private const string BoarControllerPath = "Assets/_Project/Animations/Act3/Boar.controller";
     private const float ClearingX = 930f, ClearingZ = 1185f;
     private const float CaveX = 1566f, CaveZ = 1560f;
     private const float UniversityX = 1000f, UniversityZ = 1350f;
@@ -25,6 +30,7 @@ public static class Act3IslandSceneBuilder
         Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         Terrain terrain = UnityEngine.Object.FindAnyObjectByType<Terrain>();
         if (terrain == null) { Debug.LogError("Act 3 Island builder could not find Terrain."); return; }
+        ConfigureBoarImportSettings();
         Transform islandActs = GameObject.Find("IslandActs")?.transform;
         if (islandActs == null) islandActs = new GameObject("IslandActs").transform;
         Transform old = islandActs.Find("Act3");
@@ -50,6 +56,12 @@ public static class Act3IslandSceneBuilder
         Material iron = MaterialAsset("Act3FireIron", new Color(0.12f, 0.12f, 0.12f));
         Texture2D boarTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(TexturePath);
         if (boarTexture != null) brown.SetTexture("_BaseMap", boarTexture);
+        Texture2D boarLowerTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(BoarLowerTexturePath);
+        if (boarLowerTexture != null && brown.HasProperty("_DetailAlbedoMap"))
+        {
+            brown.SetTexture("_DetailAlbedoMap", boarLowerTexture);
+            brown.EnableKeyword("_DETAIL_MULX2");
+        }
 
         Transform[] waypoints = BuildWaypoints(content, terrain, clearing.position);
         Transform boar = BuildBoar(content, clearing.position, brown, iron, waypoints, rawMeatPrefab);
@@ -97,11 +109,9 @@ public static class Act3IslandSceneBuilder
         BonfireSpot fire = root.GetComponentInChildren<BonfireSpot>(true);
         Transform cave = root.Find("Content/CaveProxy");
         int waypoints = boar != null && boar.waypoints != null ? boar.waypoints.Length : 0;
-        float groundDelta = boar != null && Terrain.activeTerrain != null ? boar.transform.position.y - (Terrain.activeTerrain.SampleHeight(boar.transform.position) + Terrain.activeTerrain.transform.position.y) : float.NaN;
-        CapsuleCollider boarCapsule = boar != null ? boar.GetComponent<CapsuleCollider>() : null;
-        PickupItem meatPickup = boar != null && boar.rawMeatPrefab != null ? boar.rawMeatPrefab.GetComponent<PickupItem>() : null;
-        Collider meatCollider = boar != null && boar.rawMeatPrefab != null ? boar.rawMeatPrefab.GetComponent<Collider>() : null;
-        Debug.Log($"[Act3Audit] boar={(boar != null)} hits={(boar != null ? boar.BoltHits : 0)} woke={(boar != null && boar.HasWoken)} rootGroundDelta={groundDelta:F2} capsuleCenter={(boarCapsule != null ? boarCapsule.center.ToString() : "missing")} capsuleHeight={(boarCapsule != null ? boarCapsule.height : 0f):F2} attackCooldown={(boar != null ? boar.PlayerAttackCooldown : 0f):F2} waypoints={waypoints} rawMeatPrefab={(boar != null && boar.rawMeatPrefab != null)} meatPickupConfigured={(meatPickup != null && meatPickup.ItemName == "Raw Meat")} meatCollider={(meatCollider != null ? meatCollider.GetType().Name : "missing")} bonfire={(fire != null)} bonfireReferences={(fire != null && fire.HasReferences)}");
+        Transform boarRealModel = boar != null ? boar.transform.Find("BoarVisualPivot/BoarModelFacing/BOAR_DEMO_REAL") : null;
+        int boarTriangles = boarRealModel != null ? CountTriangles(boarRealModel.gameObject) : 0;
+        Debug.Log($"[Act3Audit] boar={(boar != null)} boarVisual={(boarRealModel != null ? "REAL" : "FALLBACK")} boarTriangles={boarTriangles} boltHits={(boar != null ? boar.BoltHits : 0)} boarDead={(boar != null && boar.IsDead)} waypoints={waypoints} rawMeatPrefab={(boar != null && boar.rawMeatPrefab != null)} bonfire={(fire != null)} bonfireReferences={(fire != null && fire.HasReferences)}");
         BoxCollider trigger = cave != null ? cave.Find("CaveZone")?.GetComponent<BoxCollider>() : null;
         bool openingClear = false;
         if (cave != null && trigger != null)
@@ -126,20 +136,173 @@ public static class Act3IslandSceneBuilder
 
     private static Transform BuildBoar(Transform parent, Vector3 position, Material brown, Material dark, Transform[] waypoints, GameObject meatPrefab)
     {
-        GameObject root = new GameObject("Boar"); root.transform.SetParent(parent, false); root.transform.position = position;
-        CapsuleCollider capsule = root.AddComponent<CapsuleCollider>(); capsule.height = 1.3f; capsule.radius = 0.45f; capsule.center = new Vector3(0f, 0.65f, 0f);
-        NavMeshAgent agent = root.AddComponent<NavMeshAgent>(); agent.radius = 0.45f; agent.height = 1.3f; agent.baseOffset = 0f; agent.speed = 1.5f; agent.updateRotation = true;
-        Transform visuals = new GameObject("VisualPivot").transform; visuals.SetParent(root.transform, false); visuals.localPosition = Vector3.up * 0.67f;
-        BoxPart(visuals, "Body", new Vector3(0f, 0.35f, 0f), new Vector3(1.35f, 0.7f, 1.85f), brown);
-        SpherePart(visuals, "Head", new Vector3(0f, 0.6f, 0.9f), new Vector3(0.62f, 0.55f, 0.65f), brown);
-        BoxPart(visuals, "LegFL", new Vector3(-0.42f, -0.32f, 0.55f), new Vector3(0.18f, 0.7f, 0.2f), dark);
-        BoxPart(visuals, "LegFR", new Vector3(0.42f, -0.32f, 0.55f), new Vector3(0.18f, 0.7f, 0.2f), dark);
-        BoxPart(visuals, "LegBL", new Vector3(-0.42f, -0.32f, -0.55f), new Vector3(0.18f, 0.7f, 0.2f), dark);
-        BoxPart(visuals, "LegBR", new Vector3(0.42f, -0.32f, -0.55f), new Vector3(0.18f, 0.7f, 0.2f), dark);
-        SpherePart(visuals, "TuskL", new Vector3(-0.25f, 0.34f, 1.18f), new Vector3(0.13f, 0.24f, 0.12f), dark);
-        SpherePart(visuals, "TuskR", new Vector3(0.25f, 0.34f, 1.18f), new Vector3(0.13f, 0.24f, 0.12f), dark);
+        GameObject root = new GameObject("Boar"); root.transform.SetParent(parent, false); root.transform.position = position + Vector3.up * 0.7f;
+        root.AddComponent<CapsuleCollider>().height = 1.3f;
+        NavMeshAgent agent = root.AddComponent<NavMeshAgent>(); agent.radius = 0.45f; agent.height = 1.1f; agent.speed = 1.5f; agent.updateRotation = true;
+        GameObject boarModelAsset = AssetDatabase.LoadAssetAtPath<GameObject>(BoarModelPath);
+        Animator animator = null;
+        Transform visualPivot = null;
+        bool realBoar = boarModelAsset != null;
+        if (realBoar)
+        {
+            visualPivot = new GameObject("BoarVisualPivot").transform;
+            visualPivot.SetParent(root.transform, false);
+            visualPivot.localPosition = new Vector3(0f, -0.65f, 0f);
+            Transform facing = new GameObject("BoarModelFacing").transform;
+            facing.SetParent(visualPivot, false);
+            GameObject model = (GameObject)PrefabUtility.InstantiatePrefab(boarModelAsset);
+            model.name = "BOAR_DEMO_REAL";
+            model.transform.SetParent(facing, false);
+            Renderer[] renderers = model.GetComponentsInChildren<Renderer>(true);
+            Bounds sourceBounds = RendererBoundsInLocalSpace(facing, renderers);
+            bool sourceFacesX = sourceBounds.size.x > sourceBounds.size.z;
+            facing.localRotation = sourceFacesX ? Quaternion.Euler(0f, -90f, 0f) : Quaternion.identity;
+            float scaleX = sourceFacesX ? 1.7f / Mathf.Max(0.01f, sourceBounds.size.x) : 0.75f / Mathf.Max(0.01f, sourceBounds.size.x);
+            float scaleY = 1.1f / Mathf.Max(0.01f, sourceBounds.size.y);
+            float scaleZ = sourceFacesX ? 0.75f / Mathf.Max(0.01f, sourceBounds.size.z) : 1.7f / Mathf.Max(0.01f, sourceBounds.size.z);
+            model.transform.localScale = new Vector3(scaleX, scaleY, scaleZ);
+            model.transform.localPosition = new Vector3(-sourceBounds.center.x * scaleX,
+                -sourceBounds.min.y * scaleY, -sourceBounds.center.z * scaleZ);
+            foreach (Renderer renderer in renderers)
+            {
+                renderer.sharedMaterial = brown;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                renderer.receiveShadows = true;
+            }
+            animator = model.GetComponent<Animator>();
+            if (animator == null) animator = model.AddComponent<Animator>();
+            animator.avatar = LoadBoarAvatar();
+            animator.applyRootMotion = false;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            animator.runtimeAnimatorController = BuildBoarController();
+            if (animator.runtimeAnimatorController == null) animator = null;
+            Debug.Log($"[Act3Builder] Boar visual: REAL, source={BoarModelPath}, triangles={CountTriangles(model)}, sourceBounds={sourceBounds.size}, sourceFacesX={sourceFacesX}, controller={(animator != null ? "REAL" : "procedural")}");
+        }
+        else
+        {
+            visualPivot = new GameObject("BoarVisualPivot").transform;
+            visualPivot.SetParent(root.transform, false);
+            BoxPart(visualPivot, "Body", new Vector3(0f, 0.35f, 0f), new Vector3(1.35f, 0.7f, 1.85f), brown);
+            SpherePart(visualPivot, "Head", new Vector3(0f, 0.6f, 0.9f), new Vector3(0.62f, 0.55f, 0.65f), brown);
+            BoxPart(visualPivot, "LegFL", new Vector3(-0.42f, -0.32f, 0.55f), new Vector3(0.18f, 0.7f, 0.2f), dark);
+            BoxPart(visualPivot, "LegFR", new Vector3(0.42f, -0.32f, 0.55f), new Vector3(0.18f, 0.7f, 0.2f), dark);
+            BoxPart(visualPivot, "LegBL", new Vector3(-0.42f, -0.32f, -0.55f), new Vector3(0.18f, 0.7f, 0.2f), dark);
+            BoxPart(visualPivot, "LegBR", new Vector3(0.42f, -0.32f, -0.55f), new Vector3(0.18f, 0.7f, 0.2f), dark);
+            SpherePart(visualPivot, "TuskL", new Vector3(-0.25f, 0.34f, 1.18f), new Vector3(0.13f, 0.24f, 0.12f), dark);
+            SpherePart(visualPivot, "TuskR", new Vector3(0.25f, 0.34f, 1.18f), new Vector3(0.13f, 0.24f, 0.12f), dark);
+            Debug.Log("[Act3Builder] Boar visual: FALLBACK primitive; real FBX was not loadable.");
+        }
         BoarAI ai = root.AddComponent<BoarAI>(); ai.ConfigureWaypoints(waypoints); ai.rawMeatPrefab = meatPrefab;
+        BoarVisualAnimationDriver visualDriver = root.AddComponent<BoarVisualAnimationDriver>();
+        visualDriver.Configure(ai, animator, visualPivot, animator != null && animator.runtimeAnimatorController != null);
         return root.transform;
+    }
+
+    private static void ConfigureBoarImportSettings()
+    {
+        ModelImporter importer = AssetImporter.GetAtPath(BoarModelPath) as ModelImporter;
+        if (importer != null)
+        {
+            bool changed = importer.isReadable || importer.meshCompression != ModelImporterMeshCompression.High
+                || !importer.importAnimation || importer.animationType != ModelImporterAnimationType.Generic;
+            if (changed)
+            {
+                importer.isReadable = false;
+                importer.meshCompression = ModelImporterMeshCompression.High;
+                importer.importAnimation = true;
+                importer.animationType = ModelImporterAnimationType.Generic;
+                importer.SaveAndReimport();
+            }
+        }
+        ConfigureTextureSize(BoarBaseColorPath, 2048);
+        ConfigureTextureSize(BoarLowerTexturePath, 2048);
+    }
+
+    private static void ConfigureTextureSize(string path, int maxSize)
+    {
+        TextureImporter importer = AssetImporter.GetAtPath(path) as TextureImporter;
+        if (importer == null || importer.maxTextureSize <= maxSize) return;
+        importer.maxTextureSize = maxSize;
+        importer.SaveAndReimport();
+    }
+
+    private static AnimatorController BuildBoarController()
+    {
+        UnityEngine.Object[] imported = AssetDatabase.LoadAllAssetsAtPath(BoarModelPath);
+        AnimationClip idle = null, walk = null;
+        Avatar avatar = null;
+        foreach (UnityEngine.Object asset in imported)
+        {
+            if (asset is Avatar foundAvatar) avatar = foundAvatar;
+            if (!(asset is AnimationClip clip) || clip.name.StartsWith("__preview__", StringComparison.OrdinalIgnoreCase)) continue;
+            string name = clip.name.ToLowerInvariant();
+            if (name.Contains("idle") || (idle == null && name.Contains("breathing"))) idle = clip;
+            if (name.Contains("walkfast") || name.Contains("walk")) walk = clip;
+        }
+        if (idle == null || walk == null)
+        {
+            Debug.LogWarning("[Act3Builder] Boar animation clips were not imported; using procedural bob/fall.");
+            return null;
+        }
+
+        EnsureFolder("Assets/_Project/Animations");
+        EnsureFolder("Assets/_Project/Animations/Act3");
+        AnimatorController controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(BoarControllerPath);
+        if (controller == null)
+            controller = AnimatorController.CreateAnimatorControllerAtPath(BoarControllerPath);
+        AnimatorStateMachine machine = controller.layers[0].stateMachine;
+        ChildAnimatorState[] oldStates = machine.states;
+        for (int i = oldStates.Length - 1; i >= 0; i--) machine.RemoveState(oldStates[i].state);
+        AnimatorState idleState = machine.AddState("Idle"); idleState.motion = idle; machine.defaultState = idleState;
+        AnimatorState walkState = machine.AddState("Walk"); walkState.motion = walk;
+        AnimatorState runState = machine.AddState("Run"); runState.motion = walk;
+        AnimatorState deathState = machine.AddState("Death"); deathState.motion = idle;
+        machine.defaultState = idleState;
+        EditorUtility.SetDirty(controller);
+        if (avatar != null) EditorUtility.SetDirty(avatar);
+        AssetDatabase.SaveAssets();
+        return controller;
+    }
+
+    private static Avatar LoadBoarAvatar()
+    {
+        UnityEngine.Object[] imported = AssetDatabase.LoadAllAssetsAtPath(BoarModelPath);
+        foreach (UnityEngine.Object asset in imported)
+            if (asset is Avatar avatar) return avatar;
+        return null;
+    }
+
+    private static Bounds RendererBoundsInLocalSpace(Transform relativeTo, Renderer[] renderers)
+    {
+        Bounds bounds = new Bounds(Vector3.zero, Vector3.zero);
+        bool initialized = false;
+        if (renderers == null) return bounds;
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            if (renderers[i] == null) continue;
+            Bounds world = renderers[i].bounds;
+            for (int corner = 0; corner < 8; corner++)
+            {
+                Vector3 point = new Vector3((corner & 1) == 0 ? world.min.x : world.max.x,
+                    (corner & 2) == 0 ? world.min.y : world.max.y,
+                    (corner & 4) == 0 ? world.min.z : world.max.z);
+                point = relativeTo.InverseTransformPoint(point);
+                if (!initialized) { bounds = new Bounds(point, Vector3.zero); initialized = true; }
+                else bounds.Encapsulate(point);
+            }
+        }
+        return bounds;
+    }
+
+    private static int CountTriangles(GameObject root)
+    {
+        if (root == null) return 0;
+        int count = 0;
+        foreach (MeshFilter filter in root.GetComponentsInChildren<MeshFilter>(true))
+            if (filter.sharedMesh != null) count += filter.sharedMesh.triangles.Length / 3;
+        foreach (SkinnedMeshRenderer skinned in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            if (skinned.sharedMesh != null) count += skinned.sharedMesh.triangles.Length / 3;
+        return count;
     }
 
     private static Transform[] BuildWaypoints(Transform parent, Terrain terrain, Vector3 center)

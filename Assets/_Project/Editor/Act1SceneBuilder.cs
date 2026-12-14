@@ -308,6 +308,8 @@ public static class Act1SceneBuilder
             Act2SceneBuilder.Build();
             // Rebuild Act 3 last in the same shared island scene.
             Act3IslandSceneBuilder.Build();
+            // Add the university approach after the Act 3 hand-off markers exist.
+            Act4IslandSceneBuilder.Build();
         }
     }
 

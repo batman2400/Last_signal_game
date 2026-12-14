@@ -8,6 +8,11 @@ using UnityEngine.UI;
 
 public class MapUI : MonoBehaviour
 {
+    // Player location symbols are deliberately larger than ordinary map markers.
+    private const float CornerPlayerDotPixels = 18f;
+    private const float CornerPlayerOutlinePixels = 26f;
+    private const float IslandPlayerWidthPixels = 72f;
+    private const float IslandPlayerHeightPixels = 84f;
     public enum MarkerKind
     {
         Place,
@@ -481,7 +486,7 @@ public class MapUI : MonoBehaviour
         _cornerPlayerDot = dotObject.GetComponent<RectTransform>();
         _cornerPlayerDot.anchorMin = _cornerPlayerDot.anchorMax = new Vector2(0.5f, 0.5f);
         _cornerPlayerDot.pivot = new Vector2(0.5f, 0.5f);
-        _cornerPlayerDot.sizeDelta = new Vector2(18f, 18f);
+        _cornerPlayerDot.sizeDelta = new Vector2(CornerPlayerOutlinePixels, CornerPlayerOutlinePixels);
         MapSymbolGraphic dotOutline = dotObject.AddComponent<MapSymbolGraphic>();
         dotOutline.SetShape(MapSymbolShape.Circle);
         dotOutline.color = Color.white;
@@ -492,7 +497,7 @@ public class MapUI : MonoBehaviour
         RectTransform dotFillRect = dotFillObject.GetComponent<RectTransform>();
         dotFillRect.anchorMin = dotFillRect.anchorMax = new Vector2(0.5f, 0.5f);
         dotFillRect.pivot = new Vector2(0.5f, 0.5f);
-        dotFillRect.sizeDelta = new Vector2(12f, 12f);
+        dotFillRect.sizeDelta = new Vector2(CornerPlayerDotPixels, CornerPlayerDotPixels);
         MapSymbolGraphic dotFill = dotFillObject.AddComponent<MapSymbolGraphic>();
         dotFill.SetShape(MapSymbolShape.Circle);
         dotFill.color = new Color(0.08f, 0.4f, 0.9f, 1f);
@@ -584,6 +589,7 @@ public class MapUI : MonoBehaviour
         if (_cornerObjectiveLabel != null && hasObjective)
             _cornerObjectiveLabel.text = "NEXT: " + _objectiveName;
         UpdateCornerDashes(playerLocal, objectiveLocal, hasObjective);
+        _cornerPlayerDot.SetAsLastSibling();
     }
 
     private void UpdateCornerDashes(Vector2 from, Vector2 to, bool visible)
@@ -804,7 +810,7 @@ public class MapUI : MonoBehaviour
 
     private void BuildPlayerSymbol()
     {
-        _playerRoot = CreateSymbolRoot("PlayerArrow", _mapContent, new Vector2(36f, 42f));
+        _playerRoot = CreateSymbolRoot("PlayerArrow", _mapContent, new Vector2(IslandPlayerWidthPixels, IslandPlayerHeightPixels));
         _playerOutlineRect = _playerRoot;
         _playerOutline = _playerRoot.gameObject.AddComponent<MapSymbolGraphic>();
         _playerOutline.SetShape(MapSymbolShape.Arrow);
@@ -1021,6 +1027,8 @@ public class MapUI : MonoBehaviour
         }
 
         ResolveLabelCollisions();
+        if (_playerRoot != null && _playerRoot.gameObject.activeSelf)
+            _playerRoot.SetAsLastSibling();
     }
 
     private void UpdateCompassHeading()

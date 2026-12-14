@@ -43,6 +43,7 @@ public class GameStateManager : MonoBehaviour
     public bool LighterObtained { get; private set; }
     public bool Act1Done { get; private set; }
     public bool Act2Done { get; private set; }
+    public bool Act3Done { get; private set; }
 
     public void EnterAct(int act)
     {
@@ -135,6 +136,7 @@ public class GameStateManager : MonoBehaviour
     public void MarkAct2LighterObtained() => LighterObtained = true;
     public void MarkAct1Done() => Act1Done = true;
     public void MarkAct2Done() => Act2Done = true;
+    public void MarkAct3Done() => Act3Done = true;
     public void UnlockWeaponStorage() => WeaponStorageUnlocked = true;
 
     public void ApplyGearTo(SimpleInventory inventory)
@@ -169,6 +171,7 @@ public class GameStateManager : MonoBehaviour
         LighterObtained = false;
         Act1Done = false;
         Act2Done = false;
+        Act3Done = false;
         CurrentAct = 0;
     }
 

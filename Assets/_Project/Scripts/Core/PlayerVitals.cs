@@ -6,6 +6,8 @@ using UnityEngine.UI;
 
 public class PlayerVitals : MonoBehaviour
 {
+    public const float MaxHealth = 100f;
+    public const float MaxStamina = 100f;
     [SerializeField] private SimpleInventory inventory;
     [SerializeField] private FirstPersonController firstPersonController;
     [SerializeField] private StarterAssetsInputs inputs;
@@ -23,6 +25,7 @@ public class PlayerVitals : MonoBehaviour
     public UnityEvent onDied;
 
     public float Health { get; private set; } = 100f;
+    public float HealthFillAmount => healthFill != null ? healthFill.fillAmount : Mathf.Clamp01(Health / MaxHealth);
     public float Stamina { get; private set; } = 100f;
     public float Armor { get; private set; }
     public bool DrainActive { get; private set; }
@@ -57,13 +60,23 @@ public class PlayerVitals : MonoBehaviour
 
     public void Heal(float amount)
     {
-        Health = Mathf.Clamp(Health + amount, 0f, 100f);
+        SetHealth(Health + amount);
+    }
+
+    public void SetHealth(float value)
+    {
+        Health = Mathf.Clamp(value, 0f, MaxHealth);
         RefreshBars();
+        if (Health <= 0f && !_dead)
+        {
+            _dead = true;
+            onDied?.Invoke();
+        }
     }
 
     public void RestoreStamina(float amount)
     {
-        Stamina = Mathf.Clamp(Stamina + amount, 0f, 100f);
+        Stamina = Mathf.Clamp(Stamina + amount, 0f, MaxStamina);
         RefreshBars();
     }
 
@@ -71,7 +84,7 @@ public class PlayerVitals : MonoBehaviour
     {
         if (amount <= 0f)
             return;
-        Stamina = Mathf.Clamp(Stamina - amount, 0f, 100f);
+        Stamina = Mathf.Clamp(Stamina - amount, 0f, MaxStamina);
         RefreshBars();
     }
 
@@ -94,31 +107,25 @@ public class PlayerVitals : MonoBehaviour
             healthDamage = Mathf.Max(1f, rawDamage - absorbed);
         }
 
-        Health = Mathf.Clamp(Health - healthDamage, 0f, 100f);
+        SetHealth(Health - healthDamage);
         if (damageVignette != null)
             damageVignette.Pulse();
         if (sfx != null)
             sfx.PlayPain();
 
-        RefreshBars();
-        if (Health <= 0f)
-        {
-            _dead = true;
-            onDied?.Invoke();
-        }
     }
 
     public void ApplyDamage(float healthLoss, float staminaLoss)
     {
-        Health = Mathf.Clamp(Health - Mathf.Max(0f, healthLoss), 0f, 100f);
-        Stamina = Mathf.Clamp(Stamina - Mathf.Max(0f, staminaLoss), 0f, 100f);
+        SetHealth(Health - Mathf.Max(0f, healthLoss));
+        Stamina = Mathf.Clamp(Stamina - Mathf.Max(0f, staminaLoss), 0f, MaxStamina);
         RefreshBars();
     }
 
     public void SetHealthAndStaminaPercent(float healthPercent, float staminaPercent)
     {
-        Health = Mathf.Clamp01(healthPercent) * 100f;
-        Stamina = Mathf.Clamp01(staminaPercent) * 100f;
+        SetHealth(Mathf.Clamp01(healthPercent) * MaxHealth);
+        Stamina = Mathf.Clamp01(staminaPercent) * MaxStamina;
         RefreshBars();
     }
 
@@ -139,6 +146,8 @@ public class PlayerVitals : MonoBehaviour
                 return TryConsume("Chocolates", 15f, 25f);
             case "Canned Rations":
                 return TryConsume("Canned Rations", 30f, 45f);
+            case "Cooked Meat":
+                return TryConsume("Cooked Meat", 30f, 30f);
             default:
                 return false;
         }
@@ -151,7 +160,7 @@ public class PlayerVitals : MonoBehaviour
 
         if (DrainActive && Time.timeScale > 0f)
         {
-            Health -= healthDrainPerSecond * Time.deltaTime;
+            SetHealth(Health - healthDrainPerSecond * Time.deltaTime);
             Stamina -= staminaDrainPerSecond * Time.deltaTime;
 
             bool moving = inputs != null && inputs.move.sqrMagnitude > 0.01f;
@@ -159,8 +168,7 @@ public class PlayerVitals : MonoBehaviour
                 Stamina -= sprintDrainPerSecond * Time.deltaTime;
         }
 
-        Health = Mathf.Clamp(Health, 0f, 100f);
-        Stamina = Mathf.Clamp(Stamina, 0f, 100f);
+        Stamina = Mathf.Clamp(Stamina, 0f, MaxStamina);
         ApplySprintGate();
         RefreshBars();
 
@@ -173,10 +181,7 @@ public class PlayerVitals : MonoBehaviour
 
         if (Health <= 0f)
         {
-            _dead = true;
-            Health = 0f;
-            RefreshBars();
-            onDied?.Invoke();
+            SetHealth(0f);
         }
     }
 
@@ -224,9 +229,9 @@ public class PlayerVitals : MonoBehaviour
     private void RefreshBars()
     {
         if (healthFill != null)
-            healthFill.fillAmount = Health / 100f;
+            healthFill.fillAmount = MaxHealth > 0f ? Mathf.Clamp01(Health / MaxHealth) : 0f;
         if (staminaFill != null)
-            staminaFill.fillAmount = Stamina / 100f;
+            staminaFill.fillAmount = MaxStamina > 0f ? Mathf.Clamp01(Stamina / MaxStamina) : 0f;
         if (armorFill != null)
             armorFill.fillAmount = Armor / 100f;
     }

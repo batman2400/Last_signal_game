@@ -405,6 +405,7 @@ public class SimpleInventory : MonoBehaviour
             || itemName == "Water Bottle"
             || itemName == "Chocolates"
             || itemName == "Canned Rations"
+            || itemName == "Cooked Meat"
             || itemName == "Map"
             || itemName == "Compass"
             || itemName == "Instruction Book"

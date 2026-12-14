@@ -210,6 +210,7 @@ public class Act2IslandFlowManager : MonoBehaviour
     {
         _phase = phase;
         GameStateManager state = GameStateManager.Instance;
+        ObjectiveBeam.Clear();
 
         switch (phase)
         {
@@ -289,6 +290,8 @@ public class Act2IslandFlowManager : MonoBehaviour
         _gameplayHint?.Show("You have a weapon. Act 2 complete.");
         GameStateManager state = GameStateManager.Instance;
         if (state != null) state.MarkAct2Done();
+        if (map != null) map.ClearMapObjective();
+        ObjectiveBeam.Clear();
     }
 
     private void RestartAct()

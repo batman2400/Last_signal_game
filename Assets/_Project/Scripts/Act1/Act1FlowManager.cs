@@ -260,7 +260,8 @@ public class Act1FlowManager : MonoBehaviour
                 vitals.SetHealthAndStaminaPercent(0.5f, 0.5f);
             string healthAfter = vitals != null ? vitals.Health.ToString("0.##") : "n/a";
             string staminaAfter = vitals != null ? vitals.Stamina.ToString("0.##") : "n/a";
-            Debug.Log($"[Fall] health before/after {healthBefore:0.##}/{healthAfter}, stamina before/after {staminaBefore:0.##}/{staminaAfter}, vitals found {(vitals != null ? "yes" : "no")}");
+            string healthFill = vitals != null ? vitals.HealthFillAmount.ToString("0.###") : "n/a";
+            Debug.Log($"[Fall] health before/after {healthBefore:0.##}/{healthAfter}, stamina before/after {staminaBefore:0.##}/{staminaAfter}, vitals found {(vitals != null ? "yes" : "no")}, health fill {healthFill}");
         }
         _gameplayHint?.Show("You survived the fall. Follow the trail to find shelter. Use WASD to move.");
         // Story adjusted: no stick/vine splint step. Player goes directly to Range Post 1.

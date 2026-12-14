@@ -112,6 +112,7 @@ public class Act2IslandFlowManager : MonoBehaviour
             state.EnterAct(2);
             state.ApplyGearTo(inventory);
         }
+        DeathRespawnManager.Instance?.CaptureActCheckpoint(2);
 
         UnlockAct2Zones();
         if (vitals != null) vitals.BeginSurvivalDrain();
@@ -233,6 +234,8 @@ public class Act2IslandFlowManager : MonoBehaviour
 
     private void HandleDeath()
     {
+        DeathRespawnManager manager = DeathRespawnManager.Instance;
+        if (manager != null) { manager.ShowDeath("You Died"); return; }
         if (_ending || _complete) return;
         _ending = true; _paused = false;
         UIInputState.Push(_endingKey, null, pauseTime: true, dismissible: false);

@@ -28,6 +28,10 @@ public sealed class Act3IslandFlowManager : MonoBehaviour
     private bool _unlocked;
     private bool _hadCookedMeat;
     private bool _boarObjectiveOnBoar;
+    private bool _boarObjectiveDismissed;
+    private Camera _playerCamera;
+    private Collider _boarCollider;
+    private readonly RaycastHit[] _sightHits = new RaycastHit[16];
 
     public static Act3IslandFlowManager Instance { get; private set; }
     public static bool BlocksGameplay => Instance != null && Instance.inventory != null && Instance.inventory.IsOpen;
@@ -45,6 +49,8 @@ public sealed class Act3IslandFlowManager : MonoBehaviour
             FirstPersonController fpc = FindAnyObjectByType<FirstPersonController>();
             if (fpc != null) player = fpc.transform;
         }
+        if (player != null && _playerCamera == null) _playerCamera = player.GetComponentInChildren<Camera>(true);
+        if (boar != null) _boarCollider = boar.GetComponent<Collider>();
         if (inventory == null && player != null) inventory = player.GetComponent<SimpleInventory>();
         if (map == null) map = FindAnyObjectByType<MapUI>(FindObjectsInactive.Include);
         if (_hint == null) _hint = FindAnyObjectByType<GameplayHint>(FindObjectsInactive.Include);
@@ -86,6 +92,7 @@ public sealed class Act3IslandFlowManager : MonoBehaviour
         switch (_phase)
         {
             case Phase.HuntBoar:
+                UpdateBoarObjectiveVisibility();
                 KeepBoarObjectiveCurrent();
                 break;
             case Phase.CollectMeat:
@@ -117,6 +124,7 @@ public sealed class Act3IslandFlowManager : MonoBehaviour
     public void ForceUnlockAct3()
     {
         _unlocked = true;
+        GameStateManager.Instance?.EnterAct(3);
         if (zoneActivator != null) zoneActivator.SetStoryUnlocked("Act3", true);
         if (_phase == Phase.WaitingForAct2) SetPhase(Phase.HuntBoar);
     }
@@ -133,6 +141,7 @@ public sealed class Act3IslandFlowManager : MonoBehaviour
 
     private void KeepBoarObjectiveCurrent()
     {
+        if (_boarObjectiveDismissed) return;
         bool onBoar = boar != null && boar.gameObject.activeInHierarchy;
         if (onBoar == _boarObjectiveOnBoar)
             return;
@@ -143,6 +152,28 @@ public sealed class Act3IslandFlowManager : MonoBehaviour
 
         _boarObjectiveOnBoar = onBoar;
         ObjectiveBeam.Show(target, ObjectiveBeam.DangerBeamColor, "Boar");
+    }
+
+    private void UpdateBoarObjectiveVisibility()
+    {
+        if (_boarObjectiveDismissed || player == null || boar == null || !boar.gameObject.activeInHierarchy) return;
+        Vector3 delta = boar.position - player.position;
+        float distance = delta.magnitude;
+        bool dismiss = distance <= 40f;
+        if (!dismiss && distance <= 60f && _playerCamera != null)
+        {
+            Vector3 origin = _playerCamera.transform.position;
+            Vector3 target = _boarCollider != null ? _boarCollider.bounds.center : boar.position + Vector3.up * 0.65f;
+            Vector3 sight = target - origin;
+            if (Vector3.Dot(_playerCamera.transform.forward, sight.normalized) < 0.5f) return;
+            int count = Physics.RaycastNonAlloc(origin, sight.normalized, _sightHits, sight.magnitude, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+                if (_sightHits[i].collider != null && (_sightHits[i].collider.transform == boar || _sightHits[i].collider.transform.IsChildOf(boar))) { dismiss = true; break; }
+        }
+        if (!dismiss) return;
+        _boarObjectiveDismissed = true;
+        ObjectiveBeam.Clear();
+        map?.ClearMapObjective();
     }
 
     private void HandleInventoryChanged()
@@ -178,9 +209,8 @@ public sealed class Act3IslandFlowManager : MonoBehaviour
                 _hint?.Show("Kill the boar. Three crossbow hits will bring it down - follow the red beam.");
                 break;
             case Phase.CollectMeat:
-                // The cave is revealed as soon as the boar is down, in the yellow objective beam.
-                target = caveEntrance; label = "Cave Entrance";
-                _hint?.Show("Boar down. Collect the Raw Meat, then take it to the cave.");
+                // Keep the cave hidden until the dropped meat has actually been collected.
+                _hint?.Show("Boar down. Press E to take the Raw Meat.");
                 break;
             case Phase.GoToCave:
                 target = caveEntrance; label = "Cave Entrance";

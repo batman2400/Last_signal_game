@@ -75,6 +75,16 @@ public class PlayerVitals : MonoBehaviour
         }
     }
 
+    public void ResetForRespawn()
+    {
+        _dead = false;
+        Armor = 0f;
+        Health = MaxHealth;
+        Stamina = MaxStamina;
+        DrainActive = GameStateManager.Instance != null && GameStateManager.Instance.SurvivalDrainStarted;
+        RefreshBars();
+    }
+
     public void RestoreStamina(float amount)
     {
         Stamina = Mathf.Clamp(Stamina + amount, 0f, MaxStamina);

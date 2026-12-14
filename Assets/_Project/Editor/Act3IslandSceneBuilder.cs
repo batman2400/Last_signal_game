@@ -53,16 +53,14 @@ public static class Act3IslandSceneBuilder
 
         Transform[] waypoints = BuildWaypoints(content, terrain, clearing.position);
         Transform boar = BuildBoar(content, clearing.position, brown, iron, waypoints, rawMeatPrefab);
-        Transform meatDropPoint = new GameObject("RawMeatDropPoint").transform;
-        meatDropPoint.SetParent(content, false); meatDropPoint.position = clearing.position + Vector3.up * 0.12f;
-        BoarAI boarAI = boar.GetComponent<BoarAI>(); boarAI.SetRawMeatDropPoint(meatDropPoint);
+        BoarAI boarAI = boar.GetComponent<BoarAI>();
 
         Transform caveRoot = BuildCave(content, cave.position, clearing.position, terrain, stone, dark, out BoxCollider caveZone);
         Transform bonfireTarget = BuildBonfire(caveRoot, log, iron);
         BonfireSpot bonfireSpot = bonfireTarget.GetComponent<BonfireSpot>();
 
         Act3IslandFlowManager flow = root.gameObject.AddComponent<Act3IslandFlowManager>();
-        Set(flow, "clearing", clearing); Set(flow, "boar", boar); Set(flow, "meatDropPoint", meatDropPoint);
+        Set(flow, "clearing", clearing); Set(flow, "boar", boar);
         Set(flow, "caveEntrance", cave); Set(flow, "bonfireTarget", bonfireTarget); Set(flow, "universityAnchor", university);
         Set(flow, "boarAI", boarAI); Set(flow, "bonfire", bonfireSpot); Set(flow, "zoneContent", content.gameObject);
         Set(flow, "map", UnityEngine.Object.FindAnyObjectByType<MapUI>(FindObjectsInactive.Include));
@@ -99,7 +97,11 @@ public static class Act3IslandSceneBuilder
         BonfireSpot fire = root.GetComponentInChildren<BonfireSpot>(true);
         Transform cave = root.Find("Content/CaveProxy");
         int waypoints = boar != null && boar.waypoints != null ? boar.waypoints.Length : 0;
-        Debug.Log($"[Act3Audit] boar={(boar != null)} waypoints={waypoints} rawMeatPrefab={(boar != null && boar.rawMeatPrefab != null)} bonfire={(fire != null)} bonfireReferences={(fire != null && fire.HasReferences)}");
+        float groundDelta = boar != null && Terrain.activeTerrain != null ? boar.transform.position.y - (Terrain.activeTerrain.SampleHeight(boar.transform.position) + Terrain.activeTerrain.transform.position.y) : float.NaN;
+        CapsuleCollider boarCapsule = boar != null ? boar.GetComponent<CapsuleCollider>() : null;
+        PickupItem meatPickup = boar != null && boar.rawMeatPrefab != null ? boar.rawMeatPrefab.GetComponent<PickupItem>() : null;
+        Collider meatCollider = boar != null && boar.rawMeatPrefab != null ? boar.rawMeatPrefab.GetComponent<Collider>() : null;
+        Debug.Log($"[Act3Audit] boar={(boar != null)} hits={(boar != null ? boar.BoltHits : 0)} woke={(boar != null && boar.HasWoken)} rootGroundDelta={groundDelta:F2} capsuleCenter={(boarCapsule != null ? boarCapsule.center.ToString() : "missing")} capsuleHeight={(boarCapsule != null ? boarCapsule.height : 0f):F2} attackCooldown={(boar != null ? boar.PlayerAttackCooldown : 0f):F2} waypoints={waypoints} rawMeatPrefab={(boar != null && boar.rawMeatPrefab != null)} meatPickupConfigured={(meatPickup != null && meatPickup.ItemName == "Raw Meat")} meatCollider={(meatCollider != null ? meatCollider.GetType().Name : "missing")} bonfire={(fire != null)} bonfireReferences={(fire != null && fire.HasReferences)}");
         BoxCollider trigger = cave != null ? cave.Find("CaveZone")?.GetComponent<BoxCollider>() : null;
         bool openingClear = false;
         if (cave != null && trigger != null)
@@ -124,17 +126,18 @@ public static class Act3IslandSceneBuilder
 
     private static Transform BuildBoar(Transform parent, Vector3 position, Material brown, Material dark, Transform[] waypoints, GameObject meatPrefab)
     {
-        GameObject root = new GameObject("Boar"); root.transform.SetParent(parent, false); root.transform.position = position + Vector3.up * 0.7f;
-        root.AddComponent<CapsuleCollider>().height = 1.3f;
-        NavMeshAgent agent = root.AddComponent<NavMeshAgent>(); agent.radius = 0.45f; agent.height = 1.1f; agent.speed = 1.5f; agent.updateRotation = true;
-        BoxPart(root.transform, "Body", new Vector3(0f, 0.35f, 0f), new Vector3(1.35f, 0.7f, 1.85f), brown);
-        SpherePart(root.transform, "Head", new Vector3(0f, 0.6f, 0.9f), new Vector3(0.62f, 0.55f, 0.65f), brown);
-        BoxPart(root.transform, "LegFL", new Vector3(-0.42f, -0.32f, 0.55f), new Vector3(0.18f, 0.7f, 0.2f), dark);
-        BoxPart(root.transform, "LegFR", new Vector3(0.42f, -0.32f, 0.55f), new Vector3(0.18f, 0.7f, 0.2f), dark);
-        BoxPart(root.transform, "LegBL", new Vector3(-0.42f, -0.32f, -0.55f), new Vector3(0.18f, 0.7f, 0.2f), dark);
-        BoxPart(root.transform, "LegBR", new Vector3(0.42f, -0.32f, -0.55f), new Vector3(0.18f, 0.7f, 0.2f), dark);
-        SpherePart(root.transform, "TuskL", new Vector3(-0.25f, 0.34f, 1.18f), new Vector3(0.13f, 0.24f, 0.12f), dark);
-        SpherePart(root.transform, "TuskR", new Vector3(0.25f, 0.34f, 1.18f), new Vector3(0.13f, 0.24f, 0.12f), dark);
+        GameObject root = new GameObject("Boar"); root.transform.SetParent(parent, false); root.transform.position = position;
+        CapsuleCollider capsule = root.AddComponent<CapsuleCollider>(); capsule.height = 1.3f; capsule.radius = 0.45f; capsule.center = new Vector3(0f, 0.65f, 0f);
+        NavMeshAgent agent = root.AddComponent<NavMeshAgent>(); agent.radius = 0.45f; agent.height = 1.3f; agent.baseOffset = 0f; agent.speed = 1.5f; agent.updateRotation = true;
+        Transform visuals = new GameObject("VisualPivot").transform; visuals.SetParent(root.transform, false); visuals.localPosition = Vector3.up * 0.67f;
+        BoxPart(visuals, "Body", new Vector3(0f, 0.35f, 0f), new Vector3(1.35f, 0.7f, 1.85f), brown);
+        SpherePart(visuals, "Head", new Vector3(0f, 0.6f, 0.9f), new Vector3(0.62f, 0.55f, 0.65f), brown);
+        BoxPart(visuals, "LegFL", new Vector3(-0.42f, -0.32f, 0.55f), new Vector3(0.18f, 0.7f, 0.2f), dark);
+        BoxPart(visuals, "LegFR", new Vector3(0.42f, -0.32f, 0.55f), new Vector3(0.18f, 0.7f, 0.2f), dark);
+        BoxPart(visuals, "LegBL", new Vector3(-0.42f, -0.32f, -0.55f), new Vector3(0.18f, 0.7f, 0.2f), dark);
+        BoxPart(visuals, "LegBR", new Vector3(0.42f, -0.32f, -0.55f), new Vector3(0.18f, 0.7f, 0.2f), dark);
+        SpherePart(visuals, "TuskL", new Vector3(-0.25f, 0.34f, 1.18f), new Vector3(0.13f, 0.24f, 0.12f), dark);
+        SpherePart(visuals, "TuskR", new Vector3(0.25f, 0.34f, 1.18f), new Vector3(0.13f, 0.24f, 0.12f), dark);
         BoarAI ai = root.AddComponent<BoarAI>(); ai.ConfigureWaypoints(waypoints); ai.rawMeatPrefab = meatPrefab;
         return root.transform;
     }

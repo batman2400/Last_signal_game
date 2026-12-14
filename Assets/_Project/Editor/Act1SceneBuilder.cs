@@ -311,6 +311,15 @@ public static class Act1SceneBuilder
         }
     }
 
+    [MenuItem("LastSignal/Test Death")]
+    public static void TestDeath()
+    {
+        if (!EditorApplication.isPlaying) { Debug.LogError("Enter Play Mode before testing death."); return; }
+        DeathRespawnManager manager = Object.FindAnyObjectByType<DeathRespawnManager>(FindObjectsInactive.Include);
+        if (manager == null) { Debug.LogError("Build Act 1 on Island first, then enter Play Mode."); return; }
+        manager.TestDeath();
+    }
+
     static void PrepareOutput()
     {
         var open = SceneManager.GetSceneByPath(ScenePath);
@@ -386,6 +395,7 @@ public static class Act1SceneBuilder
             "Act1_Island",
             "_Zones",
             "Act1Systems",
+            "DeathRespawnManager",
             "ZoneActivator",
             "GuardPad",
             "Slab",
@@ -792,6 +802,7 @@ public static class Act1SceneBuilder
         ctx.DayNight = systems.AddComponent<DayNightController>();
         ctx.Objectives = systems.AddComponent<ObjectiveManager>();
         ctx.Flow = systems.AddComponent<Act1FlowManager>();
+        new GameObject("DeathRespawnManager").AddComponent<DeathRespawnManager>();
         ctx.Vignette = systems.AddComponent<DamageVignette>();
         SetObject(ctx.DayNight, "sun", ctx.Sun);
     }

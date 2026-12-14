@@ -2,6 +2,21 @@
 
 # Boar combat and respawn report
 
+## Implementation record
+
+- **Boar behavior:** Removed pre-hit noise/near-player alerting. The first bolt enters Charge, calm wander uses 40% speed, and BoltHits still kills at three. The red objective is permanently dismissed at 40 m or when a cached boar collider is visible within 60 m.
+- **Crosshair and firing:** Crossbow-equipped state keeps a small center reticle visible and RMB enlarges it. A cached 200 m center-camera ray ignores the player's hierarchy; bolts spawn at the cached viewmodel muzzle and fly toward the hit point or 200 m target. Pool size and 1.5 s reload remain unchanged.
+- **Boar attack:** Cached PlayerVitals receives `SetHealth(current * 0.5)` on the first successful contact and `SetHealth(0)` on the second; attacks are gated at 1.5 s.
+- **Boar ground contact:** The root now sits at the sampled ground position. Primitive visuals are raised by a visual pivot so feet meet ground; capsule and NavMeshAgent cover 1.3 m from ground contact. Root is clamped to terrain at the existing 10 Hz AI cadence.
+- **Raw Meat:** Death raycasts to ground at the boar's death position, spawns 0.2 m above it, ensures a one-item Raw Meat pickup and yellow no-shadow glow, and uses a runtime primitive if the prefab is null. Its prompt is `Press E to take Raw Meat`. The cave beam remains hidden until pickup.
+- **Death and respawn:** One persistent manager is built as a root object by the Act 1 builder. Act flow death handlers and the Act 1 lethal path delegate to it. The full-screen overlay pauses via UIInputState and supports its button or Enter. Respawn target is `max(1, currentAct - 2)`. Checkpoints snapshot act, spawn, GameStateManager progress and inventory. Respawn reloads Island_Act1, then restores the target checkpoint after scene startup; scene-owned boar/meat/fire/crate state is reset by reload. Health and stamina restore full, then the Act 1 fall sequence applies 50% as before.
+- **Checkpoint choice:** Act 1 captures the initial crash-site player position; Act 2 captures Range Post 2 after starter gear is applied; Act 3 captures 8 m from BearClearing; Act 4 captures 8 m from UniversityAnchor; later acts use their entered player position.
+- **Testing menu/audit:** Added `LastSignal/Test Death`; Act 3 Audit now logs hit/wake state, ground delta, capsule center/height and attack cooldown.
+
+## Remaining verification
+
+- Unity Editor compilation and runtime execution were unavailable. Verify the new manager's overlay, reload timing, checkpoint content, crosshair/muzzle alignment, boar ray visibility/attack cadence, grounded drop placement, and Act 3 Audit output in Unity. No scene asset was edited directly.
+
 ## First-read findings and causes
 
 | Item | Files and behavior read | Cause found | Planned change |

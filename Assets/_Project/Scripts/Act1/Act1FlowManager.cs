@@ -194,6 +194,9 @@ public class Act1FlowManager : MonoBehaviour
         if (_ending)
             return;
 
+        DeathRespawnManager respawn = DeathRespawnManager.Instance;
+        if (respawn != null) { respawn.ShowDeath(trap ? "You fell into a trap" : message); return; }
+
         _ending = true;
         _paused = false;
         UIInputState.Push(_endingKey, null, pauseTime: true, dismissible: false);
@@ -338,6 +341,8 @@ public class Act1FlowManager : MonoBehaviour
 
     private void HandleDeath()
     {
+        DeathRespawnManager manager = DeathRespawnManager.Instance;
+        if (manager != null) { manager.ShowDeath("You Died"); return; }
         FailAndReload("You Died", false);
     }
 

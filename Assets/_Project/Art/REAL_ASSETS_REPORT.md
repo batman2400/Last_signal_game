@@ -25,8 +25,8 @@ The generated MainTrail from Range Post 2 `(706, 780)` to BearClearing `(930, 11
 ## Unity steps
 
 1. Open `Island_Act1.unity` in the Unity Editor and let the imported boar FBX finish importing.
-2. Run `LastSignal/Build Act 2 on Island` to rebuild Act 2 and the bridge, then run `LastSignal/Bridge Audit` in Play Mode. Confirm the bridge exists, reports REAL, and the three capsule checks are clear.
-3. Run `LastSignal/Build Act 3 on Island`, then `LastSignal/Act 3 Audit`. Confirm boar reports REAL and 14,800 triangles. In Play Mode, shoot it with bolts: first hit triggers its charge, the third kills it and drops Raw Meat.
+2. Run `LastSignal/Build Act 2 on Island` to rebuild Act 2 and the bridge, then run `LastSignal/Bridge Audit` from the Editor menu. Confirm the bridge exists, reports REAL, and the three capsule checks are clear.
+3. Run `LastSignal/Build Act 3 on Island`, then `LastSignal/Act 3 Audit` from the Editor menu. Confirm boar reports REAL and 14,800 triangles. Enter Play Mode and shoot it with bolts: first hit triggers its charge, the third kills it and drops Raw Meat.
 4. If the crossbow FBX is copied to the path above, rerun the Act 2 builder to replace both primitive crossbow views. Without the manual copy, the audit/build log reports FALLBACK.
 
 ## Unverified

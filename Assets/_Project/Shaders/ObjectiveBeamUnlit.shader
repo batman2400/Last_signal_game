@@ -2,9 +2,9 @@ Shader "LastSignal/ObjectiveBeamUnlit"
 {
     Properties
     {
-        _Color ("Tint", Color) = (1,0.78,0.12,0.38)
-        _EmissionColor ("Emission", Color) = (1.8,1.4,0.2,1)
-        _FadeStart ("Top Fade Start", Range(0,1)) = 0.55
+        _Color ("Tint", Color) = (1,0.8,0.05,0.9)
+        _EmissionColor ("Emission", Color) = (0.35,0.28,0.02,1)
+        _FadeStart ("Top Fade Start", Range(0,1)) = 0.72
     }
     SubShader
     {

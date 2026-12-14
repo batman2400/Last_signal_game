@@ -9,10 +9,11 @@ using UnityEngine.UI;
 public class MapUI : MonoBehaviour
 {
     // Player location symbols are deliberately larger than ordinary map markers.
-    private const float CornerPlayerDotPixels = 18f;
-    private const float CornerPlayerOutlinePixels = 26f;
-    private const float IslandPlayerWidthPixels = 72f;
-    private const float IslandPlayerHeightPixels = 84f;
+    private const float CornerPlayerDotPixels = 22f;
+    private const float CornerPlayerOutlinePixels = 30f;
+    private const float CornerPlayerShadowPixels = 38f;
+    private const float IslandPlayerWidthPixels = 80f;
+    private const float IslandPlayerHeightPixels = 94f;
     public enum MarkerKind
     {
         Place,
@@ -481,27 +482,16 @@ public class MapUI : MonoBehaviour
         image.material = _runtimeMapMaterial;
         image.raycastTarget = false;
 
-        var dotObject = new GameObject("PlayerPositionOutline", typeof(RectTransform));
+        // Three layers keep the player dot readable on land, water and parchment alike.
+        var dotObject = new GameObject("PlayerPositionMarker", typeof(RectTransform));
         dotObject.transform.SetParent(_cornerMapViewport, false);
         _cornerPlayerDot = dotObject.GetComponent<RectTransform>();
         _cornerPlayerDot.anchorMin = _cornerPlayerDot.anchorMax = new Vector2(0.5f, 0.5f);
         _cornerPlayerDot.pivot = new Vector2(0.5f, 0.5f);
-        _cornerPlayerDot.sizeDelta = new Vector2(CornerPlayerOutlinePixels, CornerPlayerOutlinePixels);
-        MapSymbolGraphic dotOutline = dotObject.AddComponent<MapSymbolGraphic>();
-        dotOutline.SetShape(MapSymbolShape.Circle);
-        dotOutline.color = Color.white;
-        dotOutline.raycastTarget = false;
-
-        var dotFillObject = new GameObject("BluePlayerDot", typeof(RectTransform));
-        dotFillObject.transform.SetParent(_cornerPlayerDot, false);
-        RectTransform dotFillRect = dotFillObject.GetComponent<RectTransform>();
-        dotFillRect.anchorMin = dotFillRect.anchorMax = new Vector2(0.5f, 0.5f);
-        dotFillRect.pivot = new Vector2(0.5f, 0.5f);
-        dotFillRect.sizeDelta = new Vector2(CornerPlayerDotPixels, CornerPlayerDotPixels);
-        MapSymbolGraphic dotFill = dotFillObject.AddComponent<MapSymbolGraphic>();
-        dotFill.SetShape(MapSymbolShape.Circle);
-        dotFill.color = new Color(0.08f, 0.4f, 0.9f, 1f);
-        dotFill.raycastTarget = false;
+        _cornerPlayerDot.sizeDelta = new Vector2(CornerPlayerShadowPixels, CornerPlayerShadowPixels);
+        AddCircleSymbol(_cornerPlayerDot, "PlayerDotShadow", CornerPlayerShadowPixels, new Color(0.03f, 0.04f, 0.09f, 0.95f));
+        AddCircleSymbol(_cornerPlayerDot, "PlayerDotOutline", CornerPlayerOutlinePixels, Color.white);
+        AddCircleSymbol(_cornerPlayerDot, "BluePlayerDot", CornerPlayerDotPixels, new Color(0.02f, 0.45f, 1f, 1f));
 
         // Yellow objective marker and dashed player-to-objective line on the corner map.
         for (int i = 0; i < _cornerDashes.Length; i++)
@@ -567,6 +557,10 @@ public class MapUI : MonoBehaviour
         if (size.x <= 0f || size.y <= 0f)
             size = _cornerMapRoot.sizeDelta - Vector2.one * 14f;
         Vector2 playerLocal = new Vector2((nx - 0.5f) * size.x, (nz - 0.5f) * size.y);
+        // Keep the whole marker inside the masked viewport even when the player is at the world edge.
+        float markerMargin = CornerPlayerShadowPixels * 0.5f + 2f;
+        playerLocal.x = Mathf.Clamp(playerLocal.x, -size.x * 0.5f + markerMargin, size.x * 0.5f - markerMargin);
+        playerLocal.y = Mathf.Clamp(playerLocal.y, -size.y * 0.5f + markerMargin, size.y * 0.5f - markerMargin);
         _cornerPlayerDot.anchoredPosition = playerLocal;
 
         bool hasObjective = _objectiveIsSet;
@@ -700,7 +694,7 @@ public class MapUI : MonoBehaviour
     private void BuildMapLegend()
     {
         var legend = CreateText("MapLegend", panel != null ? panel.transform : mapArea,
-            "<color=#397bb4>▲</color> YOU     <color=#d5a52d>◆</color> NEXT     <color=#b53b32>◆</color> DANGER",
+            "<color=#0a73ff>▲</color> YOU     <color=#d5a52d>◆</color> NEXT     <color=#b53b32>◆</color> DANGER",
             17f, new Color(0.26f, 0.2f, 0.13f), TextAlignmentOptions.Center);
         legend.richText = true;
         legend.rectTransform.anchorMin = legend.rectTransform.anchorMax = new Vector2(0.5f, 0.055f);
@@ -823,7 +817,7 @@ public class MapUI : MonoBehaviour
         Stretch(arrowRect, 5f);
         _playerArrow = arrowObject.AddComponent<MapSymbolGraphic>();
         _playerArrow.SetShape(MapSymbolShape.Arrow);
-        _playerArrow.color = new Color(0.12f, 0.43f, 0.78f, 1f);
+        _playerArrow.color = new Color(0.02f, 0.45f, 1f, 1f);
         _playerArrow.raycastTarget = false;
     }
 
@@ -1239,6 +1233,21 @@ public class MapUI : MonoBehaviour
     {
         if (target != null && target.activeSelf != active)
             target.SetActive(active);
+    }
+
+    private static MapSymbolGraphic AddCircleSymbol(Transform parent, string objectName, float size, Color color)
+    {
+        var go = new GameObject(objectName, typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        RectTransform rect = go.GetComponent<RectTransform>();
+        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = new Vector2(size, size);
+        MapSymbolGraphic symbol = go.AddComponent<MapSymbolGraphic>();
+        symbol.SetShape(MapSymbolShape.Circle);
+        symbol.color = color;
+        symbol.raycastTarget = false;
+        return symbol;
     }
 
     private RectTransform CreateSymbolRoot(string objectName, Transform parent, Vector2 size)

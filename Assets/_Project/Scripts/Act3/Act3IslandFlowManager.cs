@@ -27,6 +27,7 @@ public sealed class Act3IslandFlowManager : MonoBehaviour
     private float _nextUpdate;
     private bool _unlocked;
     private bool _hadCookedMeat;
+    private bool _boarObjectiveOnBoar;
 
     public static Act3IslandFlowManager Instance { get; private set; }
     public static bool BlocksGameplay => Instance != null && Instance.inventory != null && Instance.inventory.IsOpen;
@@ -84,8 +85,17 @@ public sealed class Act3IslandFlowManager : MonoBehaviour
 
         switch (_phase)
         {
+            case Phase.HuntBoar:
+                KeepBoarObjectiveCurrent();
+                break;
             case Phase.CollectMeat:
                 HandleInventoryChanged();
+                break;
+            case Phase.GoToCave:
+                // The trigger volume only fires on entry; a distance check keeps the flow alive
+                // if the player enters the cave before picking up the Raw Meat.
+                if (caveEntrance != null && Distance(player.position, caveEntrance.position) <= reachDistanceMeters)
+                    SetPhase(Phase.LightFire);
                 break;
             case Phase.LightFire:
                 if (bonfire != null && bonfire.IsLit) SetPhase(Phase.EatMeat);
@@ -121,6 +131,20 @@ public sealed class Act3IslandFlowManager : MonoBehaviour
         if (_phase == Phase.HuntBoar) SetPhase(Phase.CollectMeat);
     }
 
+    private void KeepBoarObjectiveCurrent()
+    {
+        bool onBoar = boar != null && boar.gameObject.activeInHierarchy;
+        if (onBoar == _boarObjectiveOnBoar)
+            return;
+
+        Transform target = onBoar ? boar : clearing;
+        if (target == null)
+            return;
+
+        _boarObjectiveOnBoar = onBoar;
+        ObjectiveBeam.Show(target, ObjectiveBeam.DangerBeamColor, "Boar");
+    }
+
     private void HandleInventoryChanged()
     {
         if (_phase == Phase.CollectMeat && inventory != null && inventory.GetCount("Raw Meat") > 0)
@@ -146,7 +170,11 @@ public sealed class Act3IslandFlowManager : MonoBehaviour
         switch (phase)
         {
             case Phase.HuntBoar:
-                target = boar; label = "Boar"; danger = true; tint = ObjectiveBeam.DangerBeamColor;
+                // The boar lives under the story-locked zone content, so the always-active
+                // clearing marker carries the red beam until the zone (and boar) activates.
+                _boarObjectiveOnBoar = boar != null && boar.gameObject.activeInHierarchy;
+                target = _boarObjectiveOnBoar || clearing == null ? boar : clearing;
+                label = "Boar"; danger = true; tint = ObjectiveBeam.DangerBeamColor;
                 _hint?.Show("Kill the boar. Three crossbow hits will bring it down - follow the red beam.");
                 break;
             case Phase.CollectMeat:

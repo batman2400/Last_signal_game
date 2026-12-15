@@ -26,7 +26,13 @@ public static class Act2SceneBuilder
     const string ParticleMatPath = "Assets/_Project/Materials/Act2/Spark.mat";
     const string MatDir = "Assets/_Project/Materials/Act2";
     const string BridgeModelPath = "Assets/_Project/Art/models/bridge/source/Bridge.fbx";
-    const string CrossbowModelPath = "Assets/_Project/Art/Act2/crossbow/tripo_convert_be4448f4-0969-48ef-9619-143eb5e9a67a.fbx";
+    // Real siege crossbow (source archive is 63 MB / 1.96M tris). A decimated OBJ (~72k tris)
+    // is used for the in-game pickup/held view; the full FBX remains in the archive.
+    const string CrossbowArchivePath = "Assets/_Project/Art/Act2/RangePost2/wooden-crate-low-poly-pbr/heavy-siege-crossbow-windlass-crank/source/Zyklus18_Zeile8.zip";
+    const string CrossbowSourceFbxPath = "Assets/_Project/Art/Act2/RangePost2/wooden-crate-low-poly-pbr/heavy-siege-crossbow-windlass-crank/source/Zyklus18_Zeile8.fbx";
+    const string CrossbowModelPath = "Assets/_Project/Art/Act2/RangePost2/wooden-crate-low-poly-pbr/heavy-siege-crossbow-windlass-crank/source/Zyklus18_Zeile8_decimated.obj";
+    const string CrossbowFallbackModelPath = "Assets/_Project/Art/Act2/crossbow/tripo_convert_be4448f4-0969-48ef-9619-143eb5e9a67a.fbx";
+    const string CrossbowBaseColorPath = "Assets/_Project/Art/Act2/RangePost2/wooden-crate-low-poly-pbr/heavy-siege-crossbow-windlass-crank/textures/Zyklus18_Zeile8_basecolor.jpeg";
     // Keep island view distance configurable here to balance visibility and rendering cost.
     public const float CameraFarClipMeters = 2500f;
     // Linear fog ends before the camera far clip; the objective beam shader ignores fog.
@@ -599,20 +605,24 @@ public static class Act2SceneBuilder
         if (previous != null) UnityEngine.Object.DestroyImmediate(previous.gameObject);
         var root = Child(ctx.PlayerCamera.transform, "WeaponViewmodels");
         var crossbow = Child(root, "CrossbowView").gameObject;
-        GameObject crossbowAsset = AssetDatabase.LoadAssetAtPath<GameObject>(CrossbowModelPath);
+        GameObject crossbowAsset = LoadCrossbowModel();
         int crossbowTriangles = CountModelTriangles(crossbowAsset);
-        const int maxHeldCrossbowTriangles = 25000;
+        const int maxHeldCrossbowTriangles = 150000;
         if (crossbowAsset != null && crossbowTriangles <= maxHeldCrossbowTriangles)
         {
             GameObject heldModel = (GameObject)PrefabUtility.InstantiatePrefab(crossbowAsset);
             heldModel.name = "CrossbowHeld_REAL";
             heldModel.transform.SetParent(crossbow.transform, false);
             FitCrossbowVisual(heldModel.transform, 0.62f, Quaternion.identity);
+            ApplyCrossbowMaterial(heldModel);
             DisableVisualCollidersAndShadows(heldModel);
             ctx.RealHeldCrossbow = true;
+            Debug.Log("[Act2Builder] Held crossbow: REAL " + AssetDatabase.GetAssetPath(crossbowAsset) + " triangles=" + crossbowTriangles);
         }
         else
         {
+            if (crossbowAsset != null)
+                Debug.LogWarning("[Act2Builder] Held crossbow too heavy (" + crossbowTriangles + " tris), using primitive proxy.");
             SolidMesh(crossbow.transform, "Stock", new Vector3(0.28f, -0.22f, 0.56f), new Vector3(0.08f, 0.09f, 0.54f), ctx.Mat["Bark"], PrimitiveType.Cube);
             SolidMesh(crossbow.transform, "Limbs", new Vector3(0.28f, -0.18f, 0.78f), new Vector3(0.56f, 0.04f, 0.06f), ctx.Mat["MetalDark"], PrimitiveType.Cube);
             SolidMesh(crossbow.transform, "Trigger", new Vector3(0.28f, -0.29f, 0.52f), new Vector3(0.09f, 0.1f, 0.1f), ctx.Mat["Bark"], PrimitiveType.Cube);
@@ -1296,21 +1306,27 @@ public static class Act2SceneBuilder
 
     static GameObject CreateCrossbowPickup(Ctx ctx, Transform parent, Vector3 world)
     {
-        GameObject modelAsset = AssetDatabase.LoadAssetAtPath<GameObject>(CrossbowModelPath);
+        // Prefer the decimated real siege-crossbow model (~72k tris). Falls back to the
+        // smaller placeholder crossbow, then to a primitive proxy if nothing is imported.
+        GameObject modelAsset = LoadCrossbowModel();
         if (modelAsset != null)
         {
             ctx.RealCrateCrossbow = true;
+            Debug.Log("[Act2Builder] Crossbow pickup: REAL " + AssetDatabase.GetAssetPath(modelAsset)
+                + " triangles=" + CountModelTriangles(modelAsset));
             return CreatePrimitiveVisualPickup(ctx, parent, "Crossbow", world, "Crossbow", new Vector3(1.05f, 0.42f, 0.95f), visual =>
             {
                 GameObject model = (GameObject)PrefabUtility.InstantiatePrefab(modelAsset);
                 model.name = "CrossbowCrate_REAL";
                 model.transform.SetParent(visual, false);
                 FitCrossbowVisual(model.transform, 0.9f, Quaternion.Euler(90f, 0f, 0f));
+                ApplyCrossbowMaterial(model);
                 DisableVisualCollidersAndShadows(model);
             });
         }
 
         ctx.RealCrateCrossbow = false;
+        Debug.LogWarning("[Act2Builder] Crossbow pickup: real model not imported, using primitive proxy.");
         return CreatePrimitiveVisualPickup(ctx, parent, "Crossbow", world, "Crossbow", new Vector3(1.05f, 0.42f, 0.95f), visual =>
         {
             Material wood = ctx.Mat["Bark"];
@@ -1439,5 +1455,54 @@ public static class Act2SceneBuilder
         so.FindProperty("pickupSfx").objectReferenceValue = ctx.Sfx;
         so.ApplyModifiedPropertiesWithoutUndo();
         return go;
+    }
+
+    static GameObject LoadCrossbowModel()
+    {
+        // 1) Decimated real siege crossbow (committed OBJ, ~72k tris) - preferred.
+        GameObject asset = AssetDatabase.LoadAssetAtPath<GameObject>(CrossbowModelPath);
+        if (asset != null) return asset;
+
+        // 2) If the full FBX was manually extracted from the ZIP, accept it only when sane.
+        asset = AssetDatabase.LoadAssetAtPath<GameObject>(CrossbowSourceFbxPath);
+        if (asset != null && CountModelTriangles(asset) <= 150000) return asset;
+
+        // 3) Smaller legacy placeholder crossbow.
+        asset = AssetDatabase.LoadAssetAtPath<GameObject>(CrossbowFallbackModelPath);
+        if (asset != null) return asset;
+
+        return null;
+    }
+
+    static Material GetOrCreateCrossbowMaterial()
+    {
+        const string matPath = MatDir + "/CrossbowReal.mat";
+        Material mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+        Shader shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+        if (mat == null)
+        {
+            mat = new Material(shader) { name = "CrossbowReal" };
+            AssetDatabase.CreateAsset(mat, matPath);
+        }
+        Texture2D baseMap = AssetDatabase.LoadAssetAtPath<Texture2D>(CrossbowBaseColorPath);
+        if (baseMap != null)
+        {
+            mat.SetTexture("_BaseMap", baseMap);
+            mat.SetColor("_BaseColor", Color.white);
+        }
+        return mat;
+    }
+
+    static void ApplyCrossbowMaterial(GameObject model)
+    {
+        if (model == null) return;
+        string path = AssetDatabase.GetAssetPath(model);
+        // Only force-apply the real crossbow texture to the real crossbow model.
+        if (string.IsNullOrEmpty(path) || !path.Contains("heavy-siege-crossbow-windlass-crank"))
+            return;
+        Material mat = GetOrCreateCrossbowMaterial();
+        if (mat == null) return;
+        foreach (Renderer renderer in model.GetComponentsInChildren<Renderer>(true))
+            if (renderer != null) renderer.sharedMaterial = mat;
     }
 }

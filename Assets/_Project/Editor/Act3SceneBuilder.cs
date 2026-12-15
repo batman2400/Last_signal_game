@@ -876,7 +876,6 @@ public static class Act3SceneBuilder
         // Setup waypoints around the clearing
         ai.waypoints = new Transform[] { };
         ai.wanderSpeed = 1.5f;
-        ai.alertRadius = 20f;
         ai.chargeSpeed = 8f;
         ai.chargeDuration = 2f;
         ai.heavyDamage = 40f;

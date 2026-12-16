@@ -31,6 +31,53 @@ public static class Act1SceneBuilder
     const string TerrainMatPath = "Assets/_Project/Materials/Act1/TerrainLit.mat";
     const string VolumePath = "Assets/_Project/Settings/Act1VolumeProfile.asset";
     const string ParticleMatPath = "Assets/_Project/Materials/Act1/FlameParticle.mat";
+    const string RangePostArtRoot = "Assets/_Project/Art/Act1/RangePost1";
+    const string SeatArtRoot = "Assets/_Project/Art/Act1/seat";
+
+    // Real Act 1 Range Post assets (kept as arrays so a missing import falls back instead of breaking the build).
+    static readonly string[] MapModelPaths =
+    {
+        RangePostArtRoot + "/adventure-map/source/Map_01.fbx",
+        "Assets/_Project/Art/Models/pirates-map/source/Pirates_Map.fbx"
+    };
+    static readonly string[] MapTexturePaths =
+    {
+        RangePostArtRoot + "/adventure-map/textures/map_Base_Color.jpeg"
+    };
+    static readonly string[] CompassModelPaths =
+    {
+        RangePostArtRoot + "/compass/source/Compass.fbx",
+        "Assets/_Project/Art/Models/pirate-compass/source/M_Compass_L.fbx"
+    };
+    static readonly string[] CompassTexturePaths =
+    {
+        RangePostArtRoot + "/compass/textures/Compass_Mat_Base_color.png"
+    };
+    static readonly string[] ChocolateModelPaths =
+    {
+        RangePostArtRoot + "/hersheys-chocolate-bar/source/Hersheys_ChocolateBar.fbx"
+    };
+    static readonly string[] ChocolateTexturePaths =
+    {
+        RangePostArtRoot + "/hersheys-chocolate-bar/textures/Chocolate Bar.fw.png",
+        RangePostArtRoot + "/hersheys-chocolate-bar/textures/Chocolate Bar Back.fw.png"
+    };
+    static readonly string[] MedkitModelPaths =
+    {
+        RangePostArtRoot + "/medical-kit/source/medical_kit.obj"
+    };
+    static readonly string[] MedkitTexturePaths =
+    {
+        RangePostArtRoot + "/medical-kit/textures/medical kit_Medkit_BaseColor.png"
+    };
+    const string BoothModelPath = RangePostArtRoot + "/securityparking-booth-game-asset/source/Booth.gltf";
+    const string BoothTextureRoot = RangePostArtRoot + "/securityparking-booth-game-asset/textures";
+    internal const string CrateModelPath = RangePostArtRoot + "/wooden-crate-low-poly-pbr/source/Crate.fbx";
+    internal const string CrateTexturePath = RangePostArtRoot + "/wooden-crate-low-poly-pbr/textures/Crate_Albedo.png";
+    const string SeatModelPath = SeatArtRoot + "/source/chair_low.fbx";
+    const string SeatTexturePath = SeatArtRoot + "/textures/chairVRayCompleteMap.jpg";
+    const float RangePostBoothHeight = 2.6f;
+
     static float WorldSize = 220f;
     const float WreckScale = 3f;
     const float WreckSideOffset = 32f;
@@ -985,7 +1032,6 @@ public static class Act1SceneBuilder
         PlaceGuardLoot(ctx);
         CreateTrigger(ctx, ctx.RangePost1, "Trigger_Enter", Vector3.zero);
         CreateGuidePath(ctx, Crash, Guard);
-        CreateRiverBridge(ctx);
 
         CreateZoneActivator(ctx, zoneCrash, zonePost);
     }
@@ -1169,12 +1215,161 @@ public static class Act1SceneBuilder
         if (oldGuideBeacon != null)
             Object.DestroyImmediate(oldGuideBeacon.gameObject);
 
-        // Shared with Act 2: 1.4 m doorway, 2.2 m clear opening, solid floor/walls/roof.
-        RangePostShelterBuilder.BuildShelter(ctx.RangePost1,
-            new Vector3(Guard.x, ctx.GuardGround, Guard.y),
-            new Vector3(Crash.x, 0f, Crash.y), ctx.Mat, true);
+        // Prefer the real booth and props supplied under Assets/_Project/Art/Act1.
+        // The primitive shelter is only a fallback until those assets are imported.
+        if (!TryBuildRealRangePost(ctx, ctx.RangePost1, visual))
+        {
+            // Shared with Act 2: 1.4 m doorway, 2.2 m clear opening, solid floor/walls/roof.
+            RangePostShelterBuilder.BuildShelter(ctx.RangePost1,
+                new Vector3(Guard.x, ctx.GuardGround, Guard.y),
+                new Vector3(Crash.x, 0f, Crash.y), ctx.Mat, true);
+        }
 
         CreateRangePostBeacon(ctx, ctx.RangePost1);
+    }
+
+    static bool TryBuildRealRangePost(Ctx ctx, Transform post, Transform booth)
+    {
+        if (ctx == null || post == null || booth == null)
+            return false;
+
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(BoothModelPath);
+        if (prefab == null)
+        {
+            Debug.LogWarning("[Act1Builder] Real booth not found at " + BoothModelPath + "; using primitive shelter.");
+            return false;
+        }
+
+        // Clear any proxy parts left over from a previous build.
+        for (int i = booth.childCount - 1; i >= 0; i--)
+            Object.DestroyImmediate(booth.GetChild(i).gameObject);
+
+        var model = (GameObject)PrefabUtility.InstantiatePrefab(prefab, booth);
+        model.name = "BoothModel";
+        model.transform.localPosition = Vector3.zero;
+        model.transform.localRotation = Quaternion.identity;
+        model.transform.localScale = Vector3.one;
+
+        Renderer[] renderers = model.GetComponentsInChildren<Renderer>(true);
+        if (renderers.Length == 0)
+        {
+            Debug.LogWarning("[Act1Builder] Real booth imported with no renderers; using primitive shelter.");
+            Object.DestroyImmediate(model);
+            return false;
+        }
+
+        DisableImportedColliders(model);
+
+        // The booth's door faces local +Z; rotate it to face the player's approach (post local -Z).
+        model.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+        ApplyBoothMaterials(model, ctx.Mat["Wood"]);
+
+        // Normalise to a believable guard-booth height and sit its base on the post floor.
+        float height = Mathf.Max(0.01f, RenderBounds(model).size.y);
+        model.transform.localScale = Vector3.one * (RangePostBoothHeight / height);
+
+        Bounds scaled = RenderBounds(model);
+        model.transform.position += new Vector3(0f, post.position.y - scaled.min.y + 0.02f, 0f);
+
+        // The real booth is a solid guard hut; loot lives on the exterior table/crate in front of the door.
+        Bounds local = WorldBoundsToLocal(booth, RenderBounds(model));
+        AddSimpleBoxCollider(booth.gameObject, local.center, local.size);
+
+        Transform table = Child(booth, "Table");
+        table.localPosition = new Vector3(-1.35f, 0.75f, -1.15f);
+        SolidMesh(table, "TableTop", Vector3.zero, new Vector3(1.6f, 0.1f, 0.85f), ctx.Mat["Wood"], PrimitiveType.Cube);
+
+        TryPlaceRealSeat(ctx, booth);
+
+        Debug.Log("[Act1Builder] Real Range Post 1 booth placed at " + post.position + "; collider size=" + local.size);
+        return true;
+    }
+
+    static void ApplyBoothMaterials(GameObject model, Material fallback)
+    {
+        Renderer[] renderers = model.GetComponentsInChildren<Renderer>(true);
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            string matName = renderers[i].sharedMaterial != null
+                ? renderers[i].sharedMaterial.name.ToLowerInvariant()
+                : string.Empty;
+
+            string key;
+            if (matName.Contains("wood"))
+                key = "Wood";
+            else if (matName.Contains("glass"))
+                continue; // keep the glTF glass material so the windows stay transparent
+            else if (matName.Contains("frame") || matName.Contains("rusty"))
+                key = "Metal2";
+            else if (matName.Contains("metal"))
+                key = "Metal1";
+            else
+            {
+                renderers[i].sharedMaterial = fallback;
+                continue;
+            }
+
+            renderers[i].sharedMaterial = GetOrCreateArtMaterial("RangePostBooth" + key,
+                BoothTextureRoot + "/" + key + "-Diff.png");
+        }
+    }
+
+    static void TryPlaceRealSeat(Ctx ctx, Transform booth)
+    {
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(SeatModelPath);
+        if (prefab == null)
+            return;
+
+        var seat = (GameObject)PrefabUtility.InstantiatePrefab(prefab, booth);
+        seat.name = "Chair";
+        seat.transform.localPosition = new Vector3(-2.45f, 0f, -0.85f);
+        seat.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+        seat.transform.localScale = Vector3.one;
+        DisableImportedColliders(seat);
+
+        float height = Mathf.Max(0.01f, RenderBounds(seat).size.y);
+        seat.transform.localScale = Vector3.one * (0.95f / height);
+        Bounds scaled = RenderBounds(seat);
+        seat.transform.position += new Vector3(0f, booth.position.y - scaled.min.y + 0.02f, 0f);
+
+        ApplyModelMaterial(seat, ctx.Mat["Wood"], "RangePostSeat", new[] { SeatTexturePath });
+
+        Bounds local = WorldBoundsToLocal(booth, RenderBounds(seat));
+        var colliderGo = new GameObject("ChairCollider");
+        colliderGo.transform.SetParent(booth, false);
+        colliderGo.transform.localPosition = local.center;
+        var collider = colliderGo.AddComponent<BoxCollider>();
+        collider.size = local.size;
+    }
+
+    static Bounds WorldBoundsToLocal(Transform root, Bounds world)
+    {
+        Vector3 c = world.center;
+        Vector3 e = world.extents;
+        Vector3[] corners =
+        {
+            c + new Vector3(e.x, e.y, e.z), c + new Vector3(-e.x, e.y, e.z),
+            c + new Vector3(e.x, -e.y, e.z), c + new Vector3(-e.x, -e.y, e.z),
+            c + new Vector3(e.x, e.y, -e.z), c + new Vector3(-e.x, e.y, -e.z),
+            c + new Vector3(e.x, -e.y, -e.z), c + new Vector3(-e.x, -e.y, -e.z)
+        };
+
+        bool has = false;
+        Bounds local = new Bounds();
+        for (int i = 0; i < corners.Length; i++)
+        {
+            Vector3 lp = root.InverseTransformPoint(corners[i]);
+            if (!has)
+            {
+                local = new Bounds(lp, Vector3.zero);
+                has = true;
+            }
+            else
+            {
+                local.Encapsulate(lp);
+            }
+        }
+        return local;
     }
 
     static void CreateRangePostBeacon(Ctx ctx, Transform parent)
@@ -1254,25 +1449,26 @@ public static class Act1SceneBuilder
         if (booth == null)
             return;
 
-        // Keep the crate on the floor beside the table, outside the doorway line.
+        // Keep the crate on the floor beside the exterior table, in front of the booth door.
         Transform contents = CreateRangePostSupplyCrate(ctx, items,
-            booth.TransformPoint(new Vector3(1.35f, 0.2f, 0.65f)));
+            booth.TransformPoint(new Vector3(1.35f, 0.02f, -1.15f)));
         Transform table = booth.Find("Table");
-        Vector3 tableCenter = table != null ? table.position : booth.TransformPoint(new Vector3(-1.4f, 0.81f, 0.8f));
+        Vector3 tableCenter = table != null ? table.position : booth.TransformPoint(new Vector3(-1.4f, 0.81f, -1.15f));
         Vector3 tableRight = table != null ? table.right : booth.right;
         Vector3 tableUp = table != null ? table.up : booth.up;
 
-        GameObject mapPickup = CreateModelPickup(ctx, items, "Map", tableCenter - tableRight * 0.42f + tableUp * 0.12f,
-            "Assets/_Project/Art/Models/pirates-map/source/Pirates_Map.fbx", 0.35f, ctx.Mat["Map"], PrimitiveType.Cube);
-        GameObject compassPickup = CreateModelPickup(ctx, items, "Compass", tableCenter + tableRight * 0.42f + tableUp * 0.12f,
-            "Assets/_Project/Art/Models/pirate-compass/source/M_Compass_L.fbx", 0.22f, ctx.Mat["Gold"], PrimitiveType.Cylinder);
+        GameObject mapPickup = CreateModelPickup(ctx, items, "Map", tableCenter - tableRight * 0.28f + tableUp * 0.06f,
+            MapModelPaths, 0.35f, ctx.Mat["Map"], PrimitiveType.Cube, MapTexturePaths);
+        GameObject compassPickup = CreateModelPickup(ctx, items, "Compass", tableCenter + tableRight * 0.28f + tableUp * 0.06f,
+            CompassModelPaths, 0.22f, ctx.Mat["Gold"], PrimitiveType.Cylinder, CompassTexturePaths);
 
         Vector3 cratePos = contents.parent.position;
         CreateBandagePickup(ctx, items, cratePos);
         CreatePickup(ctx, items, "Painkillers", cratePos, ctx.Mat["White"], PrimitiveType.Capsule, new Vector3(0.14f, 0.18f, 0.14f), "Item_Painkillers");
         CreateMedkitPickup(ctx, items, cratePos);
         CreatePickup(ctx, items, "Water Bottle", cratePos, ctx.Mat["Water"], PrimitiveType.Cylinder, new Vector3(0.14f, 0.24f, 0.14f), "Item_Water");
-        CreatePickup(ctx, items, "Chocolates", cratePos, ctx.Mat["Chocolate"], PrimitiveType.Cube, new Vector3(0.22f, 0.08f, 0.16f), "Item_Chocolates");
+        CreateModelPickup(ctx, items, "Chocolates", cratePos, ChocolateModelPaths, 0.22f,
+            ctx.Mat["Chocolate"], PrimitiveType.Cube, ChocolateTexturePaths, "Item_Chocolates");
 
         PickupItem[] pickups = items.GetComponentsInChildren<PickupItem>(true);
         int packedIndex = 0;
@@ -1299,7 +1495,7 @@ public static class Act1SceneBuilder
 
     static Transform CreateRangePostSupplyCrate(Ctx ctx, Transform parent, Vector3 worldPosition)
     {
-        return RangePostShelterBuilder.CreateSupplyCrate(parent, worldPosition, ctx.Mat);
+        return RangePostShelterBuilder.CreateSupplyCrate(parent, worldPosition, ctx.Mat, true);
     }
 
     static void PlaceCraftMaterials(Ctx ctx)
@@ -1976,55 +2172,6 @@ public static class Act1SceneBuilder
         SolidMesh(Child(go.transform, "Model_" + name), name + "Mesh", Vector3.zero, scale, mat, type);
     }
 
-    static void CreateRiverBridge(Ctx ctx)
-    {
-        const string prefabPath = "Assets/_Project/Prefabs/OrganiserPack/PF_Bridge.prefab";
-        const string modelPath = "Assets/_Project/Art/models/bridge/source/Bridge.fbx";
-        // Ford is the only authored river crossing (IslandTerrain README / generator anchors).
-        Vector2 ford = new Vector2(900f, 880f);
-
-        GameObject source = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
-        if (source == null) source = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
-        if (source == null)
-        {
-            Debug.LogWarning("[Act1Builder] Bridge asset missing (PF_Bridge.prefab / Bridge.fbx). Skipping ford bridge; river crossing remains UNVERIFIED.");
-            return;
-        }
-
-        var bridge = (GameObject)PrefabUtility.InstantiatePrefab(source);
-        bridge.name = "RiverFordBridge";
-        bridge.transform.SetParent(ctx.World, true);
-
-        // Main trail crosses the ford ENE (795,832)->(1000,892). Align bridge length (prefab local Z)
-        // with that direction so the deck carries the player across the river channel.
-        Vector2 trailDir = new Vector2(1000f - 795f, 892f - 832f).normalized;
-        float yaw = Mathf.Atan2(trailDir.x, trailDir.y) * Mathf.Rad2Deg;
-        bridge.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
-
-        // PF_Bridge prefab origin is deck level. Lift slightly above the shallow ford.
-        float deckY = Ground(ctx, ford.x, ford.y) + 0.45f;
-        bridge.transform.position = new Vector3(ford.x, deckY, ford.y);
-
-        EnsureBridgeWalkCollider(bridge);
-        Debug.Log("[Act1Builder] River ford bridge placed at " + bridge.transform.position + " yaw=" + yaw.ToString("F1") + " source=" + AssetDatabase.GetAssetPath(source));
-    }
-
-    static void EnsureBridgeWalkCollider(GameObject bridge)
-    {
-        if (bridge == null) return;
-        // PF_Bridge already includes mesh colliders; add a simple deck box as a reliable walk surface.
-        foreach (BoxCollider existing in bridge.GetComponentsInChildren<BoxCollider>(true))
-            if (existing != null && existing.gameObject.name == "BridgeDeckWalk")
-                return;
-
-        var deck = new GameObject("BridgeDeckWalk");
-        deck.transform.SetParent(bridge.transform, false);
-        deck.transform.localPosition = new Vector3(0f, -0.08f, 0f);
-        var box = deck.AddComponent<BoxCollider>();
-        box.isTrigger = false;
-        box.size = new Vector3(2.6f, 0.25f, 8.2f);
-    }
-
     static void CreateGuidePath(Ctx ctx, Vector2 from, Vector2 to)
     {
         var root = new GameObject("GuidePath").transform;
@@ -2145,7 +2292,7 @@ public static class Act1SceneBuilder
         // Visual-only: no collider (prevents invisible walls).
     }
 
-    static void DisableImportedColliders(GameObject root)
+    internal static void DisableImportedColliders(GameObject root)
     {
         if (root == null) return;
         var colliders = root.GetComponentsInChildren<Collider>(true);
@@ -2406,15 +2553,48 @@ public static class Act1SceneBuilder
 
     static GameObject CreateModelPickup(Ctx ctx, Transform parent, string itemName, Vector3 world, string assetPath, float targetSize, Material fallbackMat, PrimitiveType fallbackShape)
     {
-        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(assetPath);
-        if (prefab == null)
-            return CreatePickup(ctx, parent, itemName, world, fallbackMat, fallbackShape, new Vector3(targetSize, targetSize, targetSize));
+        return CreateModelPickup(ctx, parent, itemName, world, new[] { assetPath }, targetSize, fallbackMat, fallbackShape);
+    }
 
-        var go = new GameObject("Item_" + SanitizeName(itemName));
+    /// <summary>
+    /// Instantiates the first available model from <paramref name="assetPaths"/>, scales it to
+    /// <paramref name="targetSize"/> and adds the pickup trigger. Falls back to a primitive.
+    /// </summary>
+    static GameObject CreateModelPickup(Ctx ctx, Transform parent, string itemName, Vector3 world, string[] assetPaths,
+        float targetSize, Material fallbackMat, PrimitiveType fallbackShape, string[] texturePaths = null, string objectName = null)
+    {
+        GameObject prefab = null;
+        string usedPath = null;
+        if (assetPaths != null)
+        {
+            for (int i = 0; i < assetPaths.Length; i++)
+            {
+                if (string.IsNullOrEmpty(assetPaths[i]))
+                    continue;
+                prefab = AssetDatabase.LoadAssetAtPath<GameObject>(assetPaths[i]);
+                if (prefab != null)
+                {
+                    usedPath = assetPaths[i];
+                    break;
+                }
+            }
+        }
+
+        if (prefab == null)
+        {
+            Debug.LogWarning("[Act1Builder] No model found for " + itemName + "; using primitive fallback.");
+            return CreatePickup(ctx, parent, itemName, world, fallbackMat, fallbackShape,
+                new Vector3(targetSize, targetSize, targetSize), objectName);
+        }
+
+        var go = new GameObject(objectName ?? ("Item_" + SanitizeName(itemName)));
         go.transform.position = world;
         go.transform.SetParent(parent, true);
         var visual = Child(go.transform, "Model_Mesh");
         var model = (GameObject)PrefabUtility.InstantiatePrefab(prefab, visual);
+        model.name = "Model_" + SanitizeName(itemName);
+        DisableImportedColliders(model);
+
         var renderers = model.GetComponentsInChildren<Renderer>(true);
         if (renderers.Length > 0)
         {
@@ -2425,6 +2605,9 @@ public static class Act1SceneBuilder
             if (maxDim > 0.001f)
                 model.transform.localScale *= targetSize / maxDim;
         }
+
+        ApplyModelMaterial(model, fallbackMat, "RangePost_" + SanitizeName(itemName), texturePaths);
+
         var box = go.AddComponent<BoxCollider>();
         box.isTrigger = true;
         box.size = new Vector3(Mathf.Max(0.35f, targetSize), Mathf.Max(0.35f, targetSize), Mathf.Max(0.35f, targetSize));
@@ -2434,7 +2617,90 @@ public static class Act1SceneBuilder
         so.FindProperty("amount").intValue = 1;
         so.FindProperty("pickupSfx").objectReferenceValue = ctx.Sfx;
         so.ApplyModifiedPropertiesWithoutUndo();
+        Debug.Log("[Act1Builder] " + itemName + " pickup uses " + usedPath);
         return go;
+    }
+
+    /// <summary>Assigns imported textures to a model's renderers, creating URP/Lit materials under Materials/Act1.</summary>
+    static void ApplyModelMaterial(GameObject model, Material fallbackMat, string materialName, string[] texturePaths)
+    {
+        if (model == null || (texturePaths == null || texturePaths.Length == 0))
+            return;
+
+        string basePath = null;
+        for (int i = 0; i < texturePaths.Length; i++)
+        {
+            if (string.IsNullOrEmpty(texturePaths[i]))
+                continue;
+            string file = System.IO.Path.GetFileNameWithoutExtension(texturePaths[i]).ToLowerInvariant();
+            if (file.Contains("normal") || file.Contains("metallic") || file.Contains("rough") ||
+                file.Contains("_ao") || file.Contains("opacity") || file.Contains("specular"))
+                continue;
+            basePath = texturePaths[i];
+            break;
+        }
+        if (basePath == null)
+            return;
+
+        Renderer[] renderers = model.GetComponentsInChildren<Renderer>(true);
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            string rendererMat = renderers[i].sharedMaterial != null
+                ? renderers[i].sharedMaterial.name.ToLowerInvariant()
+                : string.Empty;
+
+            string chosenPath = basePath;
+            string suffix = string.Empty;
+            if (texturePaths.Length > 1)
+            {
+                // Chocolate bars ship a separate front/back wrapper texture.
+                if (rendererMat.Contains("back") || rendererMat.Contains("02"))
+                {
+                    chosenPath = texturePaths.Length > 1 ? texturePaths[1] : basePath;
+                    suffix = "_Back";
+                }
+            }
+
+            Material mat = GetOrCreateArtMaterial(materialName + suffix, chosenPath);
+            renderers[i].sharedMaterial = mat;
+        }
+    }
+
+    internal static Material GetOrCreateArtMaterial(string name, string diffuseTexturePath)
+    {
+        const string folder = "Assets/_Project/Materials/Act1";
+        if (!AssetDatabase.IsValidFolder(folder))
+            AssetDatabase.CreateFolder("Assets/_Project/Materials", "Act1");
+
+        string path = folder + "/" + name + ".mat";
+        Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (mat == null)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            mat = new Material(shader) { name = name };
+            AssetDatabase.CreateAsset(mat, path);
+        }
+
+        Texture2D tex = AssetDatabase.LoadAssetAtPath<Texture2D>(diffuseTexturePath);
+        if (tex != null && mat.HasProperty("_BaseMap"))
+        {
+            mat.SetTexture("_BaseMap", tex);
+            mat.SetColor("_BaseColor", Color.white);
+            EditorUtility.SetDirty(mat);
+        }
+        return mat;
+    }
+
+    internal static Bounds RenderBounds(GameObject root)
+    {
+        Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+        if (renderers.Length == 0)
+            return new Bounds(root.transform.position, Vector3.zero);
+
+        Bounds bounds = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++)
+            bounds.Encapsulate(renderers[i].bounds);
+        return bounds;
     }
 
     static GameObject CreateBandagePickup(Ctx ctx, Transform parent, Vector3 world)
@@ -2463,6 +2729,16 @@ public static class Act1SceneBuilder
 
     static GameObject CreateMedkitPickup(Ctx ctx, Transform parent, Vector3 world)
     {
+        // Prefer the real medical kit supplied with Act 1; keep the marked primitive as fallback.
+        foreach (string path in MedkitModelPaths)
+        {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(path) != null)
+            {
+                return CreateModelPickup(ctx, parent, "Medkit", world, MedkitModelPaths, 0.32f,
+                    ctx.Mat["White"], PrimitiveType.Cube, MedkitTexturePaths, "Item_Medkit");
+            }
+        }
+
         var go = CreatePickup(ctx, parent, "Medkit", world, ctx.Mat["White"], PrimitiveType.Cube,
             new Vector3(0.3f, 0.18f, 0.24f), "Item_Medkit");
         Transform visual = go.transform.Find("Model_Mesh");
@@ -2539,7 +2815,7 @@ public static class RangePostShelterBuilder
     }
 
     public static Transform CreateSupplyCrate(Transform parent, Vector3 worldPosition,
-        IDictionary<string, Material> materials)
+        IDictionary<string, Material> materials, bool useRealCrateModel = false)
     {
         if (parent == null || materials == null)
             return null;
@@ -2551,16 +2827,62 @@ public static class RangePostShelterBuilder
 
         var visual = new GameObject("CrateModel").transform;
         visual.SetParent(crate.transform, false);
-        SolidMesh(visual, "CrateBottom", new Vector3(0f, 0.08f, 0f), new Vector3(0.82f, 0.16f, 0.82f), wood, PrimitiveType.Cube);
-        SolidMesh(visual, "CrateFront", new Vector3(0f, 0.34f, -0.36f), new Vector3(0.82f, 0.52f, 0.1f), wood, PrimitiveType.Cube);
-        SolidMesh(visual, "CrateBack", new Vector3(0f, 0.34f, 0.36f), new Vector3(0.82f, 0.52f, 0.1f), wood, PrimitiveType.Cube);
-        SolidMesh(visual, "CrateLeft", new Vector3(-0.36f, 0.34f, 0f), new Vector3(0.1f, 0.52f, 0.62f), wood, PrimitiveType.Cube);
-        SolidMesh(visual, "CrateRight", new Vector3(0.36f, 0.34f, 0f), new Vector3(0.1f, 0.52f, 0.62f), wood, PrimitiveType.Cube);
+
+        bool realCrate = false;
+        Material crateBodyMat = wood;
+        if (useRealCrateModel)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(Act1SceneBuilder.CrateModelPath);
+            if (prefab != null)
+            {
+                var model = (GameObject)PrefabUtility.InstantiatePrefab(prefab, visual);
+                model.name = "CrateMesh";
+                model.transform.localPosition = Vector3.zero;
+                model.transform.localRotation = Quaternion.identity;
+                model.transform.localScale = Vector3.one;
+                Act1SceneBuilder.DisableImportedColliders(model);
+
+                Bounds bounds = Act1SceneBuilder.RenderBounds(model);
+                if (bounds.size.x > 0.001f && bounds.size.y > 0.001f && bounds.size.z > 0.001f)
+                {
+                    // Keep the body under the 0.6 m lid hinge and within the crate footprint.
+                    float scaleY = 0.58f / bounds.size.y;
+                    float scaleXZ = 0.8f / Mathf.Max(bounds.size.x, bounds.size.z);
+                    model.transform.localScale = Vector3.one * Mathf.Min(scaleY, scaleXZ);
+
+                    Bounds scaled = Act1SceneBuilder.RenderBounds(model);
+                    model.transform.position += new Vector3(
+                        crate.transform.position.x - scaled.center.x,
+                        crate.transform.position.y - scaled.min.y,
+                        crate.transform.position.z - scaled.center.z);
+
+                    Material crateMat = Act1SceneBuilder.GetOrCreateArtMaterial(
+                        "RangePostSupplyCrate", Act1SceneBuilder.CrateTexturePath);
+                    foreach (Renderer renderer in model.GetComponentsInChildren<Renderer>(true))
+                        renderer.sharedMaterial = crateMat;
+                    crateBodyMat = crateMat;
+                }
+
+                // Marker so Act1FlowManager keeps the real crate instead of swapping in the open proxy.
+                var marker = new GameObject("CrateFront");
+                marker.transform.SetParent(crate.transform, false);
+                realCrate = true;
+            }
+        }
+
+        if (!realCrate)
+        {
+            SolidMesh(visual, "CrateBottom", new Vector3(0f, 0.08f, 0f), new Vector3(0.82f, 0.16f, 0.82f), wood, PrimitiveType.Cube);
+            SolidMesh(visual, "CrateFront", new Vector3(0f, 0.34f, -0.36f), new Vector3(0.82f, 0.52f, 0.1f), wood, PrimitiveType.Cube);
+            SolidMesh(visual, "CrateBack", new Vector3(0f, 0.34f, 0.36f), new Vector3(0.82f, 0.52f, 0.1f), wood, PrimitiveType.Cube);
+            SolidMesh(visual, "CrateLeft", new Vector3(-0.36f, 0.34f, 0f), new Vector3(0.1f, 0.52f, 0.62f), wood, PrimitiveType.Cube);
+            SolidMesh(visual, "CrateRight", new Vector3(0.36f, 0.34f, 0f), new Vector3(0.1f, 0.52f, 0.62f), wood, PrimitiveType.Cube);
+        }
 
         var lidPivot = new GameObject("LidHinge").transform;
         lidPivot.SetParent(crate.transform, false);
         lidPivot.localPosition = new Vector3(0f, 0.6f, 0.36f);
-        SolidMesh(lidPivot, "Lid", new Vector3(0f, 0f, -0.36f), new Vector3(0.82f, 0.08f, 0.76f), wood, PrimitiveType.Cube);
+        SolidMesh(lidPivot, "Lid", new Vector3(0f, 0f, -0.36f), new Vector3(0.82f, 0.08f, 0.76f), crateBodyMat, PrimitiveType.Cube);
 
         var collider = crate.AddComponent<BoxCollider>();
         collider.center = new Vector3(0f, 0.3f, 0f);

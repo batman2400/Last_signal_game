@@ -985,6 +985,7 @@ public static class Act1SceneBuilder
         PlaceGuardLoot(ctx);
         CreateTrigger(ctx, ctx.RangePost1, "Trigger_Enter", Vector3.zero);
         CreateGuidePath(ctx, Crash, Guard);
+        CreateRiverBridge(ctx);
 
         CreateZoneActivator(ctx, zoneCrash, zonePost);
     }
@@ -1973,6 +1974,55 @@ public static class Act1SceneBuilder
         go.transform.SetParent(parent, true);
         go.transform.position = At(ctx, worldPos.x, worldPos.z, lift);
         SolidMesh(Child(go.transform, "Model_" + name), name + "Mesh", Vector3.zero, scale, mat, type);
+    }
+
+    static void CreateRiverBridge(Ctx ctx)
+    {
+        const string prefabPath = "Assets/_Project/Prefabs/OrganiserPack/PF_Bridge.prefab";
+        const string modelPath = "Assets/_Project/Art/models/bridge/source/Bridge.fbx";
+        // Ford is the only authored river crossing (IslandTerrain README / generator anchors).
+        Vector2 ford = new Vector2(900f, 880f);
+
+        GameObject source = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+        if (source == null) source = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
+        if (source == null)
+        {
+            Debug.LogWarning("[Act1Builder] Bridge asset missing (PF_Bridge.prefab / Bridge.fbx). Skipping ford bridge; river crossing remains UNVERIFIED.");
+            return;
+        }
+
+        var bridge = (GameObject)PrefabUtility.InstantiatePrefab(source);
+        bridge.name = "RiverFordBridge";
+        bridge.transform.SetParent(ctx.World, true);
+
+        // Main trail crosses the ford ENE (795,832)->(1000,892). Align bridge length (prefab local Z)
+        // with that direction so the deck carries the player across the river channel.
+        Vector2 trailDir = new Vector2(1000f - 795f, 892f - 832f).normalized;
+        float yaw = Mathf.Atan2(trailDir.x, trailDir.y) * Mathf.Rad2Deg;
+        bridge.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+
+        // PF_Bridge prefab origin is deck level. Lift slightly above the shallow ford.
+        float deckY = Ground(ctx, ford.x, ford.y) + 0.45f;
+        bridge.transform.position = new Vector3(ford.x, deckY, ford.y);
+
+        EnsureBridgeWalkCollider(bridge);
+        Debug.Log("[Act1Builder] River ford bridge placed at " + bridge.transform.position + " yaw=" + yaw.ToString("F1") + " source=" + AssetDatabase.GetAssetPath(source));
+    }
+
+    static void EnsureBridgeWalkCollider(GameObject bridge)
+    {
+        if (bridge == null) return;
+        // PF_Bridge already includes mesh colliders; add a simple deck box as a reliable walk surface.
+        foreach (BoxCollider existing in bridge.GetComponentsInChildren<BoxCollider>(true))
+            if (existing != null && existing.gameObject.name == "BridgeDeckWalk")
+                return;
+
+        var deck = new GameObject("BridgeDeckWalk");
+        deck.transform.SetParent(bridge.transform, false);
+        deck.transform.localPosition = new Vector3(0f, -0.08f, 0f);
+        var box = deck.AddComponent<BoxCollider>();
+        box.isTrigger = false;
+        box.size = new Vector3(2.6f, 0.25f, 8.2f);
     }
 
     static void CreateGuidePath(Ctx ctx, Vector2 from, Vector2 to)

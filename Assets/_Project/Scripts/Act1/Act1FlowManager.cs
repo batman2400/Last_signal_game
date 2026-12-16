@@ -528,11 +528,11 @@ public class Act1FlowManager : MonoBehaviour
             var crateObject = new GameObject("SupplyCrate");
             crate = crateObject.transform;
             crate.SetParent(itemsRoot, false);
-            crate.SetPositionAndRotation(booth.TransformPoint(new Vector3(1.35f, 0.2f, 0.65f)), booth.rotation);
+            crate.SetPositionAndRotation(booth.TransformPoint(new Vector3(1.35f, 0.02f, -1.15f)), booth.rotation);
         }
 
         crate.SetParent(itemsRoot, true);
-        crate.SetPositionAndRotation(booth.TransformPoint(new Vector3(1.35f, 0.2f, 0.65f)), booth.rotation);
+        crate.SetPositionAndRotation(booth.TransformPoint(new Vector3(1.35f, 0.02f, -1.15f)), booth.rotation);
         Collider crateCollider = crate.GetComponent<Collider>();
         if (crateCollider == null)
         {

@@ -140,7 +140,9 @@ public sealed class Act4IslandFlowManager : MonoBehaviour
                 if (state != null)
                 {
                     state.MarkAct4Done();
-                    state.SetPowerBatteryState(GameStateManager.PowerBatteryLocation.Rawlins);
+                    // Once Act 5 has the battery, a reload must not send it back to Rawlins.
+                    if (!state.Act5Done)
+                        state.SetPowerBatteryState(GameStateManager.PowerBatteryLocation.Rawlins);
                 }
                 if (map != null)
                 {

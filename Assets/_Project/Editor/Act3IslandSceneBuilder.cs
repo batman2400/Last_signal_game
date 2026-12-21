@@ -12,11 +12,14 @@ public static class Act3IslandSceneBuilder
 {
     private const string ScenePath = "Assets/_Project/Scenes/Island_Act1.unity";
     private const string RootPath = "Assets/_Project/Prefabs/Act3/PF_Item_RawMeat.prefab";
-    private const string TexturePath = "Assets/_Project/Art/Act3/boar-realistic-3d-model-demo-free/textures/Boar_M_BC.png";
     private const string BonfireModelPath = "Assets/_Project/Art/Act3/bonfire/source/bonfire_01.fbx";
-    private const string BoarModelPath = "Assets/_Project/Art/Act3/boar-realistic-3d-model-demo-free/model/BOAR_DEMO.fbx";
-    private const string BoarBaseColorPath = "Assets/_Project/Art/Act3/boar-realistic-3d-model-demo-free/textures/Boar_M_BC.png";
-    private const string BoarLowerTexturePath = "Assets/_Project/Art/Act3/boar-realistic-3d-model-demo-free/textures/T_Lower.png";
+    private const string BonfireTexturePath = "Assets/_Project/Art/Act3/bonfire/textures/Koster_Base_Color.png";
+    private const string BonfireNormalPath = "Assets/_Project/Art/Act3/bonfire/textures/Koster_Normal_OpenGL.png";
+    private const string BoarModelPath = "Assets/_Project/Art/Act3/wild-boar-from-cotw-game/source/villsvin cotw.fbx";
+    private const string BoarBaseColorPath = "Assets/_Project/Art/Act3/wild-boar-from-cotw-game/textures/wild_boar_male_common_1_diff.ddsc.DECA.REF.png";
+    private const string BoarNormalPath = "Assets/_Project/Art/Act3/wild-boar-from-cotw-game/textures/wild_boar_nrm.ddsc.DECA.REFERENCE.png";
+    private const string BoarTuskTexturePath = "Assets/_Project/Art/Act3/wild-boar-from-cotw-game/textures/wild_boar_tusk_light_dif.ddsc.DECA.REFEREN.png";
+    private const string CaveModelPath = "Assets/_Project/Art/Act3/hilbre-cave/source/hilbrecave.glb";
     private const string BoarControllerPath = "Assets/_Project/Animations/Act3/Boar.controller";
     private const float ClearingX = 930f, ClearingZ = 1185f;
     private const float CaveX = 1566f, CaveZ = 1560f;
@@ -50,25 +53,50 @@ public static class Act3IslandSceneBuilder
         content.SetParent(root, false);
 
         Material brown = MaterialAsset("Act3BoarBrown", new Color(0.19f, 0.085f, 0.035f));
+        Material tusk = MaterialAsset("Act3BoarTusk", new Color(0.72f, 0.67f, 0.52f));
         Material dark = MaterialAsset("Act3CaveDark", new Color(0.055f, 0.05f, 0.045f));
         Material stone = MaterialAsset("Act3CaveStone", new Color(0.16f, 0.15f, 0.14f));
         Material log = MaterialAsset("Act3Firewood", new Color(0.22f, 0.12f, 0.055f));
         Material iron = MaterialAsset("Act3FireIron", new Color(0.12f, 0.12f, 0.12f));
-        Texture2D boarTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(TexturePath);
-        if (boarTexture != null) brown.SetTexture("_BaseMap", boarTexture);
-        Texture2D boarLowerTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(BoarLowerTexturePath);
-        if (boarLowerTexture != null && brown.HasProperty("_DetailAlbedoMap"))
+        Material bonfire = MaterialAsset("Act3Bonfire", new Color(0.3f, 0.22f, 0.15f));
+        Texture2D bonfireTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(BonfireTexturePath);
+        if (bonfireTexture != null && bonfire.HasProperty("_BaseMap"))
         {
-            brown.SetTexture("_DetailAlbedoMap", boarLowerTexture);
-            brown.EnableKeyword("_DETAIL_MULX2");
+            bonfire.SetTexture("_BaseMap", bonfireTexture);
+            bonfire.SetColor("_BaseColor", Color.white);
+        }
+        Texture2D bonfireNormal = AssetDatabase.LoadAssetAtPath<Texture2D>(BonfireNormalPath);
+        if (bonfireNormal != null && bonfire.HasProperty("_BumpMap"))
+        {
+            bonfire.SetTexture("_BumpMap", bonfireNormal);
+            bonfire.EnableKeyword("_NORMALMAP");
+        }
+
+        Texture2D boarTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(BoarBaseColorPath);
+        if (boarTexture != null && brown.HasProperty("_BaseMap"))
+        {
+            brown.SetTexture("_BaseMap", boarTexture);
+            brown.SetColor("_BaseColor", Color.white);
+        }
+        Texture2D boarNormal = AssetDatabase.LoadAssetAtPath<Texture2D>(BoarNormalPath);
+        if (boarNormal != null && brown.HasProperty("_BumpMap"))
+        {
+            brown.SetTexture("_BumpMap", boarNormal);
+            brown.EnableKeyword("_NORMALMAP");
+        }
+        Texture2D tuskTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(BoarTuskTexturePath);
+        if (tuskTexture != null && tusk.HasProperty("_BaseMap"))
+        {
+            tusk.SetTexture("_BaseMap", tuskTexture);
+            tusk.SetColor("_BaseColor", Color.white);
         }
 
         Transform[] waypoints = BuildWaypoints(content, terrain, clearing.position);
-        Transform boar = BuildBoar(content, clearing.position, brown, iron, waypoints, rawMeatPrefab);
+        Transform boar = BuildBoar(content, clearing.position, brown, tusk, iron, waypoints, rawMeatPrefab);
         BoarAI boarAI = boar.GetComponent<BoarAI>();
 
         Transform caveRoot = BuildCave(content, cave.position, clearing.position, terrain, stone, dark, out BoxCollider caveZone);
-        Transform bonfireTarget = BuildBonfire(caveRoot, log, iron);
+        Transform bonfireTarget = BuildBonfire(caveRoot, log, iron, bonfire);
         BonfireSpot bonfireSpot = bonfireTarget.GetComponent<BonfireSpot>();
 
         Act3IslandFlowManager flow = root.gameObject.AddComponent<Act3IslandFlowManager>();
@@ -109,7 +137,7 @@ public static class Act3IslandSceneBuilder
         BonfireSpot fire = root.GetComponentInChildren<BonfireSpot>(true);
         Transform cave = root.Find("Content/CaveProxy");
         int waypoints = boar != null && boar.waypoints != null ? boar.waypoints.Length : 0;
-        Transform boarRealModel = boar != null ? boar.transform.Find("BoarVisualPivot/BoarModelFacing/BOAR_DEMO_REAL") : null;
+        Transform boarRealModel = boar != null ? boar.transform.Find("BoarVisualPivot/BoarModelFacing/BOAR_REAL") : null;
         int boarTriangles = boarRealModel != null ? CountTriangles(boarRealModel.gameObject) : 0;
         Debug.Log($"[Act3Audit] boar={(boar != null)} boarVisual={(boarRealModel != null ? "REAL" : "FALLBACK")} boarTriangles={boarTriangles} boltHits={(boar != null ? boar.BoltHits : 0)} boarDead={(boar != null && boar.IsDead)} waypoints={waypoints} rawMeatPrefab={(boar != null && boar.rawMeatPrefab != null)} bonfire={(fire != null)} bonfireReferences={(fire != null && fire.HasReferences)}");
         BoxCollider trigger = cave != null ? cave.Find("CaveZone")?.GetComponent<BoxCollider>() : null;
@@ -134,7 +162,7 @@ public static class Act3IslandSceneBuilder
         Debug.Log($"[Act3Audit] caveOpeningClear={openingClear} (true is expected; false also means cave or trigger is missing)");
     }
 
-    private static Transform BuildBoar(Transform parent, Vector3 position, Material brown, Material dark, Transform[] waypoints, GameObject meatPrefab)
+    private static Transform BuildBoar(Transform parent, Vector3 position, Material brown, Material tusk, Material dark, Transform[] waypoints, GameObject meatPrefab)
     {
         GameObject root = new GameObject("Boar"); root.transform.SetParent(parent, false); root.transform.position = position + Vector3.up * 0.7f;
         root.AddComponent<CapsuleCollider>().height = 1.3f;
@@ -151,7 +179,7 @@ public static class Act3IslandSceneBuilder
             Transform facing = new GameObject("BoarModelFacing").transform;
             facing.SetParent(visualPivot, false);
             GameObject model = (GameObject)PrefabUtility.InstantiatePrefab(boarModelAsset);
-            model.name = "BOAR_DEMO_REAL";
+            model.name = "BOAR_REAL";
             model.transform.SetParent(facing, false);
             Renderer[] renderers = model.GetComponentsInChildren<Renderer>(true);
             Bounds sourceBounds = RendererBoundsInLocalSpace(facing, renderers);
@@ -165,7 +193,11 @@ public static class Act3IslandSceneBuilder
                 -sourceBounds.min.y * scaleY, -sourceBounds.center.z * scaleZ);
             foreach (Renderer renderer in renderers)
             {
-                renderer.sharedMaterial = brown;
+                string materialName = renderer.sharedMaterial != null
+                    ? renderer.sharedMaterial.name.ToLowerInvariant()
+                    : string.Empty;
+                bool isTusk = materialName.Contains("tusk") || materialName.Contains("material.001");
+                renderer.sharedMaterial = isTusk ? tusk : brown;
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
                 renderer.receiveShadows = true;
             }
@@ -215,7 +247,14 @@ public static class Act3IslandSceneBuilder
             }
         }
         ConfigureTextureSize(BoarBaseColorPath, 2048);
-        ConfigureTextureSize(BoarLowerTexturePath, 2048);
+        ConfigureTextureSize(BoarTuskTexturePath, 1024);
+        TextureImporter normalImporter = AssetImporter.GetAtPath(BoarNormalPath) as TextureImporter;
+        if (normalImporter != null && normalImporter.textureType != TextureImporterType.NormalMap)
+        {
+            normalImporter.textureType = TextureImporterType.NormalMap;
+            normalImporter.maxTextureSize = 2048;
+            normalImporter.SaveAndReimport();
+        }
     }
 
     private static void ConfigureTextureSize(string path, int maxSize)
@@ -229,19 +268,21 @@ public static class Act3IslandSceneBuilder
     private static AnimatorController BuildBoarController()
     {
         UnityEngine.Object[] imported = AssetDatabase.LoadAllAssetsAtPath(BoarModelPath);
-        AnimationClip idle = null, walk = null;
+        AnimationClip idle = null, walk = null, run = null, death = null;
         Avatar avatar = null;
         foreach (UnityEngine.Object asset in imported)
         {
             if (asset is Avatar foundAvatar) avatar = foundAvatar;
             if (!(asset is AnimationClip clip) || clip.name.StartsWith("__preview__", StringComparison.OrdinalIgnoreCase)) continue;
             string name = clip.name.ToLowerInvariant();
-            if (name.Contains("idle") || (idle == null && name.Contains("breathing"))) idle = clip;
-            if (name.Contains("walkfast") || name.Contains("walk")) walk = clip;
+            if (name.Contains("idle_pose_01 static")) idle = clip;
+            if (name.Contains("walk_fwd_01")) walk = clip;
+            if (name.Contains("run_fwd_01")) run = clip;
+            if (name.Contains("dead_reaction")) death = clip;
         }
         if (idle == null || walk == null)
         {
-            Debug.LogWarning("[Act3Builder] Boar animation clips were not imported; using procedural bob/fall.");
+            Debug.LogWarning("[Act3Builder] Boar idle/walk clips were not imported; using procedural bob/fall.");
             return null;
         }
 
@@ -255,8 +296,8 @@ public static class Act3IslandSceneBuilder
         for (int i = oldStates.Length - 1; i >= 0; i--) machine.RemoveState(oldStates[i].state);
         AnimatorState idleState = machine.AddState("Idle"); idleState.motion = idle; machine.defaultState = idleState;
         AnimatorState walkState = machine.AddState("Walk"); walkState.motion = walk;
-        AnimatorState runState = machine.AddState("Run"); runState.motion = walk;
-        AnimatorState deathState = machine.AddState("Death"); deathState.motion = idle;
+        AnimatorState runState = machine.AddState("Run"); runState.motion = run ?? walk;
+        AnimatorState deathState = machine.AddState("Death"); deathState.motion = death ?? idle;
         machine.defaultState = idleState;
         EditorUtility.SetDirty(controller);
         if (avatar != null) EditorUtility.SetDirty(avatar);
@@ -336,10 +377,65 @@ public static class Act3IslandSceneBuilder
         GameObject triggerObject = new GameObject("CaveZone"); triggerObject.transform.SetParent(cave, false); triggerObject.transform.localPosition = new Vector3(0f, 1.8f, 0f);
         zone = triggerObject.AddComponent<BoxCollider>(); zone.isTrigger = true; zone.size = new Vector3(7.2f, 3.2f, 10.5f);
         triggerObject.AddComponent<Act3CaveZone>();
+
+        Transform realCave = TryBuildRealCave(cave, stone);
+        if (realCave != null)
+        {
+            // Keep the collider/trigger layout that gameplay was tuned around, but let the
+            // scanned rock be the visible cave instead of the box proxy.
+            foreach (Transform part in cave)
+            {
+                if (part == realCave) continue;
+                Transform visual = part.Find("Visual");
+                if (visual != null) visual.gameObject.SetActive(false);
+            }
+        }
         return cave;
     }
 
-    private static Transform BuildBonfire(Transform cave, Material log, Material iron)
+    private static Transform TryBuildRealCave(Transform cave, Material stone)
+    {
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(CaveModelPath);
+        if (prefab == null)
+        {
+            Debug.LogWarning("[Act3Builder] Real cave not imported at " + CaveModelPath + "; using primitive cave.");
+            return null;
+        }
+
+        var pivot = new GameObject("CaveRock_REAL").transform;
+        pivot.SetParent(cave, false);
+        var model = (GameObject)PrefabUtility.InstantiatePrefab(prefab, pivot);
+        model.name = "CaveMesh_REAL";
+        foreach (Collider collider in model.GetComponentsInChildren<Collider>(true))
+            UnityEngine.Object.DestroyImmediate(collider);
+
+        Renderer[] renderers = model.GetComponentsInChildren<Renderer>(true);
+        if (renderers.Length == 0)
+        {
+            UnityEngine.Object.DestroyImmediate(pivot.gameObject);
+            return null;
+        }
+
+        Bounds bounds = RendererBoundsInLocalSpace(pivot, renderers);
+        // The scan is ~62 m tall in source units. Fit it to the 4 m cave interior while
+        // leaving the mouth on the clearing side; this orientation is unverified until Play Mode.
+        float scale = bounds.size.y > 0.01f ? 6.5f / bounds.size.y : 1f;
+        pivot.localScale = Vector3.one * scale;
+        pivot.localPosition = new Vector3(-bounds.center.x * scale, -bounds.min.y * scale + 0.05f,
+            -bounds.center.z * scale + 1f);
+
+        foreach (Renderer renderer in renderers)
+        {
+            renderer.sharedMaterial = stone;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            renderer.receiveShadows = true;
+        }
+
+        Debug.Log($"[Act3Builder] Real cave placed; source={CaveModelPath}, scale={scale:0.####}, triangles={CountTriangles(model)}.");
+        return pivot;
+    }
+
+    private static Transform BuildBonfire(Transform cave, Material log, Material iron, Material bonfireMaterial)
     {
         Transform fire = new GameObject("Bonfire").transform; fire.SetParent(cave, false); fire.localPosition = new Vector3(0f, 0.25f, -1f);
         GameObject model = AssetDatabase.LoadAssetAtPath<GameObject>(BonfireModelPath);
@@ -348,6 +444,21 @@ public static class Act3IslandSceneBuilder
             GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(model); instance.name = "BonfireModel"; instance.transform.SetParent(fire, false);
             foreach (Collider col in instance.GetComponentsInChildren<Collider>(true)) UnityEngine.Object.DestroyImmediate(col);
             foreach (Light modelLight in instance.GetComponentsInChildren<Light>(true)) { modelLight.shadows = LightShadows.None; modelLight.enabled = false; }
+
+            Renderer[] renderers = instance.GetComponentsInChildren<Renderer>(true);
+            Bounds bounds = RendererBoundsInLocalSpace(fire, renderers);
+            float max = Mathf.Max(bounds.size.x, bounds.size.z);
+            float scale = max > 0.01f ? 1.2f / max : 1f;
+            instance.transform.localScale = Vector3.one * scale;
+            Bounds scaled = RendererBoundsInLocalSpace(fire, renderers);
+            instance.transform.localPosition = new Vector3(-scaled.center.x, -scaled.min.y, -scaled.center.z);
+            foreach (Renderer renderer in renderers)
+            {
+                renderer.sharedMaterial = bonfireMaterial;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                renderer.receiveShadows = true;
+            }
+            Debug.Log($"[Act3Builder] Real bonfire placed; scale={scale:0.####}, triangles={CountTriangles(instance)}.");
         }
         else
         {

@@ -2666,11 +2666,10 @@ public static class Act1SceneBuilder
         }
     }
 
-    internal static Material GetOrCreateArtMaterial(string name, string diffuseTexturePath)
+    internal static Material GetOrCreateArtMaterial(string name, string diffuseTexturePath, string folder = "Assets/_Project/Materials/Act1")
     {
-        const string folder = "Assets/_Project/Materials/Act1";
         if (!AssetDatabase.IsValidFolder(folder))
-            AssetDatabase.CreateFolder("Assets/_Project/Materials", "Act1");
+            AssetDatabase.CreateFolder(System.IO.Path.GetDirectoryName(folder).Replace('\\', '/'), System.IO.Path.GetFileName(folder));
 
         string path = folder + "/" + name + ".mat";
         Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -2815,7 +2814,9 @@ public static class RangePostShelterBuilder
     }
 
     public static Transform CreateSupplyCrate(Transform parent, Vector3 worldPosition,
-        IDictionary<string, Material> materials, bool useRealCrateModel = false)
+        IDictionary<string, Material> materials, bool useRealCrateModel = false,
+        string modelPath = null, string texturePath = null, string materialName = "RangePostSupplyCrate",
+        string materialFolder = "Assets/_Project/Materials/Act1")
     {
         if (parent == null || materials == null)
             return null;
@@ -2832,7 +2833,7 @@ public static class RangePostShelterBuilder
         Material crateBodyMat = wood;
         if (useRealCrateModel)
         {
-            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(Act1SceneBuilder.CrateModelPath);
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath ?? Act1SceneBuilder.CrateModelPath);
             if (prefab != null)
             {
                 var model = (GameObject)PrefabUtility.InstantiatePrefab(prefab, visual);
@@ -2857,7 +2858,7 @@ public static class RangePostShelterBuilder
                         crate.transform.position.z - scaled.center.z);
 
                     Material crateMat = Act1SceneBuilder.GetOrCreateArtMaterial(
-                        "RangePostSupplyCrate", Act1SceneBuilder.CrateTexturePath);
+                        materialName, texturePath ?? Act1SceneBuilder.CrateTexturePath, materialFolder);
                     foreach (Renderer renderer in model.GetComponentsInChildren<Renderer>(true))
                         renderer.sharedMaterial = crateMat;
                     crateBodyMat = crateMat;

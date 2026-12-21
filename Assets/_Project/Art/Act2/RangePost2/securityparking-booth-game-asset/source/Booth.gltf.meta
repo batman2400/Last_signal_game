@@ -1,0 +1,71 @@
+fileFormatVersion: 2
+guid: eb6f374cfe715d746a40e3b8acf7eb74
+ScriptedImporter:
+  internalIDToNameTable: []
+  externalObjects: {}
+  serializedVersion: 2
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+  script: {fileID: 11500000, guid: 715df9372183c47e389bb6e19fbc3b52, type: 3}
+  editorImportSettings:
+    generateSecondaryUVSet: 0
+  importSettings:
+    nodeNameMethod: 1
+    animationMethod: 2
+    generateMipMaps: 1
+    defaultMinFilterMode: 9729
+    defaultMagFilterMode: 9729
+    anisotropicFilterLevel: 1
+  instantiationSettings:
+    mask: -1
+    layer: 0
+    skinUpdateWhenOffscreen: 1
+    lightIntensityFactor: 1
+    sceneObjectCreation: 2
+  assetDependencies:
+  - type: 0
+    originalUri: Assets\_Project\Art\Act2\RangePost2\securityparking-booth-game-asset\source\Booth.bin
+    assetPath: Assets\_Project\Art\Act2\RangePost2\securityparking-booth-game-asset\source\Booth.bin
+  - type: 1
+    originalUri: Assets\_Project\Art\Act2\RangePost2\securityparking-booth-game-asset\source\textures\Metal3-Normal.png
+    assetPath: 
+  - type: 1
+    originalUri: Assets\_Project\Art\Act2\RangePost2\securityparking-booth-game-asset\source\textures\Metal3-Diff.png
+    assetPath: 
+  - type: 1
+    originalUri: Assets\_Project\Art\Act2\RangePost2\securityparking-booth-game-asset\source\textures\Metal3-Rough.png
+    assetPath: 
+  - type: 1
+    originalUri: Assets\_Project\Art\Act2\RangePost2\securityparking-booth-game-asset\source\textures\Metal2-Normal.png
+    assetPath: 
+  - type: 1
+    originalUri: Assets\_Project\Art\Act2\RangePost2\securityparking-booth-game-asset\source\textures\Metal2-Diff.png
+    assetPath: 
+  - type: 1
+    originalUri: Assets\_Project\Art\Act2\RangePost2\securityparking-booth-game-asset\source\textures\Metal2-Rough.png
+    assetPath: 
+  - type: 1
+    originalUri: Assets\_Project\Art\Act2\RangePost2\securityparking-booth-game-asset\source\textures\Wood-Normal.png
+    assetPath: 
+  - type: 1
+    originalUri: Assets\_Project\Art\Act2\RangePost2\securityparking-booth-game-asset\source\textures\Wood-Diff.png
+    assetPath: 
+  - type: 1
+    originalUri: Assets\_Project\Art\Act2\RangePost2\securityparking-booth-game-asset\source\textures\Wood-Rough.png
+    assetPath: 
+  - type: 1
+    originalUri: Assets\_Project\Art\Act2\RangePost2\securityparking-booth-game-asset\source\textures\Metal1-Normal.png
+    assetPath: 
+  - type: 1
+    originalUri: Assets\_Project\Art\Act2\RangePost2\securityparking-booth-game-asset\source\textures\Metal1-Diff.png
+    assetPath: 
+  - type: 1
+    originalUri: Assets\_Project\Art\Act2\RangePost2\securityparking-booth-game-asset\source\textures\Metal1-Rough.png
+    assetPath: 
+  reportItems:
+  - type: 0
+    code: 43
+    messages:
+    - Couldn't load texture at Assets\_Project\Art\Act2\RangePost2\securityparking-booth-game-asset\source\textures\Metal3-Normal.png
+    - 0

@@ -33,6 +33,21 @@ public static class Act2SceneBuilder
     const string CrossbowModelPath = "Assets/_Project/Art/Act2/RangePost2/wooden-crate-low-poly-pbr/heavy-siege-crossbow-windlass-crank/source/Zyklus18_Zeile8_decimated.obj";
     const string CrossbowFallbackModelPath = "Assets/_Project/Art/Act2/crossbow/tripo_convert_be4448f4-0969-48ef-9619-143eb5e9a67a.fbx";
     const string CrossbowBaseColorPath = "Assets/_Project/Art/Act2/RangePost2/wooden-crate-low-poly-pbr/heavy-siege-crossbow-windlass-crank/textures/Zyklus18_Zeile8_basecolor.jpeg";
+    // Real Act 2 props. Each loader keeps its code-built proxy as a fallback so a missing
+    // import never leaves a hole in the scene.
+    const string TankModelPath = "Assets/_Project/Art/Act2/military-tank/source/Tank.fbx";
+    const string TankTexturePath = "Assets/_Project/Art/Act2/military-tank/textures/38cd776b7ad98d0292e1c567af68ae11.jpeg";
+    const string BoothModelPath = "Assets/_Project/Art/Act2/RangePost2/securityparking-booth-game-asset/source/Booth.gltf";
+    const string BoothTextureRoot = "Assets/_Project/Art/Act2/RangePost2/securityparking-booth-game-asset/textures";
+    const string CrateModelPath = "Assets/_Project/Art/Act2/RangePost2/wooden-crate-low-poly-pbr/source/Crate.fbx";
+    const string CrateTexturePath = "Assets/_Project/Art/Act2/RangePost2/wooden-crate-low-poly-pbr/textures/Crate_Albedo.png";
+    const string LighterModelPath = "Assets/_Project/Art/Act2/RangePost2/lighter/source/Lighter LP.fbx";
+    const string LighterTexturePath = "Assets/_Project/Art/Act2/RangePost2/wooden-crate-low-poly-pbr/lighter/textures/Lighter LP Col+Alpha.png";
+    const string BoltModelPath = "Assets/_Project/Art/Act2/RangePost2/wooden-crate-low-poly-pbr/crossbow-bolt/source/Crossbow Bolt.fbx";
+    const string MedievalCrossbowModelPath = "Assets/_Project/Art/Act2/RangePost2/medieval-crossbow/source/HM_crossbow_finished.obj";
+    const string MedievalCrossbowTextureRoot = "Assets/_Project/Art/Act2/RangePost2/medieval-crossbow/textures";
+    // Match the Act 1 guard booth height so the two range posts read as the same structure.
+    const float RangePost2BoothHeight = 2.6f;
     // Keep island view distance configurable here to balance visibility and rendering cost.
     public const float CameraFarClipMeters = 2500f;
     // Linear fog ends before the camera far clip; the objective beam shader ignores fog.
@@ -93,8 +108,14 @@ public static class Act2SceneBuilder
         public Transform Bridge;
         public Transform BridgeMarker;
         public bool RealBridge;
+        public bool RealSwampBridge;
         public bool RealCrateCrossbow;
         public bool RealHeldCrossbow;
+        public bool RealTank;
+        public bool RealBooth;
+        public bool RealCrate;
+        public bool RealLighter;
+        public bool RealBolts;
         public Transform TankMark;
         public Transform Post2Mark;
     }
@@ -165,7 +186,8 @@ public static class Act2SceneBuilder
             AddBuildScene(IslandAct1ScenePath);
             AssetDatabase.SaveAssets();
             Debug.Log("Built Act 2 on Island at " + IslandAct1ScenePath);
-            Debug.Log($"[Act2Builder] Crossbow visuals: crate={(ctx.RealCrateCrossbow ? "REAL" : "FALLBACK")}, held={(ctx.RealHeldCrossbow ? "REAL" : "FALLBACK")}; bridge={(ctx.RealBridge ? "REAL" : "FALLBACK")} at (900, ford height + 0.1, 880), span=28m.");
+            Debug.Log($"[Act2Builder] Crossbow visuals: crate={(ctx.RealCrateCrossbow ? "REAL" : "FALLBACK")}, held={(ctx.RealHeldCrossbow ? "REAL" : "FALLBACK")}; bridge={(ctx.RealBridge ? "REAL" : "FALLBACK")} at (900, ford height + 0.1, 880), span=28m; swamp bridge={(ctx.RealSwampBridge ? "REAL" : "FALLBACK")} at (655, swamp + 0.55, 640), span=28m.");
+            Debug.Log($"[Act2Builder] Act 2 props: tank={(ctx.RealTank ? "REAL" : "FALLBACK")}, booth={(ctx.RealBooth ? "REAL" : "FALLBACK")}, crate={(ctx.RealCrate ? "REAL" : "FALLBACK")}, lighter={(ctx.RealLighter ? "REAL" : "FALLBACK")}, bolts={(ctx.RealBolts ? "REAL" : "FALLBACK")}.");
         }
         catch (Exception ex)
         {
@@ -266,14 +288,23 @@ public static class Act2SceneBuilder
         Debug.Log($"[RangePostDiagnostic] {label} position={post.position}, rotation={post.eulerAngles}, scale={post.lossyScale}");
         if (label == "RangePost2")
         {
-            Transform floorTransform = post.Find("Model_Booth/Floor");
-            Transform roofTransform = post.Find("Model_Booth/Roof");
-            BoxCollider floor = floorTransform != null ? floorTransform.GetComponent<BoxCollider>() : null;
-            BoxCollider roof = roofTransform != null ? roofTransform.GetComponent<BoxCollider>() : null;
-            float floorTop = floor != null ? floor.transform.position.y + floor.center.y + floor.size.y * 0.5f : float.NaN;
-            float roofBottom = roof != null ? roof.transform.position.y + roof.center.y - roof.size.y * 0.5f : float.NaN;
-            bool openFront = post.Find("Model_Booth/WallFrontLeft") == null && post.Find("Model_Booth/WallFrontRight") == null;
-            Debug.Log($"[RangePostDiagnostic] RangePost2 floorTopY={floorTop:0.###} roofUndersideY={roofBottom:0.###} clearance={(roofBottom - floorTop):0.###} openingWidth={(openFront ? 5.5f : RangePostShelterBuilder.DoorWidth):0.###} openFront={openFront}");
+            Transform boothModel = post.Find("Model_Booth/BoothModel");
+            if (boothModel != null)
+            {
+                Bounds boothBounds = RenderBounds(boothModel.gameObject);
+                Debug.Log($"[RangePostDiagnostic] RangePost2 realBooth=true size={boothBounds.size} baseY={boothBounds.min.y:0.###}");
+            }
+            else
+            {
+                Transform floorTransform = post.Find("Model_Booth/Floor");
+                Transform roofTransform = post.Find("Model_Booth/Roof");
+                BoxCollider floor = floorTransform != null ? floorTransform.GetComponent<BoxCollider>() : null;
+                BoxCollider roof = roofTransform != null ? roofTransform.GetComponent<BoxCollider>() : null;
+                float floorTop = floor != null ? floor.transform.position.y + floor.center.y + floor.size.y * 0.5f : float.NaN;
+                float roofBottom = roof != null ? roof.transform.position.y + roof.center.y - roof.size.y * 0.5f : float.NaN;
+                bool openFront = post.Find("Model_Booth/WallFrontLeft") == null && post.Find("Model_Booth/WallFrontRight") == null;
+                Debug.Log($"[RangePostDiagnostic] RangePost2 realBooth=false floorTopY={floorTop:0.###} roofUndersideY={roofBottom:0.###} clearance={(roofBottom - floorTop):0.###} openingWidth={(openFront ? 5.5f : RangePostShelterBuilder.DoorWidth):0.###} openFront={openFront}");
+            }
         }
         Collider[] colliders = post.GetComponentsInChildren<Collider>(true);
         for (int i = 0; i < colliders.Length; i++)
@@ -669,20 +700,31 @@ public static class Act2SceneBuilder
         ctx.RangePost2 = CreateRangePost2(ctx, RangePost2Position, zoneAct2.transform);
         CreatePathMarkers(ctx, BlockedRoad, RangePost2Position);
         ctx.Crate = CreateCrate(ctx, ctx.RangePost2);
-        ctx.Bridge = CreateBridge(ctx);
+        // The ford bridge is the story landmark; the swamp bridge is a second crossing behind
+        // Range Post 1 that the main trail passes over on the way to the blocked road.
+        ctx.Bridge = CreateBridge(ctx, "Bridge", 900f, 880f, 26f, 28f, 5.5f, 0.2f, float.NegativeInfinity, true);
+        CreateBridge(ctx, "SwampBridge", 655f, 640f, 25f, 28f, 5.5f, 0.2f, SwampDeckMinimumY(), false);
 
         CreateZoneActivator(ctx, ctx.RangePost2);
     }
 
-    static Transform CreateBridge(Ctx ctx)
+    static float SwampDeckMinimumY()
     {
-        const float x = 900f, z = 880f, crossingYaw = 26f, span = 28f, deckWidth = 5.5f, deckThickness = 0.2f;
+        // SwampWater is a 340 m plane at y=19.4; keep the deck clear of the surface even when
+        // both sampled banks are under water.
+        GameObject swampWater = GameObject.Find("SwampWater");
+        return swampWater != null ? swampWater.transform.position.y + 0.55f : float.NegativeInfinity;
+    }
+
+    static Transform CreateBridge(Ctx ctx, string name, float x, float z, float crossingYaw,
+        float span, float deckWidth, float deckThickness, float minimumDeckY, bool registerOnMap)
+    {
         Vector3 along = new Vector3(Mathf.Sin(crossingYaw * Mathf.Deg2Rad), 0f, Mathf.Cos(crossingYaw * Mathf.Deg2Rad));
         float bankA = Ground(ctx, x - along.x * span * 0.5f, z - along.z * span * 0.5f);
         float bankB = Ground(ctx, x + along.x * span * 0.5f, z + along.z * span * 0.5f);
-        float deckY = Mathf.Max(bankA, bankB) + 0.1f;
+        float deckY = Mathf.Max(Mathf.Max(bankA, bankB) + 0.1f, minimumDeckY);
 
-        GameObject rootObject = new GameObject("Bridge");
+        GameObject rootObject = new GameObject(name);
         Transform root = rootObject.transform;
         root.SetParent(ctx.World, true);
         root.position = new Vector3(x, 0f, z);
@@ -732,7 +774,6 @@ public static class Act2SceneBuilder
                 renderer.shadowCastingMode = ShadowCastingMode.On;
                 renderer.receiveShadows = true;
             }
-            ctx.RealBridge = true;
         }
         else
         {
@@ -753,7 +794,6 @@ public static class Act2SceneBuilder
                 rail.GetComponent<Renderer>().sharedMaterial = ctx.Mat["Bark"];
                 UnityEngine.Object.DestroyImmediate(rail.GetComponent<Collider>());
             }
-            ctx.RealBridge = false;
         }
 
         root.rotation = Quaternion.Euler(0f, crossingYaw, 0f);
@@ -764,12 +804,20 @@ public static class Act2SceneBuilder
         BoxCollider deckCollider = deckObject.AddComponent<BoxCollider>();
         deckCollider.size = new Vector3(deckWidth, deckThickness, span);
         deckObject.isStatic = true;
-        ctx.BridgeMarker = Child(root, "BridgeMarker");
-        ctx.BridgeMarker.localPosition = new Vector3(0f, deckY, 0f);
+        Transform marker = Child(root, "BridgeMarker");
+        marker.localPosition = new Vector3(0f, deckY, 0f);
         foreach (Transform child in root.GetComponentsInChildren<Transform>(true)) child.gameObject.isStatic = true;
         IslandBridgeRuntime runtime = rootObject.AddComponent<IslandBridgeRuntime>();
-        runtime.Configure(real, deckObject.transform, ctx.MapUi);
-        ctx.RealBridge = real;
+        runtime.Configure(real, deckObject.transform, registerOnMap ? ctx.MapUi : null);
+        if (registerOnMap)
+        {
+            ctx.BridgeMarker = marker;
+            ctx.RealBridge = real;
+        }
+        else
+        {
+            ctx.RealSwampBridge = real;
+        }
         return root;
     }
 
@@ -937,34 +985,342 @@ public static class Act2SceneBuilder
         var tank = new GameObject("Tank");
         tank.transform.SetParent(parent, true);
         tank.transform.position = At(ctx, pos.x, pos.y, 0.1f);
-        tank.transform.rotation = Quaternion.Euler(10f, 45f, 5f);
+        tank.transform.rotation = Quaternion.Euler(0f, 45f, 0f);
 
         var visual = Child(tank.transform, "Model_Tank");
-        SolidMesh(visual, "Hull", new Vector3(0f, 1.2f, 0f), new Vector3(2.6f, 1.4f, 4.2f), ctx.Mat["Metal"], PrimitiveType.Cube);
-        SolidMesh(visual, "Turret", new Vector3(0f, 2.2f, 0f), new Vector3(1.6f, 0.9f, 1.6f), ctx.Mat["MetalDark"], PrimitiveType.Cube);
-        SolidMesh(visual, "Barrel", new Vector3(0f, 2.35f, 1.6f), new Vector3(0.25f, 0.25f, 2.6f), ctx.Mat["MetalDark"], PrimitiveType.Cube);
-        SolidMesh(visual, "TrackLeft", new Vector3(-1.45f, 0.9f, 0f), new Vector3(0.2f, 1.6f, 4.2f), ctx.Mat["Dark"], PrimitiveType.Cube);
-        SolidMesh(visual, "TrackRight", new Vector3(1.45f, 0.9f, 0f), new Vector3(0.2f, 1.6f, 4.2f), ctx.Mat["Dark"], PrimitiveType.Cube);
+        GameObject source = AssetDatabase.LoadAssetAtPath<GameObject>(TankModelPath);
+        bool real = source != null && TryBuildRealTank(ctx, tank.transform, visual, source);
+        ctx.RealTank = real;
 
-        var box = tank.AddComponent<BoxCollider>();
-        box.center = new Vector3(0f, 1.2f, 0f);
-        box.size = new Vector3(3.0f, 2.6f, 4.8f);
-        box.isTrigger = false;
+        if (!real)
+        {
+            SolidMesh(visual, "Hull", new Vector3(0f, 1.2f, 0f), new Vector3(2.6f, 1.4f, 4.2f), ctx.Mat["Metal"], PrimitiveType.Cube);
+            SolidMesh(visual, "Turret", new Vector3(0f, 2.2f, 0f), new Vector3(1.6f, 0.9f, 1.6f), ctx.Mat["MetalDark"], PrimitiveType.Cube);
+            SolidMesh(visual, "Barrel", new Vector3(0f, 2.35f, 1.6f), new Vector3(0.25f, 0.25f, 2.6f), ctx.Mat["MetalDark"], PrimitiveType.Cube);
+            SolidMesh(visual, "TrackLeft", new Vector3(-1.45f, 0.9f, 0f), new Vector3(0.2f, 1.6f, 4.2f), ctx.Mat["Dark"], PrimitiveType.Cube);
+            SolidMesh(visual, "TrackRight", new Vector3(1.45f, 0.9f, 0f), new Vector3(0.2f, 1.6f, 4.2f), ctx.Mat["Dark"], PrimitiveType.Cube);
+
+            var fallbackBox = tank.AddComponent<BoxCollider>();
+            fallbackBox.center = new Vector3(0f, 1.2f, 0f);
+            fallbackBox.size = new Vector3(3.0f, 2.6f, 4.8f);
+            fallbackBox.isTrigger = false;
+        }
 
         LiftAboveTerrain(ctx, tank.transform, 0.1f);
         return tank.transform;
+    }
+
+    static bool TryBuildRealTank(Ctx ctx, Transform tank, Transform visual, GameObject source)
+    {
+        var model = (GameObject)PrefabUtility.InstantiatePrefab(source, visual);
+        model.name = "Tank_FBX_REAL";
+        model.transform.localPosition = Vector3.zero;
+        model.transform.localRotation = Quaternion.identity;
+        model.transform.localScale = Vector3.one;
+
+        // The source FBX contains a turret take and a tall flag/pole. This is a static wreck,
+        // so drop the animation and measure only the lower vehicle mass before fitting.
+        foreach (Animator animator in model.GetComponentsInChildren<Animator>(true))
+            UnityEngine.Object.DestroyImmediate(animator);
+        Act1SceneBuilder.DisableImportedColliders(model);
+
+        Renderer[] renderers = model.GetComponentsInChildren<Renderer>(true);
+        if (renderers.Length == 0)
+        {
+            Debug.LogWarning("[Act2Builder] Real tank imported with no renderers; using primitive proxy.");
+            UnityEngine.Object.DestroyImmediate(model);
+            return false;
+        }
+
+        Bounds all = RendererWorldBounds(renderers);
+        float cutoff = all.min.y + all.size.y * 0.35f;
+        var bodyRenderers = new List<Renderer>();
+        foreach (Renderer renderer in renderers)
+        {
+            if (renderer != null && renderer.bounds.center.y <= cutoff)
+                bodyRenderers.Add(renderer);
+        }
+        if (bodyRenderers.Count == 0)
+            bodyRenderers.AddRange(renderers);
+
+        Bounds body = RendererWorldBounds(bodyRenderers.ToArray());
+        bool lengthAlongX = body.size.x >= body.size.z;
+        model.transform.localRotation = lengthAlongX ? Quaternion.Euler(0f, 90f, 0f) : Quaternion.identity;
+
+        Bounds rotated = RendererBoundsInLocalSpace(visual, renderers);
+        float sourceLength = Mathf.Max(rotated.size.x, rotated.size.z);
+        float scale = sourceLength > 0.01f ? 6.4f / sourceLength : 1f;
+        model.transform.localScale = Vector3.one * scale;
+
+        Bounds scaled = RendererBoundsInLocalSpace(visual, renderers);
+        model.transform.localPosition = new Vector3(-scaled.center.x, -scaled.min.y, -scaled.center.z);
+
+        Bounds bodyFitted = RendererBoundsInLocalSpace(visual, bodyRenderers.ToArray());
+        float hideAbove = bodyFitted.max.y + 1.0f;
+        foreach (Renderer renderer in renderers)
+        {
+            if (renderer == null)
+                continue;
+            if (visual.InverseTransformPoint(renderer.bounds.center).y > hideAbove)
+            {
+                renderer.gameObject.SetActive(false);
+                continue;
+            }
+            renderer.sharedMaterial = GetOrCreateAct2Material("TankCamo", TankTexturePath);
+            renderer.shadowCastingMode = ShadowCastingMode.On;
+            renderer.receiveShadows = true;
+        }
+
+        var box = tank.gameObject.AddComponent<BoxCollider>();
+        box.center = bodyFitted.center;
+        box.size = bodyFitted.size;
+        box.isTrigger = false;
+        Debug.Log($"[Act2Builder] Real tank placed; source={TankModelPath}, bodySize={bodyFitted.size}, scale={scale:0.####}, hiddenOutliers=true.");
+        return true;
+    }
+
+    static Bounds RendererBoundsInLocalSpace(Transform relativeTo, Renderer[] renderers)
+    {
+        Bounds bounds = new Bounds(Vector3.zero, Vector3.zero);
+        bool initialized = false;
+        if (relativeTo == null || renderers == null)
+            return bounds;
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            Renderer renderer = renderers[i];
+            if (renderer == null || !renderer.gameObject.activeInHierarchy)
+                continue;
+            Bounds world = renderer.bounds;
+            for (int corner = 0; corner < 8; corner++)
+            {
+                Vector3 point = new Vector3((corner & 1) == 0 ? world.min.x : world.max.x,
+                    (corner & 2) == 0 ? world.min.y : world.max.y,
+                    (corner & 4) == 0 ? world.min.z : world.max.z);
+                point = relativeTo.InverseTransformPoint(point);
+                if (!initialized) { bounds = new Bounds(point, Vector3.zero); initialized = true; }
+                else bounds.Encapsulate(point);
+            }
+        }
+        return bounds;
+    }
+
+    static Material GetOrCreateAct2Material(string name, string diffuseTexturePath)
+    {
+        string path = MatDir + "/" + name + ".mat";
+        Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (mat == null)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            mat = new Material(shader) { name = name };
+            AssetDatabase.CreateAsset(mat, path);
+        }
+
+        Texture2D texture = AssetDatabase.LoadAssetAtPath<Texture2D>(diffuseTexturePath);
+        if (texture != null && mat.HasProperty("_BaseMap"))
+        {
+            mat.SetTexture("_BaseMap", texture);
+            mat.SetColor("_BaseColor", Color.white);
+            EditorUtility.SetDirty(mat);
+        }
+        return mat;
     }
 
     static Transform CreateRangePost2(Ctx ctx, Vector2 pos, Transform parent)
     {
         var post = new GameObject("RangePost2");
         post.transform.SetParent(parent, true);
-        // The floor top is 0.1 m above the highest dense terrain sample, below the controller step height.
-        float floorBase = HighestGround(ctx, pos.x, pos.y, 3.6f, 3.6f) - 0.1f;
-        RangePostShelterBuilder.BuildShelter(post.transform, new Vector3(pos.x, floorBase, pos.y),
-            new Vector3(BlockedRoad.x, 0f, BlockedRoad.y), ctx.Mat, true, openFront: true);
-        Child(post.transform, "Items");
+
+        // Place the post floor just above the highest ground sample under the booth footprint.
+        float ground = HighestGround(ctx, pos.x, pos.y, 3.6f, 3.6f) + 0.08f;
+        Vector3 approach = new Vector3(BlockedRoad.x, 0f, BlockedRoad.y);
+        post.transform.position = new Vector3(pos.x, ground, pos.y);
+        Vector3 towardApproach = approach - post.transform.position;
+        towardApproach.y = 0f;
+        if (towardApproach.sqrMagnitude > 0.001f)
+            post.transform.rotation = Quaternion.LookRotation(-towardApproach.normalized, Vector3.up);
+
+        Transform visual = Child(post.transform, "Model_Booth");
+        bool real = TryBuildRealBooth(ctx, post.transform, visual, approach);
+        ctx.RealBooth = real;
+
+        if (!real)
+        {
+            // Clear the placeholder model root before the primitive shelter rebuilds it.
+            for (int i = visual.childCount - 1; i >= 0; i--)
+                UnityEngine.Object.DestroyImmediate(visual.GetChild(i).gameObject);
+            float floorBase = ground - 0.18f;
+            RangePostShelterBuilder.BuildShelter(post.transform, new Vector3(pos.x, floorBase, pos.y),
+                approach, ctx.Mat, true, openFront: true);
+        }
+
+        if (post.transform.Find("Items") == null)
+            Child(post.transform, "Items");
         return post.transform;
+    }
+
+    static bool TryBuildRealBooth(Ctx ctx, Transform post, Transform booth, Vector3 approach)
+    {
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(BoothModelPath);
+        if (prefab == null)
+        {
+            Debug.LogWarning("[Act2Builder] Real Range Post 2 booth not imported at " + BoothModelPath + "; using primitive shelter.");
+            return false;
+        }
+
+        for (int i = booth.childCount - 1; i >= 0; i--)
+            UnityEngine.Object.DestroyImmediate(booth.GetChild(i).gameObject);
+
+        var model = (GameObject)PrefabUtility.InstantiatePrefab(prefab, booth);
+        model.name = "BoothModel";
+        model.transform.localPosition = Vector3.zero;
+        model.transform.localRotation = Quaternion.identity;
+        model.transform.localScale = Vector3.one;
+
+        Renderer[] renderers = model.GetComponentsInChildren<Renderer>(true);
+        if (renderers.Length == 0)
+        {
+            Debug.LogWarning("[Act2Builder] Real Range Post 2 booth imported with no renderers; using primitive shelter.");
+            UnityEngine.Object.DestroyImmediate(model);
+            return false;
+        }
+
+        Act1SceneBuilder.DisableImportedColliders(model);
+
+        // The booth door faces local +Z; rotate it to face the post's -Z approach side.
+        model.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+        ApplyBoothMaterials(model, ctx.Mat["Wood"]);
+
+        float height = Mathf.Max(0.01f, RenderBounds(model).size.y);
+        model.transform.localScale = Vector3.one * (RangePost2BoothHeight / height);
+        Bounds scaled = RenderBounds(model);
+        model.transform.position += new Vector3(0f, post.position.y - scaled.min.y + 0.02f, 0f);
+
+        Bounds local = WorldBoundsToLocal(booth, RenderBounds(model));
+        var box = post.gameObject.AddComponent<BoxCollider>();
+        box.center = local.center;
+        box.size = local.size;
+        box.isTrigger = false;
+
+        // Loot sits outside the closed booth on the approach side, like Range Post 1.
+        Transform table = Child(booth, "Table");
+        table.localPosition = new Vector3(-1.35f, 0.75f, -1.15f);
+        SolidMesh(table, "TableTop", Vector3.zero, new Vector3(1.6f, 0.1f, 0.85f), ctx.Mat["Wood"], PrimitiveType.Cube);
+        TryPlaceMedievalCrossbow(ctx, booth, table);
+
+        Debug.Log($"[Act2Builder] Real Range Post 2 booth placed at {post.position}; collider={local.size}; approach={approach}.");
+        return true;
+    }
+
+    static void ApplyBoothMaterials(GameObject model, Material fallback)
+    {
+        Renderer[] renderers = model.GetComponentsInChildren<Renderer>(true);
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            string materialName = renderers[i].sharedMaterial != null
+                ? renderers[i].sharedMaterial.name.ToLowerInvariant()
+                : string.Empty;
+
+            string key;
+            if (materialName.Contains("wood"))
+                key = "Wood";
+            else if (materialName.Contains("glass"))
+                continue;
+            else if (materialName.Contains("frame") || materialName.Contains("rusty"))
+                key = "Metal2";
+            else if (materialName.Contains("metal"))
+                key = "Metal1";
+            else
+            {
+                renderers[i].sharedMaterial = fallback;
+                continue;
+            }
+
+            renderers[i].sharedMaterial = GetOrCreateAct2Material("RangePost2Booth" + key,
+                BoothTextureRoot + "/" + key + "-Diff.png");
+        }
+    }
+
+    static void TryPlaceMedievalCrossbow(Ctx ctx, Transform booth, Transform table)
+    {
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(MedievalCrossbowModelPath);
+        if (prefab == null)
+            return;
+
+        var display = new GameObject("MedievalCrossbowDisplay");
+        display.transform.SetParent(booth, false);
+        display.transform.localPosition = table.localPosition + new Vector3(0f, 0.09f, 0f);
+        display.transform.localRotation = Quaternion.identity;
+
+        var model = (GameObject)PrefabUtility.InstantiatePrefab(prefab, display.transform);
+        model.name = "MedievalCrossbow_REAL";
+        Act1SceneBuilder.DisableImportedColliders(model);
+        ApplyMedievalCrossbowMaterials(ctx, model);
+
+        Renderer[] renderers = model.GetComponentsInChildren<Renderer>(true);
+        Bounds bounds = RendererWorldBounds(renderers);
+        float max = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
+        if (max > 0.001f)
+            model.transform.localScale *= 0.82f / max;
+
+        // Rest the display on the tabletop and center it over the table.
+        Bounds fitted = RendererWorldBounds(renderers);
+        Vector3 tableTopCenter = table.position + new Vector3(0f, 0.06f, 0f);
+        display.transform.position += new Vector3(
+            tableTopCenter.x - fitted.center.x,
+            tableTopCenter.y - fitted.min.y,
+            tableTopCenter.z - fitted.center.z);
+    }
+
+    static void ApplyMedievalCrossbowMaterials(Ctx ctx, GameObject model)
+    {
+        string[] keys = { "plate_bow", "twine2", "WoodBase", "Bolts", "Triger", "Hilt", "plate", "twine", "Arrow" };
+        foreach (Renderer renderer in model.GetComponentsInChildren<Renderer>(true))
+        {
+            string materialName = renderer.sharedMaterial != null ? renderer.sharedMaterial.name : string.Empty;
+            string lower = materialName.ToLowerInvariant();
+            string matched = null;
+            for (int i = 0; i < keys.Length; i++)
+            {
+                string candidate = keys[i].ToLowerInvariant();
+                if (lower.Contains(candidate))
+                {
+                    matched = keys[i];
+                    break;
+                }
+            }
+
+            if (matched == null)
+            {
+                renderer.sharedMaterial = lower.Contains("wood") ? ctx.Mat["Wood"] : ctx.Mat["MetalDark"];
+                continue;
+            }
+
+            string texturePath = MedievalCrossbowTextureRoot + "/HM_crossbow_remastered2_" + matched + "_BaseColor.png";
+            renderer.sharedMaterial = GetOrCreateAct2Material("RangePost2Crossbow_" + matched, texturePath);
+        }
+    }
+
+    static Bounds WorldBoundsToLocal(Transform root, Bounds world)
+    {
+        Vector3 center = world.center;
+        Vector3 extents = world.extents;
+        Vector3[] corners =
+        {
+            center + new Vector3(extents.x, extents.y, extents.z), center + new Vector3(-extents.x, extents.y, extents.z),
+            center + new Vector3(extents.x, -extents.y, extents.z), center + new Vector3(-extents.x, -extents.y, extents.z),
+            center + new Vector3(extents.x, extents.y, -extents.z), center + new Vector3(-extents.x, extents.y, -extents.z),
+            center + new Vector3(extents.x, -extents.y, -extents.z), center + new Vector3(-extents.x, -extents.y, -extents.z)
+        };
+
+        bool initialized = false;
+        Bounds local = new Bounds();
+        for (int i = 0; i < corners.Length; i++)
+        {
+            Vector3 point = root.InverseTransformPoint(corners[i]);
+            if (!initialized) { local = new Bounds(point, Vector3.zero); initialized = true; }
+            else local.Encapsulate(point);
+        }
+        return local;
     }
 
     static void CreatePathMarkers(Ctx ctx, Vector2 from, Vector2 to)
@@ -1001,13 +1357,22 @@ public static class Act2SceneBuilder
             return null;
         }
 
-        Transform contents = RangePostShelterBuilder.CreateSupplyCrate(items,
-            post.TransformPoint(new Vector3(0f, 0.2f, 1.45f)), ctx.Mat);
+        // The real booth is closed, so the supply crate sits beside the door on the approach side.
+        Transform booth = post.Find("Model_Booth");
+        bool realBooth = booth != null && booth.Find("BoothModel") != null;
+        // The fallback shelter keeps its floor top 0.2 m above the post origin.
+        Vector3 crateLocal = new Vector3(1.35f, realBooth ? 0.02f : 0.2f, -1.15f);
+        Vector3 cratePosition = booth != null
+            ? booth.TransformPoint(crateLocal)
+            : post.TransformPoint(crateLocal);
+        Transform contents = RangePostShelterBuilder.CreateSupplyCrate(items, cratePosition, ctx.Mat, true,
+            CrateModelPath, CrateTexturePath, "RangePost2SupplyCrate", MatDir);
         if (contents == null)
         {
             Debug.LogError("Act2SceneBuilder: Could not create the Range Post 2 SupplyCrate.");
             return null;
         }
+        ctx.RealCrate = contents.parent.Find("CrateModel/CrateMesh") != null;
 
         // Create under the active Items root first, then pack into Contents exactly like Act 1.
         Vector3 crateWorld = contents.parent.position;
@@ -1351,6 +1716,11 @@ public static class Act2SceneBuilder
         model.localPosition = Vector3.zero;
     }
 
+    static Bounds RenderBounds(GameObject root)
+    {
+        return root != null ? RendererWorldBounds(root.GetComponentsInChildren<Renderer>(true)) : new Bounds(Vector3.zero, Vector3.zero);
+    }
+
     static Bounds RendererWorldBounds(Renderer[] renderers)
     {
         Bounds bounds = new Bounds(Vector3.zero, Vector3.zero);
@@ -1389,8 +1759,31 @@ public static class Act2SceneBuilder
 
     static GameObject CreateBoltBundlePickup(Ctx ctx, Transform parent, Vector3 world)
     {
+        GameObject boltAsset = AssetDatabase.LoadAssetAtPath<GameObject>(BoltModelPath);
+        bool real = boltAsset != null;
+        ctx.RealBolts = real;
         return CreatePrimitiveVisualPickup(ctx, parent, "Crossbow Bolts", world, "Crossbow Bolts", new Vector3(0.2f, 0.18f, 0.55f), visual =>
         {
+            if (real)
+            {
+                Material shaft = ctx.Mat["Wood"];
+                Material metal = ctx.Mat["MetalDark"];
+                for (int i = -1; i <= 1; i++)
+                {
+                    var model = (GameObject)PrefabUtility.InstantiatePrefab(boltAsset, visual);
+                    model.name = "Bolt_REAL_" + i;
+                    FitModelCentered(model.transform, visual, 0.55f, Quaternion.identity, false);
+                    model.transform.localPosition += new Vector3(i * 0.055f, 0f, 0f);
+                    foreach (Renderer renderer in model.GetComponentsInChildren<Renderer>(true))
+                    {
+                        renderer.sharedMaterial = renderer.name.ToLowerInvariant().Contains("cube") ? shaft : metal;
+                        renderer.shadowCastingMode = ShadowCastingMode.Off;
+                        renderer.receiveShadows = false;
+                    }
+                }
+                return;
+            }
+
             for (int i = -1; i <= 1; i++)
             {
                 float x = i * 0.045f;
@@ -1402,10 +1795,45 @@ public static class Act2SceneBuilder
 
     static GameObject CreateLighterPickup(Ctx ctx, Transform parent, Vector3 world)
     {
+        GameObject lighterAsset = AssetDatabase.LoadAssetAtPath<GameObject>(LighterModelPath);
+        bool real = lighterAsset != null;
+        ctx.RealLighter = real;
         return CreatePrimitiveVisualPickup(ctx, parent, "Lighter", world, "Lighter", new Vector3(0.2f, 0.3f, 0.2f), visual =>
         {
+            if (real)
+            {
+                var model = (GameObject)PrefabUtility.InstantiatePrefab(lighterAsset, visual);
+                model.name = "Lighter_REAL";
+                FitModelCentered(model.transform, visual, 0.24f, Quaternion.identity, true);
+                Material lighterMaterial = GetOrCreateAct2Material("Lighter", LighterTexturePath);
+                foreach (Renderer renderer in model.GetComponentsInChildren<Renderer>(true))
+                {
+                    renderer.sharedMaterial = lighterMaterial;
+                    renderer.shadowCastingMode = ShadowCastingMode.Off;
+                    renderer.receiveShadows = false;
+                }
+                return;
+            }
+
             AddVisualPrimitive(visual, "LighterBody", Vector3.zero, Quaternion.identity, new Vector3(0.09f, 0.22f, 0.09f), ctx.Mat["MetalDark"], PrimitiveType.Cylinder);
         });
+    }
+
+    static void FitModelCentered(Transform model, Transform visual, float targetMaxDimension, Quaternion rotation, bool sitOnGround)
+    {
+        if (model == null || visual == null)
+            return;
+
+        model.localRotation = rotation;
+        Renderer[] renderers = model.GetComponentsInChildren<Renderer>(true);
+        Bounds bounds = RendererBoundsInLocalSpace(visual, renderers);
+        float max = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
+        float scale = max > 0.001f ? targetMaxDimension / max : 1f;
+        model.localScale = Vector3.one * scale;
+        model.localPosition = new Vector3(
+            -bounds.center.x * scale,
+            (sitOnGround ? -bounds.min.y : -bounds.center.y) * scale,
+            -bounds.center.z * scale);
     }
 
     static GameObject CreatePrimitiveVisualPickup(Ctx ctx, Transform parent, string itemName, Vector3 world,

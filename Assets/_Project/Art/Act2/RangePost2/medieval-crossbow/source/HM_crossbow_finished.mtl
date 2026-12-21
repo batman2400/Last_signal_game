@@ -1,0 +1,39 @@
+# File produced by Open Asset Import Library (http://www.assimp.sf.net)
+# (assimp v3.1.193236683)
+
+newmtl twine
+kd 0.289991 0.260255 0.146156
+illum 1
+
+newmtl plate
+kd 0.289993 0.289993 0.289993
+illum 1
+
+newmtl twine2
+kd 0.8 0.8 0.8
+illum 1
+
+newmtl Bolts
+kd 0.8 0.8 0.8
+illum 1
+
+newmtl WoodBase
+kd 0.64 0.64 0.64
+illum 1
+
+newmtl Arrow
+kd 0.8 0.8 0.8
+illum 1
+
+newmtl plate_bow
+kd 0.289993 0.289993 0.289993
+illum 1
+
+newmtl Triger
+kd 0.746378 0.6714 0
+illum 1
+
+newmtl Hilt
+kd 0.64 0.64 0.64
+illum 1
+
